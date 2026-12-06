@@ -9,10 +9,17 @@ interface ToastState {
   title: string;
   description?: string;
   tone: ToastTone;
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 interface ToastContextValue {
-  showToast: (title: string, description?: string, tone?: ToastTone) => void;
+  showToast: (
+    title: string,
+    description?: string,
+    tone?: ToastTone,
+    action?: { label: string; onPress: () => void }
+  ) => void;
 }
 
 const ToastContext = React.createContext<ToastContextValue>({
@@ -28,13 +35,25 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = React.useCallback(
-    (title: string, description?: string, tone: ToastTone = 'default') => {
+    (
+      title: string,
+      description?: string,
+      tone: ToastTone = 'default',
+      action?: { label: string; onPress: () => void }
+    ) => {
       if (timerRef.current) clearTimeout(timerRef.current);
       const id = Date.now();
-      setToast({ id, title, description, tone });
+      setToast({
+        id,
+        title,
+        description,
+        tone,
+        actionLabel: action?.label,
+        onAction: action?.onPress,
+      });
       timerRef.current = setTimeout(() => {
         setToast((curr) => (curr?.id === id ? null : curr));
-      }, 3000);
+      }, action ? 5000 : 3000);
     },
     []
   );
@@ -74,6 +93,20 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 </Text>
               ) : null}
             </View>
+            {toast.actionLabel && toast.onAction ? (
+              <Pressable
+                onPress={() => {
+                  const fn = toast.onAction;
+                  setToast(null);
+                  fn?.();
+                }}
+                className="rounded-lg bg-zinc-900 dark:bg-zinc-100 px-2.5 py-1.5"
+              >
+                <Text className="text-xs font-semibold text-white dark:text-zinc-900">
+                  {toast.actionLabel}
+                </Text>
+              </Pressable>
+            ) : null}
           </Pressable>
         </View>
       ) : null}

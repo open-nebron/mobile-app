@@ -43,11 +43,12 @@ export function mapRecommendationItemToPost(item: RecommendationFeedItem | Post)
 
 export const socialApi = {
   async getFeed(
-    params: { limit?: number; before?: string } = {}
+    params: { limit?: number; before?: string; includeFollowedTags?: boolean } = {}
   ): Promise<{ data: Post[]; hasMore: boolean }> {
     const sp = new URLSearchParams();
     if (params.limit) sp.set('limit', String(params.limit));
     if (params.before) sp.set('before', params.before);
+    if (params.includeFollowedTags) sp.set('includeFollowedTags', 'true');
     const q = sp.toString() ? `?${sp.toString()}` : '';
     return apiRequest<{ data: Post[]; hasMore: boolean }>('core', `/feed${q}`);
   },
@@ -75,10 +76,24 @@ export const socialApi = {
     return apiRequest<Post[]>('core', `/posts/popular?limit=${limit}`);
   },
 
+  async getPost(id: string): Promise<Post> {
+    return apiRequest<Post>('core', `/posts/${encodeURIComponent(id)}`);
+  },
+
   async createPost(payload: { body: string; imageKey?: string | null }): Promise<Post> {
     return apiRequest<Post>('core', '/posts', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  },
+
+  async editPost(
+    id: string,
+    update: { body?: string; removeImage?: boolean }
+  ): Promise<Post> {
+    return apiRequest<Post>('core', `/posts/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(update),
     });
   },
 
@@ -197,13 +212,44 @@ export const socialApi = {
   },
 
   async submitFeedFeedback(payload: {
-    targetType: 'post' | 'reel' | 'author';
+    targetType: 'post' | 'reel' | 'author' | 'content' | 'topic';
     targetId: string;
     reason: 'not_interested' | 'show_fewer_like_this' | 'mute_author';
   }): Promise<void> {
     return apiRequest<void>('recommendation', '/recommendations/feedback', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteFeedFeedback(
+    targetType: 'content' | 'author' | 'topic',
+    targetId: string
+  ): Promise<void> {
+    return apiRequest<void>(
+      'recommendation',
+      `/recommendations/feedback/${encodeURIComponent(targetType)}/${encodeURIComponent(targetId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async createReport(data: {
+    targetType: 'user' | 'post' | 'comment' | 'message';
+    targetId: string;
+    reason:
+      | 'spam'
+      | 'harassment'
+      | 'hate'
+      | 'sexual'
+      | 'violence'
+      | 'self_harm'
+      | 'impersonation'
+      | 'other';
+    details?: string;
+  }): Promise<{ reportId: string; status: string }> {
+    return apiRequest<{ reportId: string; status: string }>('core', '/reports', {
+      method: 'POST',
+      body: JSON.stringify(data),
     });
   },
 

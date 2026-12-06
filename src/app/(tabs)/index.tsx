@@ -10,30 +10,47 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Bell, Plus } from 'lucide-react-native';
+import { ArrowUp, Bell, ImagePlus, Plus, UserPlus } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
 import { StoriesBar } from '@/components/feed/StoriesBar';
 import { StoryViewerModal } from '@/components/feed/StoryViewerModal';
 import { PostCard } from '@/components/feed/PostCard';
 import { CommentsModal } from '@/components/feed/CommentsModal';
 import { CreatePostModal } from '@/components/feed/CreatePostModal';
 import { useProfile } from '@/hooks/useProfile';
+import { getWsClient } from '@/hooks/useWs';
+import { analyticsApi } from '@/lib/analytics-api';
+import { exploreApi } from '@/lib/explore-api';
 import { reelsApi } from '@/lib/reels-api';
 import { socialApi } from '@/lib/social-api';
 import { storiesApi } from '@/lib/stories-api';
 import type { Post, StoryGroup } from '@/types';
 
-type FeedTab = 'for-you' | 'following';
+type FeedTab = 'for-you' | 'following' | 'following-tags';
+
+const FEED_TABS: Array<{ key: FeedTab; label: string }> = [
+  { key: 'for-you', label: 'For You' },
+  { key: 'following', label: 'Following' },
+  { key: 'following-tags', label: 'Following tags' },
+];
 
 export default function HomeTabScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data: profile } = useProfile();
+
   const [feedTab, setFeedTab] = React.useState<FeedTab>('for-you');
   const [selectedStoryGroup, setSelectedStoryGroup] = React.useState<StoryGroup | null>(null);
   const [commentsPost, setCommentsPost] = React.useState<Post | null>(null);
   const [createOpen, setCreateOpen] = React.useState(false);
+  const [newPostCount, setNewPostCount] = React.useState(0);
+  const [followedSuggestions, setFollowedSuggestions] = React.useState<Set<string>>(new Set());
+
+  const listRef = React.useRef<FlatList<Post>>(null);
+  const scrollYRef = React.useRef(0);
+  const impressedIdsRef = React.useRef<Set<string>>(new Set());
 
   const storiesQuery = useQuery({
     queryKey: ['stories'],
@@ -41,15 +58,19 @@ export default function HomeTabScreen() {
   });
 
   const followingFeed = useInfiniteQuery({
-    queryKey: ['feed', 'following'],
+    queryKey: ['feed', feedTab],
     queryFn: ({ pageParam }) =>
-      socialApi.getFeed({ limit: 20, before: pageParam as string | undefined }),
+      socialApi.getFeed({
+        limit: 20,
+        before: pageParam as string | undefined,
+        includeFollowedTags: feedTab === 'following-tags',
+      }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) =>
       lastPage.hasMore && lastPage.data.length > 0
         ? lastPage.data[lastPage.data.length - 1].createdAt
         : undefined,
-    enabled: feedTab === 'following',
+    enabled: feedTab === 'following' || feedTab === 'following-tags',
   });
 
   const forYouFeed = useInfiniteQuery({
@@ -61,6 +82,24 @@ export default function HomeTabScreen() {
       lastPage.hasMore && lastPage.cursor ? lastPage.cursor : undefined,
     enabled: feedTab === 'for-you',
   });
+
+  const suggestionsQuery = useQuery({
+    queryKey: ['explore', 'suggestions'],
+    queryFn: () => exploreApi.getSuggestions(6),
+    enabled: feedTab === 'following',
+  });
+
+  React.useEffect(() => {
+    const ws = getWsClient();
+    const offCreated = ws.on('core.post.created', () => {
+      if (scrollYRef.current > 120) {
+        setNewPostCount((c) => c + 1);
+      }
+    });
+    return () => {
+      offCreated();
+    };
+  }, []);
 
   const activeQuery = feedTab === 'for-you' ? forYouFeed : followingFeed;
   const posts = React.useMemo(
@@ -109,6 +148,7 @@ export default function HomeTabScreen() {
     patchPostInFeedCache(post.id, (p) => ({
       ...p,
       savedByViewer: nextSaved,
+      saveCount: Math.max(0, (p.saveCount ?? 0) + (nextSaved ? 1 : -1)),
     }));
     try {
       if (post.contentType === 'reel') {
@@ -124,12 +164,12 @@ export default function HomeTabScreen() {
   };
 
   const handleAddStory = async () => {
-    const pick = await ImagePicker.launchImageLibraryAsync({
+    const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images', 'videos'],
       quality: 0.85,
     });
-    if (pick.canceled || !pick.assets[0]) return;
-    const asset = pick.assets[0];
+    if (res.canceled || !res.assets[0]) return;
+    const asset = res.assets[0];
     try {
       await storiesApi.publishStoryAsset({
         uri: asset.uri,
@@ -139,19 +179,47 @@ export default function HomeTabScreen() {
       });
       queryClient.invalidateQueries({ queryKey: ['stories'] });
     } catch {
-      // Silent fallback
+      // Ignore upload error silently
     }
   };
 
+  const handleRefreshAndScrollTop = () => {
+    setNewPostCount(0);
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    void storiesQuery.refetch();
+    void activeQuery.refetch();
+  };
+
+  const viewabilityConfig = React.useRef({ itemVisiblePercentThreshold: 55 }).current;
+  const onViewableItemsChanged = React.useRef(
+    ({ viewableItems }: { viewableItems: Array<{ item: Post; isViewable?: boolean | null }> }) => {
+      for (const entry of viewableItems) {
+        const post = entry.item;
+        if (!entry.isViewable || !post?.id) continue;
+        if (impressedIdsRef.current.has(post.id)) continue;
+        impressedIdsRef.current.add(post.id);
+        void analyticsApi
+          .recordImpression({
+            contentType: post.contentType === 'reel' ? 'reel' : 'post',
+            contentId: post.id,
+            source: feedTab === 'for-you' ? 'recommendations' : 'feed',
+          })
+          .catch(() => undefined);
+      }
+    }
+  ).current;
+
   return (
     <Screen edges={['top', 'left', 'right']}>
-      {/* Top Bar */}
+      {/* Top Header */}
       <View className="h-14 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
         <View className="flex-row items-center gap-2.5">
           <View className="w-8 h-8 rounded-lg bg-zinc-900 dark:bg-zinc-100 items-center justify-center">
-            <Text className="text-sm font-bold text-white dark:text-zinc-950">N</Text>
+            <Text className="text-base font-extrabold text-white dark:text-zinc-950">N</Text>
           </View>
-          <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Nebron</Text>
+          <Text className="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+            Nebron
+          </Text>
         </View>
 
         <View className="flex-row items-center gap-2">
@@ -175,103 +243,199 @@ export default function HomeTabScreen() {
         </View>
       </View>
 
-      {/* For You / Following Switcher */}
+      {/* For You / Following / Following Tags Switcher */}
       <View className="flex-row border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
-        {(['for-you', 'following'] as const).map((tab) => {
-          const active = feedTab === tab;
+        {FEED_TABS.map((tab) => {
+          const active = feedTab === tab.key;
           return (
             <Pressable
-              key={tab}
-              onPress={() => setFeedTab(tab)}
+              key={tab.key}
+              onPress={() => {
+                setFeedTab(tab.key);
+                setNewPostCount(0);
+              }}
               className={`flex-1 py-3 items-center border-b-2 ${
                 active ? 'border-zinc-900 dark:border-zinc-100' : 'border-transparent'
               }`}
             >
               <Text
-                className={`text-sm font-semibold ${
+                className={`text-xs font-semibold ${
                   active ? 'text-zinc-900 dark:text-zinc-100' : 'text-zinc-500'
                 }`}
+                numberOfLines={1}
               >
-                {tab === 'for-you' ? 'For You' : 'Following'}
+                {tab.label}
               </Text>
             </Pressable>
           );
         })}
       </View>
 
-      <FlatList
-        data={posts}
-        keyExtractor={(item) => item.id}
-        ListHeaderComponent={
-          <StoriesBar
-            groups={storiesQuery.data?.groups || []}
-            myAvatarUrl={profile?.avatarUrl}
-            myName={profile?.name || profile?.username}
-            onSelectGroup={setSelectedStoryGroup}
-            onAddStory={handleAddStory}
-          />
-        }
-        refreshControl={
-          <RefreshControl
-            refreshing={activeQuery.isRefetching}
-            onRefresh={() => {
-              storiesQuery.refetch();
-              activeQuery.refetch();
-            }}
-          />
-        }
-        onEndReached={() => {
-          if (activeQuery.hasNextPage && !activeQuery.isFetchingNextPage) {
-            activeQuery.fetchNextPage();
+      <View className="flex-1 relative">
+        {newPostCount > 0 ? (
+          <View className="absolute top-3 left-0 right-0 z-20 items-center pointer-events-box-none">
+            <Pressable
+              onPress={handleRefreshAndScrollTop}
+              className="flex-row items-center gap-1.5 rounded-full bg-zinc-900 dark:bg-zinc-100 px-3.5 py-1.5 shadow-lg"
+            >
+              <ArrowUp size={13} color="#3b82f6" />
+              <Text className="text-xs font-semibold text-white dark:text-zinc-950">
+                {newPostCount} new {newPostCount === 1 ? 'post' : 'posts'}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        <FlatList
+          ref={listRef}
+          data={posts}
+          keyExtractor={(item) => item.id}
+          onScroll={(e) => {
+            scrollYRef.current = e.nativeEvent.contentOffset.y;
+          }}
+          scrollEventThrottle={100}
+          viewabilityConfig={viewabilityConfig}
+          onViewableItemsChanged={onViewableItemsChanged}
+          ListHeaderComponent={
+            <View>
+              <StoriesBar
+                groups={storiesQuery.data?.groups || []}
+                myAvatarUrl={profile?.avatarUrl}
+                myName={profile?.name || profile?.username}
+                onSelectGroup={setSelectedStoryGroup}
+                onAddStory={() => {
+                  void handleAddStory();
+                }}
+              />
+              {/* Inline Quick Composer Card (matching Web Home) */}
+              <Pressable
+                onPress={() => setCreateOpen(true)}
+                className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950"
+              >
+                <Avatar
+                  uri={profile?.avatarUrl}
+                  name={profile?.name || profile?.username}
+                  size="sm"
+                />
+                <View className="flex-1 rounded-full bg-zinc-100 dark:bg-zinc-900 px-4 py-2.5 border border-zinc-200 dark:border-zinc-800">
+                  <Text className="text-sm text-zinc-500">What&apos;s happening?</Text>
+                </View>
+                <View className="h-9 w-9 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900">
+                  <ImagePlus size={17} color="#71717a" />
+                </View>
+              </Pressable>
+            </View>
           }
-        }}
-        onEndReachedThreshold={0.4}
-        ListEmptyComponent={
-          activeQuery.isLoading ? (
-            <View className="py-16 items-center">
-              <ActivityIndicator size="small" color="#71717a" />
-            </View>
-          ) : (
-            <View className="py-16 px-6 items-center gap-2">
-              <Text className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                Your feed is quiet
-              </Text>
-              <Text className="text-xs text-zinc-500 text-center">
-                Follow creators or create your first post to get started.
-              </Text>
-            </View>
-          )
-        }
-        ListFooterComponent={
-          activeQuery.isFetchingNextPage ? (
-            <View className="py-4 items-center">
-              <ActivityIndicator size="small" color="#71717a" />
-            </View>
-          ) : undefined
-        }
-        renderItem={({ item }) => (
-          <PostCard
-            post={item}
-            isOwnPost={item.author?.userId === profile?.userId}
-            onToggleLike={handleToggleLike}
-            onToggleSave={handleToggleSave}
-            onOpenComments={setCommentsPost}
-            onPressAuthor={(authorId) => router.push(`/users/${authorId}` as never)}
-            onDeletePost={async (postId) => {
-              await socialApi.deletePost(postId);
-              queryClient.invalidateQueries({ queryKey: ['feed'] });
-            }}
-            onMuteAuthor={async (authorId) => {
-              await socialApi.submitFeedFeedback({
-                targetType: 'author',
-                targetId: authorId,
-                reason: 'mute_author',
-              });
-              queryClient.invalidateQueries({ queryKey: ['feed'] });
-            }}
-          />
-        )}
-      />
+          refreshControl={
+            <RefreshControl
+              refreshing={activeQuery.isRefetching}
+              onRefresh={handleRefreshAndScrollTop}
+            />
+          }
+          onEndReached={() => {
+            if (activeQuery.hasNextPage && !activeQuery.isFetchingNextPage) {
+              void activeQuery.fetchNextPage();
+            }
+          }}
+          onEndReachedThreshold={0.4}
+          ListEmptyComponent={
+            activeQuery.isLoading ? (
+              <View className="py-16 items-center">
+                <ActivityIndicator size="small" color="#71717a" />
+              </View>
+            ) : (
+              <View className="py-10 px-4 gap-4">
+                <View className="items-center gap-1.5">
+                  <Text className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                    Your feed is quiet
+                  </Text>
+                  <Text className="text-xs text-zinc-500 text-center">
+                    {feedTab === 'following-tags'
+                      ? 'Posts matching your followed hashtags will appear here.'
+                      : 'Follow creators or create your first post to get started.'}
+                  </Text>
+                </View>
+
+                {feedTab === 'following' && (suggestionsQuery.data?.length || 0) > 0 ? (
+                  <View className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 gap-3">
+                    <Text className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                      Suggested for you
+                    </Text>
+                    {(suggestionsQuery.data || []).slice(0, 4).map((u) => {
+                      const followed = followedSuggestions.has(u.userId);
+                      return (
+                        <View
+                          key={u.userId}
+                          className="flex-row items-center justify-between gap-3"
+                        >
+                          <Pressable
+                            onPress={() => router.push(`/users/${u.userId}` as never)}
+                            className="flex-row items-center gap-2.5 flex-1"
+                          >
+                            <Avatar uri={u.avatarUrl} name={u.name || u.username} size="sm" />
+                            <View className="flex-1">
+                              <Text
+                                className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+                                numberOfLines={1}
+                              >
+                                {u.name || u.username}
+                              </Text>
+                              <Text className="text-xs text-zinc-500" numberOfLines={1}>
+                                @{u.username}
+                              </Text>
+                            </View>
+                          </Pressable>
+                          <Button
+                            size="sm"
+                            variant={followed ? 'secondary' : 'primary'}
+                            title={followed ? 'Following' : 'Follow'}
+                            disabled={followed}
+                            onPress={async () => {
+                              setFollowedSuggestions((prev) => new Set(prev).add(u.userId));
+                              await socialApi.followUser(u.userId, 'suggestion').catch(() => undefined);
+                            }}
+                          >
+                            {!followed ? <UserPlus size={13} color="#71717a" /> : null}
+                          </Button>
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : null}
+              </View>
+            )
+          }
+          ListFooterComponent={
+            activeQuery.isFetchingNextPage ? (
+              <View className="py-4 items-center">
+                <ActivityIndicator size="small" color="#71717a" />
+              </View>
+            ) : undefined
+          }
+          renderItem={({ item }) => (
+            <PostCard
+              post={item}
+              isOwnPost={item.author?.userId === profile?.userId}
+              onToggleLike={handleToggleLike}
+              onToggleSave={handleToggleSave}
+              onOpenComments={setCommentsPost}
+              onPressAuthor={(authorId) => router.push(`/users/${authorId}` as never)}
+              onDeletePost={async (postId) => {
+                await socialApi.deletePost(postId);
+                queryClient.invalidateQueries({ queryKey: ['feed'] });
+              }}
+              onMuteAuthor={async (authorId) => {
+                await socialApi.submitFeedFeedback({
+                  targetType: 'author',
+                  targetId: authorId,
+                  reason: 'mute_author',
+                });
+                queryClient.invalidateQueries({ queryKey: ['feed'] });
+              }}
+            />
+          )}
+        />
+      </View>
 
       <StoryViewerModal
         group={selectedStoryGroup}

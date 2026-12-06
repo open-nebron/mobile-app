@@ -28,6 +28,17 @@ export function getProfileShareUrl(
 }
 
 export const analyticsApi = {
+  async recordImpression(payload: {
+    contentType: 'post' | 'reel' | 'story';
+    contentId: string;
+    source: 'feed' | 'profile' | 'explore' | 'shared' | 'hashtag' | 'recommendations';
+  }): Promise<void> {
+    return apiRequest<void>('core', '/analytics/impression', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   async getOverview(
     period: AnalyticsPeriod = '30d',
     compare = false

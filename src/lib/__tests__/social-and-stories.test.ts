@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { configureApiClient } from '../api-client';
 import { socialApi } from '../social-api';
 import { storiesApi } from '../stories-api';
+import { analyticsApi } from '../analytics-api';
+import { tokenizeSocialText } from '../social-tokens';
 import { normalizeAssetMime, uploadPresignedAsset } from '../upload-helper';
 
 describe('socialApi, storiesApi, and upload helper', () => {
@@ -148,5 +150,63 @@ describe('socialApi, storiesApi, and upload helper', () => {
     expect(rec.data[1].body).toBe('Real reel caption');
     expect(rec.data[1].likedByViewer).toBe(true);
     expect(rec.data[1].imageUrl).toBe('http://localhost:9000/nebron-media/thumb.jpg');
+  });
+
+  it('tokenizes @mentions and #hashtags cleanly without mutating punctuation', () => {
+    const segs = tokenizeSocialText('Hi @Alice.Dev, check #Nebron_2026!');
+    expect(segs).toEqual([
+      { type: 'text', text: 'Hi ' },
+      { type: 'mention', text: '@Alice.Dev', username: 'alice.dev' },
+      { type: 'text', text: ', check ' },
+      { type: 'hashtag', text: '#Nebron_2026', tag: 'nebron_2026' },
+      { type: 'text', text: '!' },
+    ]);
+  });
+
+  it('supports followed-tags feed, editPost, undo feedback, report, and impression beacon', async () => {
+    const calls: Array<{ url: string; method: string; body?: string }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({
+        url: String(input),
+        method: init?.method || 'GET',
+        body: init?.body ? String(init.body) : undefined,
+      });
+      return new Response(JSON.stringify({ data: [], hasMore: false, reportId: 'r1', status: 'pending' }), {
+        status: 200,
+      });
+    });
+
+    configureApiClient({
+      getAccessToken: () => 'tok',
+      getRefreshToken: () => null,
+      setTokens: () => undefined,
+      onUnauthorized: () => undefined,
+      getServerConfig: () => serverConfig,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await socialApi.getFeed({ limit: 15, includeFollowedTags: true });
+    await socialApi.editPost('p9', { body: 'Edited text', removeImage: true });
+    await socialApi.deleteFeedFeedback('content', 'p9');
+    await socialApi.createReport({ targetType: 'post', targetId: 'p9', reason: 'spam' });
+    await analyticsApi.recordImpression({
+      contentType: 'post',
+      contentId: 'p9',
+      source: 'recommendations',
+    });
+
+    expect(calls.some((c) => c.url.endsWith(':4002/feed?limit=15&includeFollowedTags=true'))).toBe(true);
+    expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith(':4002/posts/p9'))).toBe(true);
+    expect(
+      calls.some(
+        (c) =>
+          c.method === 'DELETE' &&
+          c.url.endsWith(':4006/recommendations/feedback/content/p9')
+      )
+    ).toBe(true);
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith(':4002/reports'))).toBe(true);
+    expect(
+      calls.some((c) => c.method === 'POST' && c.url.endsWith(':4002/analytics/impression'))
+    ).toBe(true);
   });
 });
