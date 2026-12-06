@@ -82,4 +82,71 @@ describe('socialApi, storiesApi, and upload helper', () => {
     expect(stories.groups).toEqual([]);
     expect(calls.some((c) => c.endsWith(':4002/feed?limit=10'))).toBe(true);
   });
+
+  it('unwraps RecommendationFeedItem wrappers into flat Post cards for For You feed', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              contentType: 'post',
+              score: 0.9,
+              reason: 'trending',
+              reasonLabel: 'Trending',
+              content: {
+                id: 'post-42',
+                body: 'Real post text',
+                likeCount: 5,
+                commentCount: 2,
+                likedByViewer: true,
+                createdAt: '2026-12-06T00:00:00Z',
+                author: { userId: 'u1', username: 'alice', name: 'Alice', avatarUrl: null },
+              },
+            },
+            {
+              contentType: 'reel',
+              score: 0.8,
+              reason: 'discovery',
+              content: {
+                id: 'reel-7',
+                caption: 'Real reel caption',
+                thumbnailUrl: '/nebron-media/thumb.jpg',
+                videoUrl: '/nebron-media/reel.mp4',
+                likedByMe: true,
+                likeCount: 11,
+                commentCount: 1,
+                createdAt: '2026-12-06T00:00:00Z',
+                author: { userId: 'u2', username: 'bob', name: 'Bob', avatarUrl: null },
+              },
+            },
+          ],
+          hasMore: true,
+          cursor: 'cur-1',
+          isColdStart: false,
+        }),
+        { status: 200 }
+      )
+    );
+
+    configureApiClient({
+      getAccessToken: () => 'tok',
+      getRefreshToken: () => null,
+      setTokens: () => undefined,
+      onUnauthorized: () => undefined,
+      getServerConfig: () => serverConfig,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    const rec = await socialApi.getRecommendedFeed(undefined, 20);
+    expect(rec.data).toHaveLength(2);
+    expect(rec.data[0].id).toBe('post-42');
+    expect(rec.data[0].body).toBe('Real post text');
+    expect(rec.data[0].author.username).toBe('alice');
+    expect(rec.data[0].reasonLabel).toBe('Trending');
+    expect(rec.data[1].id).toBe('reel-7');
+    expect(rec.data[1].contentType).toBe('reel');
+    expect(rec.data[1].body).toBe('Real reel caption');
+    expect(rec.data[1].likedByViewer).toBe(true);
+    expect(rec.data[1].imageUrl).toBe('http://localhost:9000/nebron-media/thumb.jpg');
+  });
 });

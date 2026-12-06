@@ -59,7 +59,10 @@ export default function ChatRoomScreen() {
     if (!conversationId) return;
     const ws = getWsClient();
     ws.subscribeChannel(conversationId);
-    chatApi.markRead(conversationId, messages[messages.length - 1]?.id).catch(() => undefined);
+    const lastId = messages[messages.length - 1]?.id;
+    if (lastId) {
+      chatApi.markRead(conversationId, lastId).catch(() => undefined);
+    }
 
     const offTypingStart = ws.on('typing.start', (p: { conversationId?: string; userId?: string }) => {
       if (p?.conversationId === conversationId && p.userId && p.userId !== profile?.userId) {

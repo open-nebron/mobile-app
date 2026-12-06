@@ -6,9 +6,40 @@ import type {
   TrendingHashtag,
   UserFollowItem,
 } from './social-types-aux';
+import type { RecommendationFeedItem } from '@/types';
 import { apiRequest } from './api-client';
 import { normalizeAssetMime, uploadPresignedAsset, type MobileFileAsset } from './upload-helper';
 import { useServerStore } from '@/stores/server-store';
+
+export function mapRecommendationItemToPost(item: RecommendationFeedItem | Post): Post {
+  if (!('content' in item) || !item.content) {
+    return item as Post;
+  }
+  const c = item.content;
+  return {
+    id: c.id,
+    contentType: item.contentType,
+    body: c.body ?? c.caption ?? '',
+    imageKey: c.imageKey ?? null,
+    imageUrl: c.imageUrl ?? c.thumbnailUrl ?? null,
+    blurhash: c.blurhash ?? null,
+    videoUrl: c.videoUrl ?? null,
+    duration: c.duration,
+    mentions: c.mentions ?? [],
+    hashtags: c.hashtags ?? [],
+    likeCount: c.likeCount ?? 0,
+    commentCount: c.commentCount ?? 0,
+    saveCount: c.saveCount ?? 0,
+    shareCount: c.shareCount ?? 0,
+    likedByViewer: Boolean(c.likedByViewer ?? c.likedByMe),
+    savedByViewer: Boolean(c.savedByViewer),
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt ?? null,
+    author: c.author,
+    recommendationReason: item.reason,
+    reasonLabel: item.reasonLabel ?? c.reasonLabel ?? null,
+  };
+}
 
 export const socialApi = {
   async getFeed(
@@ -28,10 +59,16 @@ export const socialApi = {
     const sp = new URLSearchParams();
     sp.set('limit', String(limit));
     if (cursor) sp.set('before', cursor);
-    return apiRequest<RecommendedFeedResponse>(
-      'recommendation',
-      `/recommendations/feed?${sp.toString()}`
-    );
+    const raw = await apiRequest<{
+      data: Array<RecommendationFeedItem | Post>;
+      hasMore: boolean;
+      cursor: string | null;
+      isColdStart: boolean;
+    }>('recommendation', `/recommendations/feed?${sp.toString()}`);
+    return {
+      ...raw,
+      data: (raw.data || []).map(mapRecommendationItemToPost).filter((p) => Boolean(p?.id)),
+    };
   },
 
   async getPopularPosts(limit: number = 20): Promise<Post[]> {

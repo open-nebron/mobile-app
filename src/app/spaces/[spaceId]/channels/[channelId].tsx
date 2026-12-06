@@ -124,7 +124,10 @@ export default function SpaceChannelScreen() {
     if (!conversationId) return;
     const ws = getWsClient();
     ws.subscribeChannel(conversationId);
-    chatApi.markRead(conversationId, messages[messages.length - 1]?.id).catch(() => undefined);
+    const lastId = messages[messages.length - 1]?.id;
+    if (lastId) {
+      chatApi.markRead(conversationId, lastId).catch(() => undefined);
+    }
   }, [conversationId, messages.length]);
 
   const sendMutation = useMutation({

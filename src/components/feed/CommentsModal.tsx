@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { Heart, Send, X } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
+import { reelsApi } from '@/lib/reels-api';
 import { socialApi } from '@/lib/social-api';
 import type { Comment, Post } from '@/types';
 
@@ -30,19 +31,26 @@ export function CommentsModal({
   const [text, setText] = React.useState('');
   const [replyTo, setReplyTo] = React.useState<Comment | null>(null);
 
+  const isReel = post?.contentType === 'reel';
+
   const { data: comments = [], isLoading } = useQuery({
-    queryKey: ['post-comments', post?.id],
-    queryFn: () => socialApi.getComments(post!.id, { limit: 40, sort: 'new' }),
+    queryKey: ['post-comments', post?.id, post?.contentType],
+    queryFn: () =>
+      isReel
+        ? reelsApi.getComments(post!.id, 40)
+        : socialApi.getComments(post!.id, { limit: 40, sort: 'new' }),
     enabled: Boolean(visible && post?.id),
   });
 
   const createMutation = useMutation({
     mutationFn: () =>
-      socialApi.createComment(post!.id, text.trim(), replyTo?.id ?? null),
+      isReel
+        ? reelsApi.createComment(post!.id, text.trim())
+        : socialApi.createComment(post!.id, text.trim(), replyTo?.id ?? null),
     onSuccess: () => {
       setText('');
       setReplyTo(null);
-      queryClient.invalidateQueries({ queryKey: ['post-comments', post?.id] });
+      queryClient.invalidateQueries({ queryKey: ['post-comments', post?.id, post?.contentType] });
       queryClient.invalidateQueries({ queryKey: ['feed'] });
     },
   });

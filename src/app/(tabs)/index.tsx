@@ -19,6 +19,7 @@ import { PostCard } from '@/components/feed/PostCard';
 import { CommentsModal } from '@/components/feed/CommentsModal';
 import { CreatePostModal } from '@/components/feed/CreatePostModal';
 import { useProfile } from '@/hooks/useProfile';
+import { reelsApi } from '@/lib/reels-api';
 import { socialApi } from '@/lib/social-api';
 import { storiesApi } from '@/lib/stories-api';
 import type { Post, StoryGroup } from '@/types';
@@ -69,10 +70,12 @@ export default function HomeTabScreen() {
 
   const handleToggleLike = async (post: Post) => {
     try {
-      if (post.likedByViewer) {
-        await socialApi.unlikePost(post.id);
+      if (post.contentType === 'reel') {
+        if (post.likedByViewer) await reelsApi.unlikeReel(post.id);
+        else await reelsApi.likeReel(post.id);
       } else {
-        await socialApi.likePost(post.id);
+        if (post.likedByViewer) await socialApi.unlikePost(post.id);
+        else await socialApi.likePost(post.id);
       }
       queryClient.invalidateQueries({ queryKey: ['feed'] });
     } catch {
@@ -82,10 +85,12 @@ export default function HomeTabScreen() {
 
   const handleToggleSave = async (post: Post) => {
     try {
-      if (post.savedByViewer) {
-        await socialApi.unsavePost(post.id);
+      if (post.contentType === 'reel') {
+        if (post.savedByViewer) await reelsApi.unsaveReel(post.id);
+        else await reelsApi.saveReel(post.id);
       } else {
-        await socialApi.savePost(post.id);
+        if (post.savedByViewer) await socialApi.unsavePost(post.id);
+        else await socialApi.savePost(post.id);
       }
       queryClient.invalidateQueries({ queryKey: ['feed'] });
     } catch {
@@ -226,6 +231,7 @@ export default function HomeTabScreen() {
             onToggleLike={handleToggleLike}
             onToggleSave={handleToggleSave}
             onOpenComments={setCommentsPost}
+            onPressAuthor={(authorId) => router.push(`/users/${authorId}` as never)}
             onDeletePost={async (postId) => {
               await socialApi.deletePost(postId);
               queryClient.invalidateQueries({ queryKey: ['feed'] });

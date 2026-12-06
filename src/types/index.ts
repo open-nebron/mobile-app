@@ -212,6 +212,20 @@ export interface StoriesFeedResponse {
   groups: StoryGroup[];
 }
 
+export interface RecommendationFeedItem {
+  contentType: 'post' | 'reel';
+  content: Post & {
+    caption?: string | null;
+    videoUrl?: string;
+    thumbnailUrl?: string | null;
+    duration?: number;
+    likedByMe?: boolean;
+  };
+  score: number;
+  reason?: string;
+  reasonLabel?: string | null;
+}
+
 export interface RecommendedFeedResponse {
   data: Post[];
   hasMore: boolean;

@@ -109,16 +109,21 @@ export function PostCard({
         </Text>
       )}
 
-      {/* Post image */}
-      {Boolean(post.imageUrl) && (
-        <View className="rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900">
+      {/* Post image / reel thumbnail */}
+      {Boolean(post.imageUrl) ? (
+        <View className="rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 relative">
           <Image
             source={{ uri: post.imageUrl as string }}
             className="w-full h-72"
             resizeMode="cover"
           />
+          {post.contentType === 'reel' ? (
+            <View className="absolute top-2.5 right-2.5 rounded-full bg-black/65 px-2.5 py-1">
+              <Text className="text-[10px] font-semibold uppercase text-white">Reel</Text>
+            </View>
+          ) : null}
         </View>
-      )}
+      ) : null}
 
       {/* Action Bar */}
       <View className="flex-row items-center justify-between pt-1">
