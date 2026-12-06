@@ -6,7 +6,38 @@ import { Avatar } from '@/components/ui/Avatar';
 import { useToast } from '@/components/ui/Toast';
 import { chatApi } from '@/lib/chat-api';
 import { socialApi } from '@/lib/social-api';
+import { useConversationDisplay } from '@/hooks/useUser';
 import type { Conversation, Post } from '@/types';
+
+function ShareChatRow({
+  conversation,
+  disabled,
+  onPress,
+}: {
+  conversation: Conversation;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const { title, avatarUrl } = useConversationDisplay(conversation);
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={onPress}
+      className="flex-row items-center justify-between py-3 border-b border-zinc-100 dark:border-zinc-900"
+    >
+      <View className="flex-row items-center gap-3 flex-1 mr-3">
+        <Avatar uri={avatarUrl} name={title} size="sm" />
+        <Text
+          className="text-sm font-medium text-zinc-900 dark:text-zinc-100 shrink"
+          numberOfLines={1}
+        >
+          {title}
+        </Text>
+      </View>
+      <Send size={16} color="#3b82f6" />
+    </Pressable>
+  );
+}
 
 export function ShareToChatModal({
   post,
@@ -59,30 +90,13 @@ export function ShareToChatModal({
             <FlatList
               data={conversationsQuery.data || []}
               keyExtractor={(c) => c.id}
-              renderItem={({ item }) => {
-                const label =
-                  item.kind === 'group'
-                    ? item.name || 'Group Chat'
-                    : item.peerProfile?.name || item.peerProfile?.username || 'Chat';
-                return (
-                  <Pressable
-                    disabled={sendMutation.isPending}
-                    onPress={() => sendMutation.mutate(item)}
-                    className="flex-row items-center justify-between py-3 border-b border-zinc-100 dark:border-zinc-900"
-                  >
-                    <View className="flex-row items-center gap-3 flex-1 mr-3">
-                      <Avatar uri={item.peerProfile?.avatarUrl} name={label} size="sm" />
-                      <Text
-                        className="text-sm font-medium text-zinc-900 dark:text-zinc-100 shrink"
-                        numberOfLines={1}
-                      >
-                        {label}
-                      </Text>
-                    </View>
-                    <Send size={16} color="#3b82f6" />
-                  </Pressable>
-                );
-              }}
+              renderItem={({ item }) => (
+                <ShareChatRow
+                  conversation={item}
+                  disabled={sendMutation.isPending}
+                  onPress={() => sendMutation.mutate(item)}
+                />
+              )}
               ListEmptyComponent={
                 <Text className="py-10 text-center text-xs text-zinc-500">
                   No conversations available yet.

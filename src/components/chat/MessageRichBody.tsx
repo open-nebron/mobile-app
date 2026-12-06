@@ -118,7 +118,7 @@ export function MessageRichBody({
     );
   }
 
-  if (message.encrypted && !message.body) {
+  if (message.encrypted && (!message.body || message.body === '[Encrypted message]')) {
     return (
       <Text
         className={`text-xs italic opacity-80 ${

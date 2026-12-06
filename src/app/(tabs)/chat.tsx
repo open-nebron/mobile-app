@@ -44,8 +44,91 @@ import {
 import { socialApi } from '@/lib/social-api';
 import { ApiError } from '@/lib/api-client';
 import { useProfile } from '@/hooks/useProfile';
+import { useConversationDisplay } from '@/hooks/useUser';
 import { useChatPrefsStore } from '@/stores/chat-store';
 import type { Conversation, SearchMessageResult, UserFollowItem } from '@/types';
+
+function ConversationListRow({
+  item,
+  isPinned,
+  isLocalUnread,
+  onlineUserIds,
+  onPress,
+  onLongPress,
+}: {
+  item: Conversation;
+  isPinned: boolean;
+  isLocalUnread: boolean;
+  onlineUserIds: Record<string, boolean>;
+  onPress: () => void;
+  onLongPress: () => void;
+}) {
+  const { title, avatarUrl, verified, peerId } = useConversationDisplay(item);
+  const timeLabel = formatConversationTime(item.lastMessageAt);
+  const snippet = formatConversationSnippet(item);
+  const unreadCount = item.unreadCount > 0 ? item.unreadCount : isLocalUnread ? 1 : 0;
+  const isOnline = Boolean(item.kind === 'direct' && peerId && onlineUserIds[peerId]);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 active:bg-zinc-100 dark:active:bg-zinc-900"
+    >
+      <View className="relative">
+        {item.kind === 'group' ? (
+          <View className="w-11 h-11 rounded-full bg-zinc-200 dark:bg-zinc-800 items-center justify-center">
+            <Users size={19} color="#71717a" />
+          </View>
+        ) : (
+          <Avatar uri={avatarUrl} name={title} size="md" />
+        )}
+        {isOnline && (
+          <View className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-zinc-950" />
+        )}
+      </View>
+
+      <View className="flex-1 min-w-0">
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="flex-row items-center gap-1.5 flex-1 min-w-0">
+            <Text
+              className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+              numberOfLines={1}
+            >
+              {title}
+            </Text>
+            {verified && <BadgeCheck size={13} color="#3b82f6" />}
+            {isPinned && <Pin size={11} color="#71717a" />}
+            {item.lastMessage?.encrypted && <Lock size={11} color="#10b981" />}
+          </View>
+          {Boolean(timeLabel) && (
+            <Text className="text-[11px] text-zinc-500">{timeLabel}</Text>
+          )}
+        </View>
+
+        <View className="flex-row items-center justify-between gap-2 mt-0.5">
+          <Text
+            className={`text-xs flex-1 ${
+              unreadCount > 0
+                ? 'text-zinc-900 dark:text-zinc-100 font-medium'
+                : 'text-zinc-500'
+            }`}
+            numberOfLines={1}
+          >
+            {snippet}
+          </Text>
+          {unreadCount > 0 && (
+            <View className="min-w-5 h-5 px-1.5 rounded-full bg-zinc-900 dark:bg-zinc-100 items-center justify-center">
+              <Text className="text-[10px] font-bold text-white dark:text-zinc-950">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
 
 type ChatFilter = 'all' | 'direct' | 'group' | 'requests';
 
@@ -435,84 +518,16 @@ export default function ChatTabScreen() {
             </View>
           )
         }
-        renderItem={({ item }) => {
-          const title =
-            item.kind === 'group'
-              ? item.name || 'Group Chat'
-              : item.peerProfile?.name || item.peerProfile?.username || 'Direct Chat';
-          const avatarUrl = item.kind === 'direct' ? item.peerProfile?.avatarUrl : null;
-          const timeLabel = formatConversationTime(item.lastMessageAt);
-          const snippet = formatConversationSnippet(item);
-          const isPinned = pinnedConversationIds.includes(item.id);
-          const isLocalUnread = locallyUnreadConversationIds.includes(item.id);
-          const unreadCount =
-            item.unreadCount > 0 ? item.unreadCount : isLocalUnread ? 1 : 0;
-          const isOnline = Boolean(
-            item.kind === 'direct' && item.peerUserId && onlineUserIds[item.peerUserId]
-          );
-
-          return (
-            <Pressable
-              onPress={() => openConversation(item.id)}
-              onLongPress={() => setActionConv(item)}
-              className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 active:bg-zinc-100 dark:active:bg-zinc-900"
-            >
-              <View className="relative">
-                {item.kind === 'group' ? (
-                  <View className="w-11 h-11 rounded-full bg-zinc-200 dark:bg-zinc-800 items-center justify-center">
-                    <Users size={19} color="#71717a" />
-                  </View>
-                ) : (
-                  <Avatar uri={avatarUrl} name={title} size="md" />
-                )}
-                {isOnline && (
-                  <View className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-zinc-950" />
-                )}
-              </View>
-
-              <View className="flex-1 min-w-0">
-                <View className="flex-row items-center justify-between gap-2">
-                  <View className="flex-row items-center gap-1.5 flex-1 min-w-0">
-                    <Text
-                      className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
-                      numberOfLines={1}
-                    >
-                      {title}
-                    </Text>
-                    {item.kind === 'direct' && item.peerProfile?.verified && (
-                      <BadgeCheck size={13} color="#3b82f6" />
-                    )}
-                    {isPinned && <Pin size={11} color="#71717a" />}
-                    {item.lastMessage?.encrypted && <Lock size={11} color="#10b981" />}
-                  </View>
-                  {Boolean(timeLabel) && (
-                    <Text className="text-[11px] text-zinc-500">{timeLabel}</Text>
-                  )}
-                </View>
-
-                <View className="flex-row items-center justify-between gap-2 mt-0.5">
-                  <Text
-                    className={`text-xs flex-1 ${
-                      unreadCount > 0
-                        ? 'text-zinc-900 dark:text-zinc-100 font-medium'
-                        : 'text-zinc-500'
-                    }`}
-                    numberOfLines={1}
-                  >
-                    {snippet}
-                  </Text>
-                  {unreadCount > 0 && (
-                    <View className="min-w-5 h-5 px-1.5 rounded-full bg-zinc-900 dark:bg-zinc-100 items-center justify-center">
-                      <Text className="text-[10px] font-bold text-white dark:text-zinc-950">
-                        {unreadCount > 99 ? '99+' : unreadCount}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              </View>
-            </Pressable>
-          );
-        }}
+        renderItem={({ item }) => (
+          <ConversationListRow
+            item={item}
+            isPinned={pinnedConversationIds.includes(item.id)}
+            isLocalUnread={locallyUnreadConversationIds.includes(item.id)}
+            onlineUserIds={onlineUserIds}
+            onPress={() => openConversation(item.id)}
+            onLongPress={() => setActionConv(item)}
+          />
+        )}
       />
 
       {/* New Chat / Group / Join Modal */}

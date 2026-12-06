@@ -16,7 +16,43 @@ import { ConfirmModal } from '@/components/ui/CustomSheet';
 import { useToast } from '@/components/ui/Toast';
 import { chatApi } from '@/lib/chat-api';
 import { ApiError } from '@/lib/api-client';
+import { useConversationDisplay } from '@/hooks/useUser';
 import type { ChatMessage, Conversation } from '@/types/chat';
+
+function ForwardRow({
+  item,
+  active,
+  onPress,
+}: {
+  item: Conversation;
+  active: boolean;
+  onPress: () => void;
+}) {
+  const { title, avatarUrl } = useConversationDisplay(item);
+  return (
+    <Pressable
+      onPress={onPress}
+      className={`flex-row items-center gap-3 px-3 py-2.5 rounded-xl mb-1 ${
+        active ? 'bg-zinc-200 dark:bg-zinc-800' : ''
+      }`}
+    >
+      {item.kind === 'group' ? (
+        <View className="w-9 h-9 rounded-full bg-zinc-200 dark:bg-zinc-800 items-center justify-center">
+          <Users size={16} color="#71717a" />
+        </View>
+      ) : (
+        <Avatar uri={avatarUrl} name={title} size="sm" />
+      )}
+      <Text
+        className="flex-1 text-sm font-medium text-zinc-900 dark:text-zinc-100"
+        numberOfLines={1}
+      >
+        {title}
+      </Text>
+      {active && <Check size={16} color="#10b981" />}
+    </Pressable>
+  );
+}
 
 interface ForwardMessageModalProps {
   message: ChatMessage | null;
@@ -136,36 +172,13 @@ export function ForwardMessageModal({ message, onClose }: ForwardMessageModalPro
               data={filtered}
               keyExtractor={(c: Conversation) => c.id}
               className="flex-1"
-              renderItem={({ item }) => {
-                const title =
-                  item.kind === 'group'
-                    ? item.name || 'Group Chat'
-                    : item.peerProfile?.name || item.peerProfile?.username || 'Direct Chat';
-                const active = selectedId === item.id;
-                return (
-                  <Pressable
-                    onPress={() => setSelectedId(item.id)}
-                    className={`flex-row items-center gap-3 px-3 py-2.5 rounded-xl mb-1 ${
-                      active ? 'bg-zinc-200 dark:bg-zinc-800' : ''
-                    }`}
-                  >
-                    {item.kind === 'group' ? (
-                      <View className="w-9 h-9 rounded-full bg-zinc-200 dark:bg-zinc-800 items-center justify-center">
-                        <Users size={16} color="#71717a" />
-                      </View>
-                    ) : (
-                      <Avatar uri={item.peerProfile?.avatarUrl} name={title} size="sm" />
-                    )}
-                    <Text
-                      className="flex-1 text-sm font-medium text-zinc-900 dark:text-zinc-100"
-                      numberOfLines={1}
-                    >
-                      {title}
-                    </Text>
-                    {active && <Check size={16} color="#10b981" />}
-                  </Pressable>
-                );
-              }}
+              renderItem={({ item }) => (
+                <ForwardRow
+                  item={item}
+                  active={selectedId === item.id}
+                  onPress={() => setSelectedId(item.id)}
+                />
+              )}
             />
           )}
 

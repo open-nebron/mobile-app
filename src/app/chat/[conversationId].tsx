@@ -61,6 +61,7 @@ import { socialApi } from '@/lib/social-api';
 import { ApiError } from '@/lib/api-client';
 import { CHAT_QUICK_REACTIONS, extractFirstUrl } from '@/lib/chat-markdown';
 import { useProfile } from '@/hooks/useProfile';
+import { useConversationDisplay } from '@/hooks/useUser';
 import { getWsClient } from '@/hooks/useWs';
 import { useChatPrefsStore } from '@/stores/chat-store';
 import type { ChatMessage, StickerItem } from '@/types/chat';
@@ -163,7 +164,13 @@ export default function ChatRoomScreen() {
 
   const isDirect = conversation?.kind === 'direct';
   const isGroup = conversation?.kind === 'group';
-  const peerUserId = isDirect ? conversation?.peerUserId || conversation?.senderId : undefined;
+  const {
+    peerId: resolvedPeerId,
+    title: displayTitle,
+    avatarUrl: peerAvatarUrl,
+    verified: peerVerified,
+  } = useConversationDisplay(conversation);
+  const peerUserId = resolvedPeerId || undefined;
 
   const relationshipQuery = useQuery({
     queryKey: ['relationship', peerUserId],
@@ -425,9 +432,7 @@ export default function ChatRoomScreen() {
     }
   };
 
-  const title = isGroup
-    ? conversation?.name || 'Group Chat'
-    : conversation?.peerProfile?.name || conversation?.peerProfile?.username || 'Conversation';
+  const title = conversation ? displayTitle : 'Conversation';
 
   const isPendingRequest =
     conversation?.isPending ||
@@ -694,7 +699,7 @@ export default function ChatRoomScreen() {
                   </View>
                 ) : (
                   <Avatar
-                    uri={conversation?.peerProfile?.avatarUrl}
+                    uri={peerAvatarUrl}
                     name={title}
                     size="sm"
                   />
@@ -711,7 +716,7 @@ export default function ChatRoomScreen() {
                   >
                     {title}
                   </Text>
-                  {isDirect && conversation?.peerProfile?.verified && (
+                  {isDirect && peerVerified && (
                     <BadgeCheck size={13} color="#3b82f6" />
                   )}
                   {isMuted && <VolumeX size={12} color="#71717a" />}
