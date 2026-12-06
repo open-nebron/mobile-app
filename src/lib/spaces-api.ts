@@ -18,6 +18,42 @@ import type {
   SpaceVisibility,
 } from '@/types';
 import { apiRequest } from './api-client';
+import { normalizeMediaUrl, type ServerConfig } from './server-config';
+
+export interface SpaceIconLike {
+  name?: string | null;
+  iconKey?: string | null;
+  iconUrl?: string | null;
+}
+
+export function getSpaceInitials(name?: string | null): string {
+  const clean = (name || '').trim();
+  if (!clean) return 'S';
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0] || ''}${words[1][0] || ''}`.toUpperCase() || 'S';
+  }
+  return clean.slice(0, 2).toUpperCase() || 'S';
+}
+
+export function resolveSpaceIconUri(
+  space: SpaceIconLike | null | undefined,
+  config: ServerConfig
+): string | null {
+  const raw = (space?.iconUrl || space?.iconKey || '').trim();
+  if (!raw) return null;
+  if (
+    raw.startsWith('http://') ||
+    raw.startsWith('https://') ||
+    raw.startsWith('file://') ||
+    raw.startsWith('content://') ||
+    raw.startsWith('data:') ||
+    raw.startsWith('/nebron-media/')
+  ) {
+    return normalizeMediaUrl(raw, config) || null;
+  }
+  return normalizeMediaUrl(`/nebron-media/${raw.replace(/^\/+/, '')}`, config) || null;
+}
 
 export function extractInviteCode(raw: string): string {
   const trimmed = raw.trim();
@@ -99,6 +135,7 @@ export const spacesApi = {
     input: {
       name?: string;
       description?: string | null;
+      iconKey?: string | null;
       visibility?: SpaceVisibility;
       category?: string | null;
     }

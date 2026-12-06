@@ -15,6 +15,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/CustomSheet';
 import { useToast } from '@/components/ui/Toast';
+import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
 import { spacesApi } from '@/lib/spaces-api';
 import type { Space, SpaceVisibility } from '@/types';
 
@@ -42,12 +43,14 @@ export function SpaceAdminModal({
   const [tab, setTab] = React.useState<AdminTab>(canManageSpace ? 'overview' : 'invites');
   const [name, setName] = React.useState(space.name);
   const [description, setDescription] = React.useState(space.description || '');
+  const [iconKey, setIconKey] = React.useState(space.iconKey || '');
   const [visibility, setVisibility] = React.useState<SpaceVisibility>(space.visibility || 'public');
   const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false);
 
   React.useEffect(() => {
     setName(space.name);
     setDescription(space.description || '');
+    setIconKey(space.iconKey || '');
     setVisibility(space.visibility || 'public');
   }, [space]);
 
@@ -68,6 +71,7 @@ export function SpaceAdminModal({
       spacesApi.editSpace(space.id, {
         name: name.trim(),
         description: description.trim() || null,
+        iconKey: iconKey.trim() || null,
         visibility,
       }),
     onSuccess: () => {
@@ -139,11 +143,43 @@ export function SpaceAdminModal({
           <ScrollView className="flex-1 px-5 pt-4" contentContainerStyle={{ paddingBottom: 32 }}>
             {tab === 'overview' ? (
               <View>
+                <View className="flex-row items-center gap-3 mb-4">
+                  <SpaceIconBadge
+                    space={{
+                      name: name || space.name,
+                      iconKey: iconKey.trim() || null,
+                      iconUrl: iconKey.trim() ? undefined : space.iconUrl,
+                    }}
+                    size="lg"
+                  />
+                  <View className="flex-1">
+                    <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100" numberOfLines={1}>
+                      {name.trim() || space.name}
+                    </Text>
+                    <Text className="text-xs text-zinc-500">
+                      Space Icon Preview
+                    </Text>
+                  </View>
+                </View>
+
                 <Text className="text-xs font-medium text-zinc-500 mb-1.5">Space Name</Text>
                 <TextInput
                   value={name}
                   onChangeText={setName}
                   maxLength={100}
+                  className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-4"
+                />
+
+                <Text className="text-xs font-medium text-zinc-500 mb-1.5">
+                  Icon URL or Key (optional)
+                </Text>
+                <TextInput
+                  value={iconKey}
+                  onChangeText={setIconKey}
+                  placeholder="https://... or spaces/icon.png"
+                  placeholderTextColor="#71717a"
+                  autoCapitalize="none"
+                  maxLength={256}
                   className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-4"
                 />
 

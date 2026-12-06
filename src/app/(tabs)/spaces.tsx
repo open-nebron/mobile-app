@@ -23,9 +23,9 @@ import {
   X,
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
-import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
+import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
 import { spacesApi } from '@/lib/spaces-api';
 import {
   SPACE_TEMPLATE_CATALOG,
@@ -101,7 +101,7 @@ export default function SpacesTabScreen() {
       onPress={() => router.push(`/spaces/${item.id}`)}
       className="mx-4 mb-2.5 flex-row items-center rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 active:opacity-80"
     >
-      <Avatar uri={item.iconUrl || null} name={item.name} size="lg" className="rounded-2xl" />
+      <SpaceIconBadge space={item} size="lg" />
       <View className="ml-3 flex-1">
         <View className="flex-row items-center gap-1.5">
           <Text

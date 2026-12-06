@@ -52,7 +52,9 @@ import {
   type CustomSheetAction,
 } from '@/components/ui/CustomSheet';
 import { useToast } from '@/components/ui/Toast';
+import { MessageRichBody } from '@/components/chat/MessageRichBody';
 import { SpaceAdminModal } from '@/components/spaces/SpaceAdminModal';
+import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
 import { ThreadChatModal } from '@/components/spaces/ThreadChatModal';
 import { chatApi } from '@/lib/chat-api';
 import {
@@ -132,6 +134,12 @@ export default function SpaceChannelScreen() {
     queryKey: ['space', spaceId],
     queryFn: () => spacesApi.getSpaceDetail(spaceId!),
     enabled: Boolean(spaceId),
+  });
+
+  const mySpacesQuery = useQuery({
+    queryKey: ['spaces', 'mine'],
+    queryFn: () => spacesApi.getMySpaces(),
+    enabled: showChannelsDrawer,
   });
 
   const membersQuery = useQuery({
@@ -652,16 +660,10 @@ export default function SpaceChannelScreen() {
 
         {grouped ? (
           <View className="pl-[52px]">
-            <Text
-              className={`text-[14px] leading-5 ${
-                item.deleted ? 'italic text-zinc-500' : 'text-zinc-900 dark:text-zinc-100'
-              }`}
-            >
-              {item.deleted ? 'Message deleted' : item.body}
-              {item.editedAt && !item.deleted ? (
-                <Text className="text-[10px] text-zinc-500"> (edited)</Text>
-              ) : null}
-            </Text>
+            <MessageRichBody message={item} isSelf={false} />
+            {item.editedAt && !item.deleted ? (
+              <Text className="text-[10px] text-zinc-500">(edited)</Text>
+            ) : null}
           </View>
         ) : (
           <View className="flex-row items-start">
@@ -684,16 +686,12 @@ export default function SpaceChannelScreen() {
                 </Text>
                 {item.pinnedAt ? <Pin size={11} color="#f59e0b" /> : null}
               </View>
-              <Text
-                className={`mt-0.5 text-[14px] leading-5 ${
-                  item.deleted ? 'italic text-zinc-500' : 'text-zinc-900 dark:text-zinc-100'
-                }`}
-              >
-                {item.deleted ? 'Message deleted' : item.body}
+              <View className="mt-0.5">
+                <MessageRichBody message={item} isSelf={false} />
                 {item.editedAt && !item.deleted ? (
-                  <Text className="text-[10px] text-zinc-500"> (edited)</Text>
+                  <Text className="text-[10px] text-zinc-500">(edited)</Text>
                 ) : null}
-              </Text>
+              </View>
             </View>
           </View>
         )}
@@ -764,13 +762,18 @@ export default function SpaceChannelScreen() {
           </Pressable>
           <Pressable
             onPress={() => setShowChannelsDrawer(true)}
-            className="p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-900"
+            className="flex-row items-center gap-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 px-1.5 py-1"
           >
-            <Menu size={18} color="#71717a" />
+            <SpaceIconBadge space={detailQuery.data?.space} size="xs" />
+            <Menu size={16} color="#71717a" />
           </Pressable>
           <View className="flex-1">
             <View className="flex-row items-center gap-1">
-              {isForumChannel ? (
+              {channel?.kind === 'voice' ? (
+                <Volume2 size={15} color="#71717a" />
+              ) : channel?.kind === 'announcement' ? (
+                <Megaphone size={15} color="#71717a" />
+              ) : isForumChannel ? (
                 <MessageSquareText size={15} color="#71717a" />
               ) : (
                 <Hash size={15} color="#71717a" />
@@ -991,20 +994,62 @@ export default function SpaceChannelScreen() {
         onRequestClose={() => setShowChannelsDrawer(false)}
       >
         <View className="flex-1 flex-row bg-black/60">
-          <View className="w-4/5 max-w-[320px] bg-zinc-950 h-full pt-12 pb-6 border-r border-zinc-800">
-            <View className="flex-row items-center justify-between px-4 pb-3 border-b border-zinc-800">
-              <View className="flex-1 mr-2">
-                <Text className="text-base font-bold text-zinc-100" numberOfLines={1}>
-                  {detailQuery.data?.space.name || 'Space'}
-                </Text>
-                <Text className="text-xs text-zinc-500">
-                  {detailQuery.data?.space.memberCount || members.length} members
-                </Text>
-              </View>
-              <Pressable onPress={() => setShowChannelsDrawer(false)} className="p-2">
-                <X size={18} color="#a1a1aa" />
+          <View className="w-[88%] max-w-[356px] bg-zinc-950 h-full pt-12 pb-6 border-r border-zinc-800 flex-row">
+            {/* Web-style Left Space Rail */}
+            <ScrollView
+              className="w-16 max-w-[64px] border-r border-zinc-800/80 bg-zinc-950"
+              contentContainerClassName="items-center py-2 gap-2.5"
+              showsVerticalScrollIndicator={false}
+            >
+              {(mySpacesQuery.data || (detailQuery.data?.space ? [detailQuery.data.space] : [])).map((sp) => {
+                const active = sp.id === spaceId;
+                return (
+                  <Pressable
+                    key={sp.id}
+                    onPress={() => {
+                      setShowChannelsDrawer(false);
+                      if (sp.id !== spaceId) {
+                        router.replace(`/spaces/${sp.id}` as never);
+                      }
+                    }}
+                    className="flex-row items-center w-full justify-center relative"
+                  >
+                    {active && (
+                      <View className="absolute left-0 w-1 h-6 rounded-r-full bg-white" />
+                    )}
+                    <SpaceIconBadge space={sp} size="sm" active={active} />
+                  </Pressable>
+                );
+              })}
+              <Pressable
+                onPress={() => {
+                  setShowChannelsDrawer(false);
+                  router.push('/(tabs)/spaces' as never);
+                }}
+                className="w-9 h-9 rounded-xl border border-dashed border-zinc-700 items-center justify-center mt-1"
+                accessibilityLabel="All Spaces"
+              >
+                <Plus size={16} color="#a1a1aa" />
               </Pressable>
-            </View>
+            </ScrollView>
+
+            <View className="flex-1 h-full">
+              <View className="flex-row items-center justify-between px-3.5 pb-3 border-b border-zinc-800">
+                <View className="flex-row items-center gap-2.5 flex-1 mr-2 min-w-0">
+                  <SpaceIconBadge space={detailQuery.data?.space} size="sm" />
+                  <View className="flex-1 min-w-0">
+                    <Text className="text-sm font-bold text-zinc-100" numberOfLines={1}>
+                      {detailQuery.data?.space.name || 'Space'}
+                    </Text>
+                    <Text className="text-[11px] text-zinc-500">
+                      {detailQuery.data?.space.memberCount || members.length} members
+                    </Text>
+                  </View>
+                </View>
+                <Pressable onPress={() => setShowChannelsDrawer(false)} className="p-2">
+                  <X size={18} color="#a1a1aa" />
+                </Pressable>
+              </View>
 
             {/* Quick Space Toolbar */}
             <View className="flex-row items-center gap-1.5 px-3 py-2.5 border-b border-zinc-800/80">
@@ -1095,6 +1140,7 @@ export default function SpaceChannelScreen() {
                 </View>
               ))}
             </ScrollView>
+            </View>
           </View>
           <Pressable className="flex-1" onPress={() => setShowChannelsDrawer(false)} />
         </View>

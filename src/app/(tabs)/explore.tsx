@@ -33,6 +33,7 @@ import { Button } from '@/components/ui/Button';
 import { PostCard } from '@/components/feed/PostCard';
 import { CommentsModal } from '@/components/feed/CommentsModal';
 import { useToast } from '@/components/ui/Toast';
+import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
 import { useProfile } from '@/hooks/useProfile';
 import { analyticsApi } from '@/lib/analytics-api';
 import { exploreApi } from '@/lib/explore-api';
@@ -301,7 +302,7 @@ export default function ExploreTabScreen() {
         className="mx-4 mb-2.5 flex-row items-center justify-between gap-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5"
       >
         <View className="flex-row items-center gap-3 flex-1 min-w-0">
-          <Avatar uri={space.iconUrl} name={space.name} size="md" className="rounded-xl" />
+          <SpaceIconBadge space={space} size="md" />
           <View className="flex-1 min-w-0">
             <View className="flex-row items-center gap-1">
               <Text

@@ -6,7 +6,13 @@ vi.mock('../api-client', () => ({
   apiRequest: (...args: unknown[]) => apiRequestMock(...args),
 }));
 
-import { extractInviteCode, groupChannelsByCategory, spacesApi } from '../spaces-api';
+import {
+  extractInviteCode,
+  getSpaceInitials,
+  groupChannelsByCategory,
+  resolveSpaceIconUri,
+  spacesApi,
+} from '../spaces-api';
 import {
   PermissionBits,
   canBanMembers,
@@ -129,5 +135,22 @@ describe('spacesApi', () => {
       method: 'POST',
       body: JSON.stringify({ duration: '8hours' }),
     });
+  });
+
+  it('resolves Space icons from iconKey or iconUrl and formats initials', () => {
+    const gatewayCfg = {
+      mode: 'gateway' as const,
+      gatewayUrl: 'https://demo.trycloudflare.com',
+      directHost: 'localhost',
+    };
+    expect(getSpaceInitials('dilip josi')).toBe('DJ');
+    expect(getSpaceInitials('hello')).toBe('HE');
+    expect(
+      resolveSpaceIconUri({ name: 'A', iconKey: 'spaces/s1/icon.png' }, gatewayCfg)
+    ).toBe('https://demo.trycloudflare.com/nebron-media/spaces/s1/icon.png');
+    expect(
+      resolveSpaceIconUri({ name: 'A', iconKey: 'http://localhost:9000/nebron-media/x.png' }, gatewayCfg)
+    ).toBe('https://demo.trycloudflare.com/nebron-media/x.png');
+    expect(resolveSpaceIconUri({ name: 'A', iconKey: null, iconUrl: null }, gatewayCfg)).toBeNull();
   });
 });
