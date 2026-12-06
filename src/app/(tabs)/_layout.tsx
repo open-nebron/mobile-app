@@ -1,8 +1,10 @@
 import { Tabs } from 'expo-router';
 import { useColorScheme } from 'react-native';
 import { Compass, Film, Home, Layers, MessageSquare } from 'lucide-react-native';
+import { useWsConnection } from '@/hooks/useWs';
 
 export default function TabsLayout() {
+  useWsConnection();
   const isDark = useColorScheme() === 'dark';
 
   return (

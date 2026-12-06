@@ -263,6 +263,8 @@ export interface ExploreSuggestionItem {
   contextLabel?: string;
 }
 
+export * from './chat';
+
 export interface IncomingFollowRequestItem {
   id: string;
   requester: {
