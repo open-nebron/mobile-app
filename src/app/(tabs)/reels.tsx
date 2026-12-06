@@ -9,7 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Video, ResizeMode } from 'expo-av';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import * as ImagePicker from 'expo-image-picker';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -49,6 +49,23 @@ function ReelSlide({
 }) {
   const [paused, setPaused] = React.useState(false);
 
+  const player = useVideoPlayer(item.videoUrl, (p) => {
+    p.loop = true;
+    p.muted = muted;
+  });
+
+  React.useEffect(() => {
+    player.muted = muted;
+  }, [player, muted]);
+
+  React.useEffect(() => {
+    if (isActive && !paused) {
+      player.play();
+    } else {
+      player.pause();
+    }
+  }, [player, isActive, paused]);
+
   React.useEffect(() => {
     if (isActive) {
       setPaused(false);
@@ -58,13 +75,11 @@ function ReelSlide({
 
   return (
     <View style={{ height: slideHeight }} className="w-full bg-black relative justify-center">
-      <Video
-        source={{ uri: item.videoUrl }}
+      <VideoView
+        player={player}
         style={{ width: '100%', height: '100%' }}
-        resizeMode={ResizeMode.COVER}
-        shouldPlay={isActive && !paused}
-        isLooping
-        isMuted={muted}
+        contentFit="cover"
+        nativeControls={false}
       />
 
       <Pressable

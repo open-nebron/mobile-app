@@ -1,11 +1,30 @@
 import * as React from 'react';
 import { Image, Modal, Pressable, Text, View } from 'react-native';
-import { Video, ResizeMode } from 'expo-av';
+import { useEventListener } from 'expo';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { X } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { storiesApi } from '@/lib/stories-api';
 import type { StoryGroup } from '@/types';
+
+function StoryVideoPlayer({ uri, onFinish }: { uri: string; onFinish: () => void }) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = false;
+    p.play();
+  });
+
+  useEventListener(player, 'playToEnd', onFinish);
+
+  return (
+    <VideoView
+      player={player}
+      style={{ width: '100%', height: '100%' }}
+      contentFit="contain"
+      nativeControls={false}
+    />
+  );
+}
 
 export function StoryViewerModal({
   group,
@@ -53,18 +72,7 @@ export function StoryViewerModal({
         {/* Media surface */}
         <View className="flex-1 items-center justify-center">
           {story.mediaType === 'video' ? (
-            <Video
-              source={{ uri: story.mediaUrl }}
-              style={{ width: '100%', height: '100%' }}
-              resizeMode={ResizeMode.CONTAIN}
-              shouldPlay
-              isLooping={false}
-              onPlaybackStatusUpdate={(s) => {
-                if (s.isLoaded && s.didJustFinish) {
-                  handleNext();
-                }
-              }}
-            />
+            <StoryVideoPlayer key={story.id} uri={story.mediaUrl} onFinish={handleNext} />
           ) : (
             <Image
               source={{ uri: story.mediaUrl }}
