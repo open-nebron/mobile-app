@@ -1,4 +1,5 @@
 import type {
+  DiscoverSpaceItem,
   Space,
   SpaceCategory,
   SpaceChannel,
@@ -125,5 +126,33 @@ export const spacesApi = {
       'spaces',
       `/spaces/${encodeURIComponent(spaceId)}/unread`
     );
+  },
+
+  async discoverSpaces(params?: {
+    q?: string;
+    category?: string;
+    limit?: number;
+    before?: string;
+  }): Promise<{ data: DiscoverSpaceItem[]; hasMore: boolean; nextCursor: string | null }> {
+    const qs = new URLSearchParams();
+    if (params?.q?.trim()) qs.set('q', params.q.trim());
+    if (params?.category && params.category !== 'all') qs.set('category', params.category);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    if (params?.before) qs.set('before', params.before);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ data: DiscoverSpaceItem[]; hasMore: boolean; nextCursor: string | null }>(
+      'spaces',
+      `/spaces/discover${suffix}`
+    );
+  },
+
+  async requestJoinSpace(spaceId: string): Promise<{
+    status: 'joined' | 'already_member' | 'pending';
+    joined: boolean;
+    alreadyMember: boolean;
+  }> {
+    return apiRequest('spaces', `/spaces/${encodeURIComponent(spaceId)}/request-join`, {
+      method: 'POST',
+    });
   },
 };

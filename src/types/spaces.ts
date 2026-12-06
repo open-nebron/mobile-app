@@ -71,6 +71,21 @@ export interface Space {
   updatedAt: string;
 }
 
+export interface DiscoverSpaceItem {
+  id: string;
+  name: string;
+  description: string | null;
+  iconUrl: string | null;
+  bannerUrl: string | null;
+  memberCount: number;
+  onlineCount: number;
+  verified: boolean;
+  category: string | null;
+  visibility: SpaceVisibility;
+  joined: boolean;
+  pendingRequest?: boolean;
+}
+
 export interface SpaceMember {
   userId: string;
   spaceId: string;

@@ -279,6 +279,45 @@ export const socialApi = {
     return apiRequest('core', `/hashtags/${encodeURIComponent(normalized)}/posts${q}`);
   },
 
+  async getHashtagSummary(tag: string): Promise<{
+    tag: string;
+    postCount: number;
+    followerCount: number;
+    followedByViewer: boolean;
+  }> {
+    const clean = tag.replace(/^#/, '').trim().toLowerCase();
+    return apiRequest('core', `/hashtags/${encodeURIComponent(clean)}`);
+  },
+
+  async followHashtag(tag: string): Promise<void> {
+    const clean = tag.replace(/^#/, '').trim().toLowerCase();
+    return apiRequest<void>('core', `/hashtags/${encodeURIComponent(clean)}/follow`, {
+      method: 'POST',
+    });
+  },
+
+  async unfollowHashtag(tag: string): Promise<void> {
+    const clean = tag.replace(/^#/, '').trim().toLowerCase();
+    return apiRequest<void>('core', `/hashtags/${encodeURIComponent(clean)}/follow`, {
+      method: 'DELETE',
+    });
+  },
+
+  async getRecommendedUsers(limit: number = 12): Promise<{
+    users: Array<{
+      userId: string;
+      username: string;
+      name: string | null;
+      avatarUrl: string | null;
+      verified?: boolean;
+      followerCount: number;
+      reason: 'followed_by_friends' | 'similar_interests' | 'popular';
+      mutualFollowers: number;
+    }>;
+  }> {
+    return apiRequest('recommendation', `/recommendations/users?limit=${limit}`);
+  },
+
   async getUserPosts(userId: string, limit: number = 20): Promise<Post[]> {
     return apiRequest<Post[]>('core', `/users/${encodeURIComponent(userId)}/posts?limit=${limit}`);
   },

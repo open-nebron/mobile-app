@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { configureApiClient } from '../api-client';
 import { exploreApi } from '../explore-api';
 import { reelsApi } from '../reels-api';
+import { socialApi } from '../social-api';
+import { spacesApi } from '../spaces-api';
 
 describe('exploreApi & reelsApi', () => {
   const serverConfig = {
@@ -78,5 +80,51 @@ describe('exploreApi & reelsApi', () => {
     const liked = await reelsApi.likeReel('r1');
     expect(liked.likeCount).toBe(5);
     await reelsApi.recordView('r1');
+  });
+
+  it('supports space discovery, join request, hashtag follow, and recommended users', async () => {
+    const calls: Array<{ url: string; method: string }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, method: init?.method || 'GET' });
+      if (url.includes('/spaces/discover')) {
+        return new Response(
+          JSON.stringify({ data: [{ id: 's1', name: 'Public Hub', joined: false }], hasMore: false }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/request-join')) {
+        return new Response(JSON.stringify({ status: 'joined', joined: true, alreadyMember: false }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/recommendations/users')) {
+        return new Response(JSON.stringify({ users: [{ userId: 'u9', username: 'neo' }] }), {
+          status: 200,
+        });
+      }
+      return new Response(null, { status: 204 });
+    });
+
+    configureApiClient({
+      getAccessToken: () => 'tok',
+      getRefreshToken: () => null,
+      setTokens: () => undefined,
+      onUnauthorized: () => undefined,
+      getServerConfig: () => serverConfig,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    const spaces = await spacesApi.discoverSpaces({ q: 'hub', limit: 8 });
+    expect(spaces.data[0].id).toBe('s1');
+    const join = await spacesApi.requestJoinSpace('s1');
+    expect(join.joined).toBe(true);
+    await socialApi.followHashtag('#Nebron');
+    await socialApi.unfollowHashtag('Nebron');
+    const recs = await socialApi.getRecommendedUsers(10);
+    expect(recs.users[0].username).toBe('neo');
+
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/hashtags/nebron/follow'))).toBe(true);
+    expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/hashtags/nebron/follow'))).toBe(true);
   });
 });

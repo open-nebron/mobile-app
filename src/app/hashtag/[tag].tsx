@@ -1,9 +1,10 @@
 import * as React from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Hash } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
+import { Button } from '@/components/ui/Button';
 import { PostCard } from '@/components/feed/PostCard';
 import { CommentsModal } from '@/components/feed/CommentsModal';
 import { useProfile } from '@/hooks/useProfile';
@@ -24,11 +25,30 @@ export default function HashtagScreen() {
 
   const decodedTag = React.useMemo(() => decodeURIComponent(tag || '').replace(/^#/, ''), [tag]);
 
+  const summaryQuery = useQuery({
+    queryKey: ['hashtag-summary', decodedTag],
+    queryFn: () => socialApi.getHashtagSummary(decodedTag),
+    enabled: Boolean(decodedTag),
+  });
+
   const query = useQuery({
     queryKey: ['hashtag-posts', decodedTag, tab],
     queryFn: () => socialApi.getHashtagPosts(decodedTag, { limit: 30, tab }),
     enabled: Boolean(decodedTag),
   });
+
+  const followTagMutation = useMutation({
+    mutationFn: async (currentlyFollowed: boolean) => {
+      if (currentlyFollowed) await socialApi.unfollowHashtag(decodedTag);
+      else await socialApi.followHashtag(decodedTag);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['hashtag-summary', decodedTag] });
+      queryClient.invalidateQueries({ queryKey: ['feed'] });
+    },
+  });
+
+  const followed = Boolean(summaryQuery.data?.followedByViewer);
 
   return (
     <Screen edges={['top']}>
@@ -45,10 +65,20 @@ export default function HashtagScreen() {
             {typeof query.data?.postCount === 'number' ? (
               <Text className="text-[11px] text-zinc-500">
                 {query.data.postCount} posts
+                {typeof summaryQuery.data?.followerCount === 'number'
+                  ? ` · ${summaryQuery.data.followerCount} followers`
+                  : ''}
               </Text>
             ) : null}
           </View>
         </View>
+        <Button
+          size="sm"
+          variant={followed ? 'secondary' : 'primary'}
+          title={followed ? 'Following' : 'Follow'}
+          disabled={followTagMutation.isPending}
+          onPress={() => followTagMutation.mutate(followed)}
+        />
       </View>
 
       <View className="flex-row border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
