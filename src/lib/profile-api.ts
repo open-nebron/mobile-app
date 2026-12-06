@@ -1,10 +1,13 @@
 import type {
+  BlockedUser,
   ConfirmUploadResponse,
   PresignedUploadSlot,
   UserPrivacy,
   UserProfile,
 } from '@/types';
 import { apiRequest } from './api-client';
+import { normalizeAssetMime, uploadPresignedAsset, type MobileFileAsset } from './upload-helper';
+import { useServerStore } from '@/stores/server-store';
 
 export const profileApi = {
   async getProfile(): Promise<UserProfile> {
@@ -61,6 +64,31 @@ export const profileApi = {
     return apiRequest<ConfirmUploadResponse>('core', '/me/avatar/confirm', {
       method: 'POST',
       body: JSON.stringify({ objectKey }),
+    });
+  },
+
+  async uploadAvatarAsset(asset: MobileFileAsset): Promise<ConfirmUploadResponse> {
+    const mimeType = normalizeAssetMime(asset);
+    const sizeBytes = asset.fileSize && asset.fileSize > 0 ? asset.fileSize : 1024;
+    const slot = await this.getAvatarUploadUrl(mimeType, sizeBytes);
+    await uploadPresignedAsset(slot, asset, useServerStore.getState().config);
+    return this.confirmAvatarUpload(slot.objectKey);
+  },
+
+  async getBlockedUsers(): Promise<BlockedUser[]> {
+    const res = await apiRequest<{ blocked: BlockedUser[] }>('core', '/relationships/blocked');
+    return res.blocked || [];
+  },
+
+  async blockUser(userId: string): Promise<void> {
+    await apiRequest('core', `/relationships/${encodeURIComponent(userId)}/block`, {
+      method: 'POST',
+    });
+  },
+
+  async unblockUser(userId: string): Promise<void> {
+    await apiRequest('core', `/relationships/${encodeURIComponent(userId)}/block`, {
+      method: 'DELETE',
     });
   },
 };

@@ -1,0 +1,42 @@
+import type {
+  AnalyticsOverviewResponse,
+  AnalyticsPeriod,
+  UserProfile,
+} from '@/types';
+import { apiRequest } from './api-client';
+import type { ServerConfig } from './server-config';
+
+export function isCreatorStudioEligible(
+  profile?: Pick<UserProfile, 'enableCreatorStudio' | 'isPrivate'> | null
+): boolean {
+  return Boolean(profile?.enableCreatorStudio && !profile?.isPrivate);
+}
+
+export function getProfileShareUrl(
+  profile: Pick<UserProfile, 'userId' | 'username' | 'isPrivate'>,
+  serverConfig?: Pick<ServerConfig, 'mode' | 'gatewayUrl' | 'directHost'>
+): string {
+  const base = (
+    serverConfig?.mode === 'gateway' && serverConfig.gatewayUrl
+      ? serverConfig.gatewayUrl
+      : 'https://nebron.com'
+  ).replace(/\/+$/, '');
+  if (profile.isPrivate) {
+    return `${base}/u/${encodeURIComponent(profile.userId)}`;
+  }
+  return `${base}/${encodeURIComponent(profile.username)}`;
+}
+
+export const analyticsApi = {
+  async getOverview(
+    period: AnalyticsPeriod = '30d',
+    compare = false
+  ): Promise<AnalyticsOverviewResponse> {
+    const qs = new URLSearchParams({ period });
+    if (compare) qs.set('compare', 'true');
+    return apiRequest<AnalyticsOverviewResponse>(
+      'core',
+      `/analytics/me/overview?${qs.toString()}`
+    );
+  },
+};

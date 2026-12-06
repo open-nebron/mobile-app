@@ -265,6 +265,7 @@ export interface ExploreSuggestionItem {
 
 export * from './chat';
 export * from './spaces';
+export * from './analytics';
 
 export interface IncomingFollowRequestItem {
   id: string;
