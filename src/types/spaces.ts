@@ -1,0 +1,148 @@
+export type SpaceVisibility = 'public' | 'unlisted' | 'private';
+export type SpaceChannelKind = 'text' | 'voice' | 'announcement' | 'forum';
+
+export interface SpaceCategory {
+  id: string;
+  spaceId: string;
+  name: string;
+  position: number;
+  createdAt: string;
+}
+
+export interface ChannelPermissionOverride {
+  targetType: 'role' | 'member';
+  targetId: string;
+  allow: string;
+  deny: string;
+}
+
+export interface SpaceChannel {
+  id: string;
+  spaceId: string;
+  categoryId: string | null;
+  kind: SpaceChannelKind;
+  name: string;
+  topic: string | null;
+  position: number;
+  slowModeSeconds?: number;
+  conversationId: string | null;
+  permissionOverrides: ChannelPermissionOverride[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SpaceRole {
+  id: string;
+  spaceId: string;
+  name: string;
+  color: string | null;
+  position: number;
+  permissions: string;
+  isDefault: boolean;
+  isManaged: boolean;
+  createdAt: string;
+}
+
+export interface MemberRoleSummary {
+  id: string;
+  name: string;
+  color: string | null;
+  position: number;
+}
+
+export interface Space {
+  id: string;
+  name: string;
+  iconKey: string | null;
+  bannerKey: string | null;
+  iconUrl?: string | null;
+  bannerUrl?: string | null;
+  description: string | null;
+  visibility?: SpaceVisibility;
+  category?: string | null;
+  verified?: boolean;
+  ownerId: string;
+  memberCount: number;
+  defaultRoleId: string;
+  afkChannelId?: string | null;
+  afkTimeoutSeconds?: number;
+  encryptionEnabled?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SpaceMember {
+  userId: string;
+  spaceId: string;
+  username?: string | null;
+  name?: string | null;
+  avatarUrl?: string | null;
+  verified?: boolean;
+  isPrivate?: boolean;
+  roles: MemberRoleSummary[] | string[];
+  roleIds?: string[];
+  topRole?: MemberRoleSummary | null;
+  online?: boolean;
+  nickname: string | null;
+  joinedAt: string;
+  timeoutUntil: string | null;
+  isOwner: boolean;
+}
+
+export interface SpaceCreateResponse {
+  space: Space;
+  categories: SpaceCategory[];
+  channels: SpaceChannel[];
+  roles: SpaceRole[];
+  myPermissions: string;
+}
+
+export interface SpaceDetailResponse {
+  space: Space;
+  categories: SpaceCategory[];
+  channels: SpaceChannel[];
+  roles: SpaceRole[];
+  myRoles: SpaceRole[];
+  myPermissions: string;
+  isOwner: boolean;
+}
+
+export interface SpaceMembersResponse {
+  data?: SpaceMember[];
+  members: SpaceMember[];
+  hasMore?: boolean;
+  nextCursor: string | null;
+}
+
+export interface SpaceInvite {
+  code: string;
+  url?: string;
+  spaceId: string;
+  createdBy: string;
+  maxUses: number | null;
+  uses: number;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+export interface SpacePermissionsResponse {
+  userId: string;
+  spaceId: string;
+  channelId?: string;
+  isMember: boolean;
+  isOwner: boolean;
+  permissions: string;
+}
+
+export interface SpaceUnreadResponse {
+  channels: Array<{
+    channelId: string;
+    conversationId: string;
+    unreadCount: number;
+    hasMention: boolean;
+    lastMessageAt: string | null;
+  }>;
+  spaceUnreadCount: number;
+  spaceHasMention: boolean;
+}
