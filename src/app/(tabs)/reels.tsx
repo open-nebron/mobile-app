@@ -5,49 +5,129 @@ import {
   FlatList,
   Modal,
   Pressable,
+  Share,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import * as ImagePicker from 'expo-image-picker';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  BadgeCheck,
   Bookmark,
+  Eye,
+  EyeOff,
+  Film,
   Heart,
   MessageCircle,
+  MoreHorizontal,
+  Play,
   Plus,
-  Send,
+  Share2,
+  ThumbsDown,
+  Trash2,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
+import {
+  ActionSheetModal,
+  ConfirmModal,
+  type CustomSheetAction,
+} from '@/components/ui/CustomSheet';
+import { useToast } from '@/components/ui/Toast';
+import { CommentsModal } from '@/components/feed/CommentsModal';
+import { RichText } from '@/components/feed/RichText';
+import { useProfile } from '@/hooks/useProfile';
+import { analyticsApi } from '@/lib/analytics-api';
+import { exploreApi } from '@/lib/explore-api';
 import { reelsApi } from '@/lib/reels-api';
-import type { ReelItem } from '@/types';
+import { socialApi } from '@/lib/social-api';
+import type { Post, ReelItem } from '@/types';
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { height: WINDOW_HEIGHT } = Dimensions.get('window');
+
+type ReelsTab = 'for_you' | 'following';
+
+function reelToCommentPost(reel: ReelItem): Post {
+  return {
+    id: reel.id,
+    contentType: 'reel',
+    body: reel.caption || '',
+    imageUrl: reel.thumbnailUrl,
+    videoUrl: reel.videoUrl,
+    likeCount: reel.likeCount,
+    commentCount: reel.commentCount,
+    saveCount: reel.saveCount,
+    shareCount: reel.shareCount,
+    likedByViewer: reel.likedByMe,
+    savedByViewer: reel.savedByViewer,
+    createdAt: reel.createdAt,
+    updatedAt: reel.updatedAt,
+    author: {
+      userId: reel.author.userId,
+      username: reel.author.username,
+      name: reel.author.name,
+      avatarUrl: reel.author.avatarUrl,
+      verified: reel.author.verified,
+    },
+  };
+}
 
 function ReelSlide({
   item,
   isActive,
   muted,
   slideHeight,
+  isOwn,
+  isFollowingAuthor,
   onToggleMute,
+  onToggleFollow,
   onToggleLike,
   onToggleSave,
   onOpenComments,
+  onPressAuthor,
+  onDeleteReel,
+  onHidden,
 }: {
   item: ReelItem;
   isActive: boolean;
   muted: boolean;
   slideHeight: number;
+  isOwn: boolean;
+  isFollowingAuthor: boolean;
   onToggleMute: () => void;
+  onToggleFollow: (authorId: string, currentlyFollowing: boolean) => void;
   onToggleLike: (reel: ReelItem) => void;
   onToggleSave: (reel: ReelItem) => void;
   onOpenComments: (reel: ReelItem) => void;
+  onPressAuthor: (authorId: string) => void;
+  onDeleteReel: (reelId: string) => Promise<void>;
+  onHidden: (reelId: string) => void;
 }) {
+  const { showToast } = useToast();
   const [paused, setPaused] = React.useState(false);
+  const [expandedCaption, setExpandedCaption] = React.useState(false);
+  const [optionsOpen, setOptionsOpen] = React.useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false);
+  const [heartBurst, setHeartBurst] = React.useState(false);
+  const lastTapRef = React.useRef(0);
+
+  const [liked, setLiked] = React.useState(Boolean(item.likedByMe));
+  const [likeCount, setLikeCount] = React.useState(item.likeCount ?? 0);
+  const [saved, setSaved] = React.useState(Boolean(item.savedByViewer));
+  const [saveCount, setSaveCount] = React.useState(item.saveCount ?? 0);
+
+  React.useEffect(() => {
+    setLiked(Boolean(item.likedByMe));
+    setLikeCount(item.likeCount ?? 0);
+    setSaved(Boolean(item.savedByViewer));
+    setSaveCount(item.saveCount ?? 0);
+  }, [item.id, item.likedByMe, item.likeCount, item.savedByViewer, item.saveCount]);
 
   const player = useVideoPlayer(item.videoUrl, (p) => {
     p.loop = true;
@@ -67,11 +147,124 @@ function ReelSlide({
   }, [player, isActive, paused]);
 
   React.useEffect(() => {
-    if (isActive) {
-      setPaused(false);
+    if (!isActive) return;
+    setPaused(false);
+    const t = setTimeout(() => {
       reelsApi.recordView(item.id).catch(() => undefined);
-    }
+      analyticsApi
+        .recordImpression({ contentType: 'reel', contentId: item.id, source: 'feed' })
+        .catch(() => undefined);
+    }, 500);
+    return () => clearTimeout(t);
   }, [isActive, item.id]);
+
+  const triggerLike = (forceLike = false) => {
+    if (forceLike && liked) return;
+    const nextLiked = forceLike ? true : !liked;
+    setLiked(nextLiked);
+    setLikeCount((c) => Math.max(0, c + (nextLiked ? 1 : -1)));
+    onToggleLike({ ...item, likedByMe: forceLike ? false : liked, likeCount });
+  };
+
+  const triggerSave = () => {
+    const nextSaved = !saved;
+    setSaved(nextSaved);
+    setSaveCount((c) => Math.max(0, c + (nextSaved ? 1 : -1)));
+    onToggleSave({ ...item, savedByViewer: saved, saveCount });
+  };
+
+  const handleVideoTap = () => {
+    const now = Date.now();
+    if (now - lastTapRef.current < 260) {
+      setHeartBurst(true);
+      setTimeout(() => setHeartBurst(false), 650);
+      triggerLike(true);
+    } else {
+      setPaused((p) => !p);
+    }
+    lastTapRef.current = now;
+  };
+
+  const handleShare = async () => {
+    try {
+      await Share.share({
+        message: `@${item.author?.username || 'creator'}: ${item.caption || 'Watch this Reel on Nebron'}`,
+      });
+      await reelsApi.shareReel(item.id).catch(() => undefined);
+    } catch {
+      // Dismissed
+    }
+  };
+
+  const sendFeedback = async (
+    targetType: 'content' | 'author',
+    targetId: string,
+    reason: 'not_interested' | 'show_fewer_like_this' | 'mute_author'
+  ) => {
+    onHidden(item.id);
+    try {
+      await socialApi.submitFeedFeedback({ targetType, targetId, reason });
+      showToast(
+        reason === 'mute_author'
+          ? `Muted @${item.author?.username || 'creator'}`
+          : 'Hidden from Reels',
+        'We updated your preferences.',
+        'default',
+        {
+          label: 'Undo',
+          onPress: () => {
+            void socialApi.deleteFeedFeedback(targetType, targetId).catch(() => undefined);
+          },
+        }
+      );
+    } catch {
+      showToast('Failed', 'Could not update preference.', 'error');
+    }
+  };
+
+  const sheetActions: CustomSheetAction[] = [
+    {
+      label: 'Share reel',
+      icon: <Share2 size={16} color="#71717a" />,
+      onPress: () => {
+        void handleShare();
+      },
+    },
+  ];
+
+  if (isOwn) {
+    sheetActions.push({
+      label: 'Delete reel',
+      destructive: true,
+      icon: <Trash2 size={16} color="#ef4444" />,
+      onPress: () => setConfirmDeleteOpen(true),
+    });
+  } else {
+    sheetActions.push(
+      {
+        label: 'Not interested',
+        icon: <EyeOff size={16} color="#71717a" />,
+        onPress: () => {
+          void sendFeedback('content', item.id, 'not_interested');
+        },
+      },
+      {
+        label: 'Show fewer like this',
+        icon: <ThumbsDown size={16} color="#71717a" />,
+        onPress: () => {
+          void sendFeedback('content', item.id, 'show_fewer_like_this');
+        },
+      },
+      {
+        label: `Mute @${item.author?.username || 'creator'}`,
+        destructive: true,
+        icon: <VolumeX size={16} color="#ef4444" />,
+        onPress: () => {
+          void sendFeedback('author', item.authorId, 'mute_author');
+        },
+      }
+    );
+  }
 
   return (
     <View style={{ height: slideHeight }} className="w-full bg-black relative justify-center">
@@ -82,103 +275,212 @@ function ReelSlide({
         nativeControls={false}
       />
 
-      <Pressable
-        onPress={() => setPaused((p) => !p)}
-        className="absolute inset-0"
-      />
+      <Pressable onPress={handleVideoTap} className="absolute inset-0 items-center justify-center">
+        {heartBurst ? (
+          <View className="h-20 w-20 items-center justify-center rounded-full bg-black/45">
+            <Heart size={42} color="#ef4444" fill="#ef4444" />
+          </View>
+        ) : paused ? (
+          <View className="h-16 w-16 items-center justify-center rounded-full bg-black/55 border border-white/20">
+            <Play size={28} color="#ffffff" fill="#ffffff" />
+          </View>
+        ) : null}
+      </Pressable>
 
       {/* Right Action Rail */}
-      <View className="absolute right-4 bottom-12 items-center gap-5">
-        <Pressable onPress={() => onToggleLike(item)} className="items-center gap-1">
-          <Heart
-            size={28}
-            color={item.likedByMe ? '#ef4444' : '#ffffff'}
-            fill={item.likedByMe ? '#ef4444' : 'transparent'}
-          />
-          <Text className="text-xs font-semibold text-white">{item.likeCount}</Text>
+      <View className="absolute right-3.5 bottom-8 items-center gap-4">
+        <Pressable onPress={() => triggerLike(false)} className="items-center gap-1">
+          <View className="w-11 h-11 rounded-full bg-black/45 items-center justify-center">
+            <Heart
+              size={25}
+              color={liked ? '#ef4444' : '#ffffff'}
+              fill={liked ? '#ef4444' : 'transparent'}
+            />
+          </View>
+          <Text className="text-xs font-semibold text-white">{likeCount}</Text>
         </Pressable>
 
         <Pressable onPress={() => onOpenComments(item)} className="items-center gap-1">
-          <MessageCircle size={27} color="#ffffff" />
+          <View className="w-11 h-11 rounded-full bg-black/45 items-center justify-center">
+            <MessageCircle size={24} color="#ffffff" />
+          </View>
           <Text className="text-xs font-semibold text-white">{item.commentCount}</Text>
         </Pressable>
 
-        <Pressable onPress={() => onToggleSave(item)} className="items-center gap-1">
-          <Bookmark
-            size={26}
-            color="#ffffff"
-            fill={item.savedByViewer ? '#ffffff' : 'transparent'}
-          />
+        <Pressable onPress={triggerSave} className="items-center gap-1">
+          <View className="w-11 h-11 rounded-full bg-black/45 items-center justify-center">
+            <Bookmark
+              size={23}
+              color={saved ? '#3b82f6' : '#ffffff'}
+              fill={saved ? '#3b82f6' : 'transparent'}
+            />
+          </View>
+          {saveCount > 0 ? <Text className="text-xs font-semibold text-white">{saveCount}</Text> : null}
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            void handleShare();
+          }}
+          className="items-center gap-1"
+        >
+          <View className="w-11 h-11 rounded-full bg-black/45 items-center justify-center">
+            <Share2 size={22} color="#ffffff" />
+          </View>
         </Pressable>
 
         <Pressable
           onPress={onToggleMute}
           className="w-10 h-10 rounded-full bg-black/50 items-center justify-center"
         >
-          {muted ? (
-            <VolumeX size={20} color="#ffffff" />
-          ) : (
-            <Volume2 size={20} color="#ffffff" />
-          )}
+          {muted ? <VolumeX size={19} color="#ffffff" /> : <Volume2 size={19} color="#ffffff" />}
+        </Pressable>
+
+        <Pressable
+          onPress={() => setOptionsOpen(true)}
+          className="w-10 h-10 rounded-full bg-black/50 items-center justify-center"
+        >
+          <MoreHorizontal size={19} color="#ffffff" />
         </Pressable>
       </View>
 
       {/* Bottom Author + Caption */}
-      <View className="absolute left-4 right-20 bottom-10 gap-2">
-        <View className="flex-row items-center gap-2.5">
-          <Avatar
-            uri={item.author?.avatarUrl}
-            name={item.author?.name || item.author?.username}
-            size="sm"
-          />
-          <Text className="text-sm font-bold text-white">
-            @{item.author?.username || 'creator'}
-          </Text>
+      <View className="absolute left-4 right-20 bottom-7 gap-2">
+        <View className="flex-row items-center gap-2.5 flex-wrap">
+          <Pressable
+            onPress={() => onPressAuthor(item.author.userId)}
+            className="flex-row items-center gap-2"
+          >
+            <Avatar
+              uri={item.author?.avatarUrl}
+              name={item.author?.name || item.author?.username}
+              size="sm"
+            />
+            <View className="flex-row items-center gap-1">
+              <Text className="text-sm font-bold text-white">
+                @{item.author?.username || 'creator'}
+              </Text>
+              {item.author?.verified ? <BadgeCheck size={14} color="#3b82f6" /> : null}
+            </View>
+          </Pressable>
+
+          {!isOwn ? (
+            <Pressable
+              onPress={() => onToggleFollow(item.author.userId, isFollowingAuthor)}
+              className={`rounded-full px-3 py-1 border ${
+                isFollowingAuthor
+                  ? 'bg-white/15 border-white/30'
+                  : 'bg-white border-white'
+              }`}
+            >
+              <Text
+                className={`text-xs font-semibold ${
+                  isFollowingAuthor ? 'text-white' : 'text-zinc-950'
+                }`}
+              >
+                {isFollowingAuthor ? 'Following' : 'Follow'}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
-        {item.caption && (
-          <Text className="text-sm text-white/95" numberOfLines={3}>
-            {item.caption}
-          </Text>
-        )}
+
+        {item.caption ? (
+          <View>
+            <RichText
+              text={item.caption}
+              numberOfLines={expandedCaption ? undefined : 2}
+              className="text-sm text-white/95"
+            />
+            {item.caption.length > 75 ? (
+              <Pressable onPress={() => setExpandedCaption((e) => !e)}>
+                <Text className="text-xs font-semibold text-white/75 mt-0.5">
+                  {expandedCaption ? 'Less' : 'More'}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        <View className="flex-row items-center gap-1.5 opacity-80">
+          <Eye size={12} color="#e4e4e7" />
+          <Text className="text-[11px] text-zinc-200">{item.viewCount} views</Text>
+        </View>
       </View>
+
+      <ActionSheetModal
+        visible={optionsOpen}
+        title="Reel options"
+        subtitle={`@${item.author?.username || 'creator'}`}
+        actions={sheetActions}
+        onClose={() => setOptionsOpen(false)}
+      />
+
+      <ConfirmModal
+        visible={confirmDeleteOpen}
+        title="Delete reel?"
+        message="This reel will be permanently removed."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          void onDeleteReel(item.id);
+        }}
+        onClose={() => setConfirmDeleteOpen(false)}
+      />
     </View>
   );
 }
 
 export default function ReelsTabScreen() {
+  const router = useRouter();
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
+  const { data: profile } = useProfile();
+
+  const [tab, setTab] = React.useState<ReelsTab>('for_you');
+  const [slideHeight, setSlideHeight] = React.useState(WINDOW_HEIGHT - 70);
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [muted, setMuted] = React.useState(false);
   const [commentsReel, setCommentsReel] = React.useState<ReelItem | null>(null);
-  const [commentBody, setCommentBody] = React.useState('');
+  const [hiddenIds, setHiddenIds] = React.useState<Set<string>>(new Set());
+  const [followingOverrides, setFollowingOverrides] = React.useState<Map<string, boolean>>(
+    new Map()
+  );
+
+  // Upload Reel Modal state
+  const [uploadModalOpen, setUploadModalOpen] = React.useState(false);
+  const [pickedAsset, setPickedAsset] = React.useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [caption, setCaption] = React.useState('');
   const [uploading, setUploading] = React.useState(false);
 
-  const slideHeight = SCREEN_HEIGHT - 60;
-
-  const reelsQuery = useInfiniteQuery({
+  const followingFeed = useInfiniteQuery({
     queryKey: ['reels-feed'],
-    queryFn: ({ pageParam }) =>
-      reelsApi.getFeedReels(pageParam as string | undefined, 10),
+    queryFn: ({ pageParam }) => reelsApi.getFeedReels(pageParam as string | undefined, 10),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });
 
-  const reels = React.useMemo(
-    () => (reelsQuery.data?.pages || []).flatMap((p) => p.items || []),
-    [reelsQuery.data]
-  );
+  const forYouFeed = useQuery({
+    queryKey: ['reels-for-you'],
+    queryFn: async () => {
+      const res = await exploreApi.getTrending({ type: 'reels', period: '7d', limit: 25 });
+      return (res.items || []) as ReelItem[];
+    },
+  });
+
+  const reels = React.useMemo(() => {
+    const followingItems = (followingFeed.data?.pages || []).flatMap((p) => p.items || []);
+    const list =
+      tab === 'for_you'
+        ? (forYouFeed.data && forYouFeed.data.length > 0 ? forYouFeed.data : followingItems)
+        : followingItems;
+    return list.filter((r) => !hiddenIds.has(r.id));
+  }, [tab, forYouFeed.data, followingFeed.data, hiddenIds]);
 
   React.useEffect(() => {
-    if (!activeId && reels.length > 0) {
+    if (reels.length > 0 && (!activeId || !reels.some((r) => r.id === activeId))) {
       setActiveId(reels[0].id);
     }
   }, [activeId, reels]);
-
-  const reelCommentsQuery = useQuery({
-    queryKey: ['reel-comments', commentsReel?.id],
-    queryFn: () => reelsApi.getComments(commentsReel!.id, 30),
-    enabled: Boolean(commentsReel?.id),
-  });
 
   const onViewableItemsChanged = React.useRef(
     ({ viewableItems }: { viewableItems: Array<{ item?: ReelItem }> }) => {
@@ -188,63 +490,121 @@ export default function ReelsTabScreen() {
     }
   ).current;
 
-  const handleUploadReel = async () => {
+  const handleToggleFollow = async (authorId: string, currentlyFollowing: boolean) => {
+    const next = !currentlyFollowing;
+    setFollowingOverrides((prev) => new Map(prev).set(authorId, next));
+    try {
+      if (currentlyFollowing) await socialApi.unfollowUser(authorId);
+      else await socialApi.followUser(authorId, 'reel');
+    } catch {
+      setFollowingOverrides((prev) => new Map(prev).set(authorId, currentlyFollowing));
+      showToast('Failed', 'Could not update follow state.', 'error');
+    }
+  };
+
+  const handlePickVideo = async () => {
     const pick = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['videos'],
       quality: 0.85,
     });
-    if (pick.canceled || !pick.assets[0]) return;
-    const asset = pick.assets[0];
+    if (!pick.canceled && pick.assets[0]) {
+      setPickedAsset(pick.assets[0]);
+    }
+  };
+
+  const handlePublishReel = async () => {
+    if (!pickedAsset) return;
     setUploading(true);
     try {
       await reelsApi.publishReelAsset(
         {
-          uri: asset.uri,
-          name: asset.fileName,
-          mimeType: asset.mimeType || 'video/mp4',
-          fileSize: asset.fileSize,
+          uri: pickedAsset.uri,
+          name: pickedAsset.fileName,
+          mimeType: pickedAsset.mimeType || 'video/mp4',
+          fileSize: pickedAsset.fileSize,
         },
-        asset.duration ? asset.duration / 1000 : 15
+        pickedAsset.duration ? pickedAsset.duration / 1000 : 15,
+        caption.trim() || null
       );
+      setUploadModalOpen(false);
+      setPickedAsset(null);
+      setCaption('');
       queryClient.invalidateQueries({ queryKey: ['reels-feed'] });
-    } catch {
-      // Silent fallback
+      queryClient.invalidateQueries({ queryKey: ['reels-for-you'] });
+      showToast('Reel published', 'Your Reel is now live.', 'success');
+    } catch (err) {
+      showToast('Upload failed', (err as Error).message || 'Could not publish Reel.', 'error');
     } finally {
       setUploading(false);
     }
   };
 
+  const isLoading =
+    tab === 'for_you'
+      ? forYouFeed.isLoading && followingFeed.isLoading
+      : followingFeed.isLoading;
+
   return (
-    <View className="flex-1 bg-black">
-      {/* Top Overlay Header */}
-      <View className="absolute top-12 left-4 right-4 z-20 flex-row items-center justify-between">
-        <Text className="text-lg font-bold text-white">Reels</Text>
+    <View
+      className="flex-1 bg-black"
+      onLayout={(e) => {
+        const h = Math.round(e.nativeEvent.layout.height);
+        if (h > 200) setSlideHeight(h);
+      }}
+    >
+      {/* Top Overlay Header: Title + For You / Following + Create */}
+      <View className="absolute top-12 left-4 right-4 z-20 flex-row items-center justify-between gap-2">
+        <View className="flex-row items-center rounded-full bg-black/55 border border-white/15 p-0.5">
+          {(
+            [
+              { key: 'for_you', label: 'For you' },
+              { key: 'following', label: 'Following' },
+            ] as const
+          ).map(({ key, label }) => {
+            const active = tab === key;
+            return (
+              <Pressable
+                key={key}
+                onPress={() => setTab(key)}
+                className={`px-3.5 py-1.5 rounded-full ${active ? 'bg-white' : ''}`}
+              >
+                <Text
+                  className={`text-xs font-semibold ${
+                    active ? 'text-zinc-950' : 'text-white/80'
+                  }`}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         <Pressable
-          onPress={handleUploadReel}
-          disabled={uploading}
+          onPress={() => setUploadModalOpen(true)}
           className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 border border-white/20"
         >
-          {uploading ? (
-            <ActivityIndicator size="small" color="#ffffff" />
-          ) : (
-            <Plus size={16} color="#ffffff" />
-          )}
-          <Text className="text-xs font-semibold text-white">
-            {uploading ? 'Uploading...' : 'Create'}
-          </Text>
+          <Plus size={16} color="#ffffff" />
+          <Text className="text-xs font-semibold text-white">Create</Text>
         </Pressable>
       </View>
 
-      {reelsQuery.isLoading ? (
+      {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="small" color="#ffffff" />
         </View>
       ) : reels.length === 0 ? (
-        <View className="flex-1 items-center justify-center px-6 gap-2">
+        <View className="flex-1 items-center justify-center px-6 gap-3">
+          <Film size={32} color="#a1a1aa" />
           <Text className="text-base font-semibold text-white">No reels yet</Text>
           <Text className="text-xs text-zinc-400 text-center">
-            Tap Create in the top right to share the first short video.
+            {tab === 'following'
+              ? 'Follow creators or switch to For you to discover Reels.'
+              : 'Tap Create in the top right to upload your first Reel.'}
           </Text>
+          {tab === 'following' ? (
+            <Button size="sm" variant="secondary" title="Browse For you" onPress={() => setTab('for_you')} />
+          ) : null}
         </View>
       ) : (
         <FlatList
@@ -257,99 +617,126 @@ export default function ReelsTabScreen() {
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
           onEndReached={() => {
-            if (reelsQuery.hasNextPage && !reelsQuery.isFetchingNextPage) {
-              reelsQuery.fetchNextPage();
+            if (tab === 'following' && followingFeed.hasNextPage && !followingFeed.isFetchingNextPage) {
+              void followingFeed.fetchNextPage();
             }
           }}
           onEndReachedThreshold={0.5}
-          renderItem={({ item }) => (
-            <ReelSlide
-              item={item}
-              isActive={activeId === item.id}
-              muted={muted}
-              slideHeight={slideHeight}
-              onToggleMute={() => setMuted((m) => !m)}
-              onToggleLike={async (r) => {
-                if (r.likedByMe) await reelsApi.unlikeReel(r.id);
-                else await reelsApi.likeReel(r.id);
-                queryClient.invalidateQueries({ queryKey: ['reels-feed'] });
-              }}
-              onToggleSave={async (r) => {
-                if (r.savedByViewer) await reelsApi.unsaveReel(r.id);
-                else await reelsApi.saveReel(r.id);
-                queryClient.invalidateQueries({ queryKey: ['reels-feed'] });
-              }}
-              onOpenComments={setCommentsReel}
-            />
-          )}
+          renderItem={({ item }) => {
+            const isFollowing =
+              followingOverrides.get(item.author.userId) ?? Boolean(item.author?.isFollowing);
+            return (
+              <ReelSlide
+                item={item}
+                isActive={activeId === item.id}
+                muted={muted}
+                slideHeight={slideHeight}
+                isOwn={item.authorId === profile?.userId}
+                isFollowingAuthor={isFollowing}
+                onToggleMute={() => setMuted((m) => !m)}
+                onToggleFollow={(uid, curr) => {
+                  void handleToggleFollow(uid, curr);
+                }}
+                onPressAuthor={(uid) => router.push(`/users/${uid}` as never)}
+                onToggleLike={async (r) => {
+                  try {
+                    if (r.likedByMe) await reelsApi.unlikeReel(r.id);
+                    else await reelsApi.likeReel(r.id);
+                  } catch {
+                    // Ignore transient errors
+                  }
+                }}
+                onToggleSave={async (r) => {
+                  try {
+                    if (r.savedByViewer) await reelsApi.unsaveReel(r.id);
+                    else await reelsApi.saveReel(r.id);
+                  } catch {
+                    // Ignore transient errors
+                  }
+                }}
+                onOpenComments={setCommentsReel}
+                onDeleteReel={async (reelId) => {
+                  await reelsApi.deleteReel(reelId);
+                  setHiddenIds((prev) => new Set(prev).add(reelId));
+                  showToast('Reel deleted', undefined, 'success');
+                }}
+                onHidden={(reelId) => {
+                  setHiddenIds((prev) => new Set(prev).add(reelId));
+                }}
+              />
+            );
+          }}
         />
       )}
 
-      {/* Reel Comments Drawer */}
-      <Modal
+      {/* Comments Sheet reusing unified CommentsModal */}
+      <CommentsModal
         visible={Boolean(commentsReel)}
+        post={commentsReel ? reelToCommentPost(commentsReel) : null}
+        onClose={() => setCommentsReel(null)}
+      />
+
+      {/* Upload Reel Modal */}
+      <Modal
+        visible={uploadModalOpen}
+        transparent
         animationType="slide"
-        onRequestClose={() => setCommentsReel(null)}
+        onRequestClose={() => {
+          if (!uploading) setUploadModalOpen(false);
+        }}
       >
-        <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
-          <View className="pt-12 pb-3 px-4 border-b border-zinc-200 dark:border-zinc-800 flex-row items-center justify-between bg-white dark:bg-zinc-950">
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              Reel Comments ({commentsReel?.commentCount ?? 0})
-            </Text>
-            <Pressable onPress={() => setCommentsReel(null)} className="p-1">
-              <X size={20} color="#71717a" />
-            </Pressable>
-          </View>
-
-          <FlatList
-            data={reelCommentsQuery.data || []}
-            keyExtractor={(c) => c.id}
-            contentContainerClassName="p-4 gap-3"
-            ListEmptyComponent={
-              <Text className="text-center text-sm text-zinc-500 py-10">
-                No comments yet.
+        <View className="flex-1 justify-end bg-black/70">
+          <View className="rounded-t-3xl border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 pb-8">
+            <View className="flex-row items-center justify-between mb-4">
+              <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                Upload Reel
               </Text>
-            }
-            renderItem={({ item }) => (
-              <View className="flex-row gap-2.5">
-                <Avatar
-                  uri={item.author?.avatarUrl}
-                  name={item.author?.name || item.author?.username}
-                  size="sm"
-                />
-                <View className="flex-1">
-                  <Text className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                    @{item.author?.username}
-                  </Text>
-                  <Text className="text-sm text-zinc-800 dark:text-zinc-200 mt-0.5">
-                    {item.body}
-                  </Text>
-                </View>
-              </View>
-            )}
-          />
+              <Pressable
+                disabled={uploading}
+                onPress={() => setUploadModalOpen(false)}
+                className="p-1"
+              >
+                <X size={20} color="#71717a" />
+              </Pressable>
+            </View>
 
-          <View className="border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 pb-8 flex-row items-center gap-2">
-            <TextInput
-              value={commentBody}
-              onChangeText={setCommentBody}
-              placeholder="Add a comment..."
-              placeholderTextColor="#71717a"
-              className="flex-1 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
-            />
             <Pressable
-              disabled={!commentBody.trim() || !commentsReel}
-              onPress={async () => {
-                if (!commentsReel || !commentBody.trim()) return;
-                await reelsApi.createComment(commentsReel.id, commentBody.trim());
-                setCommentBody('');
-                queryClient.invalidateQueries({ queryKey: ['reel-comments', commentsReel.id] });
-                queryClient.invalidateQueries({ queryKey: ['reels-feed'] });
+              onPress={() => {
+                void handlePickVideo();
               }}
-              className="w-10 h-10 rounded-full bg-zinc-900 dark:bg-zinc-100 items-center justify-center"
+              className="rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 p-4 items-center gap-1.5 mb-4"
             >
-              <Send size={16} color="#71717a" />
+              <Film size={22} color="#3b82f6" />
+              <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                {pickedAsset ? pickedAsset.fileName || 'Video selected' : 'Select MP4 video'}
+              </Text>
+              {pickedAsset?.duration ? (
+                <Text className="text-xs text-zinc-500">
+                  {Math.round(pickedAsset.duration / 1000)}s duration
+                </Text>
+              ) : (
+                <Text className="text-xs text-zinc-500">Tap to choose from gallery</Text>
+              )}
             </Pressable>
+
+            <TextInput
+              value={caption}
+              onChangeText={setCaption}
+              placeholder="Write a caption with #hashtags or @mentions..."
+              placeholderTextColor="#71717a"
+              multiline
+              maxLength={300}
+              className="min-h-[88px] rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 p-3.5 text-sm text-zinc-900 dark:text-zinc-100 mb-4"
+            />
+
+            <Button
+              title={uploading ? 'Publishing Reel...' : 'Publish Reel'}
+              loading={uploading}
+              disabled={!pickedAsset || uploading}
+              onPress={() => {
+                void handlePublishReel();
+              }}
+            />
           </View>
         </View>
       </Modal>

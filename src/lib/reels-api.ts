@@ -47,6 +47,19 @@ export const reelsApi = {
     });
   },
 
+  async shareReel(id: string): Promise<{ shareCount?: number }> {
+    return apiRequest('core', '/share', {
+      method: 'POST',
+      body: JSON.stringify({ contentType: 'reel', contentId: id }),
+    });
+  },
+
+  async deleteReel(id: string): Promise<void> {
+    await apiRequest('core', `/reels/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
   async getComments(reelId: string, limit: number = 30): Promise<Comment[]> {
     return apiRequest<Comment[]>(
       'core',

@@ -127,4 +127,29 @@ describe('exploreApi & reelsApi', () => {
     expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/hashtags/nebron/follow'))).toBe(true);
     expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/hashtags/nebron/follow'))).toBe(true);
   });
+
+  it('supports shareReel and deleteReel endpoints cleanly', async () => {
+    const calls: Array<{ url: string; method: string }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), method: init?.method || 'GET' });
+      return new Response(JSON.stringify({ shareCount: 3 }), { status: 200 });
+    });
+
+    configureApiClient({
+      getAccessToken: () => 'tok',
+      getRefreshToken: () => null,
+      setTokens: () => undefined,
+      onUnauthorized: () => undefined,
+      getServerConfig: () => serverConfig,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await reelsApi.shareReel('reel-10');
+    await reelsApi.deleteReel('reel-10');
+
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith(':4002/share'))).toBe(true);
+    expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith(':4002/reels/reel-10'))).toBe(
+      true
+    );
+  });
 });
