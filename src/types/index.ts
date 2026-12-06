@@ -1,0 +1,182 @@
+export type UserTheme = 'light' | 'dark' | 'system';
+export type MessageRequestPolicy = 'everyone' | 'known' | 'nobody';
+export type PrivacyVisibility = 'everyone' | 'contacts' | 'nobody';
+
+export interface UserPrivacy {
+  showOnlineStatus: PrivacyVisibility;
+  showLastSeen: PrivacyVisibility;
+  sendReadReceipts: boolean;
+}
+
+export interface AuthUser {
+  userId: string;
+  email: string;
+  sessionId?: string;
+}
+
+export interface LoginResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+}
+
+export interface RefreshResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+}
+
+export interface RegisterResponse {
+  userId: string;
+}
+
+export interface UserProfile {
+  userId: string;
+  username: string;
+  name: string | null;
+  dateOfBirth: string | null;
+  about: string | null;
+  bio: string | null;
+  link?: string | null;
+  language: string;
+  theme: UserTheme;
+  avatarUrl: string | null;
+  bannerUrl: string | null;
+  messageRequestPolicy?: MessageRequestPolicy;
+  followerCount?: number;
+  followingCount?: number;
+  postCount?: number;
+  isFollowingViewer?: boolean;
+  isFollowedByViewer?: boolean;
+  isAdmin?: boolean;
+  isBanned?: boolean;
+  verified?: boolean;
+  verifiedAt?: string | null;
+  verificationCategory?: string | null;
+  isPrivate?: boolean;
+  enableCreatorStudio?: boolean;
+  hasPendingRequest?: boolean;
+  pendingRequestId?: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+export interface PostAuthor {
+  userId: string;
+  username: string;
+  name: string | null;
+  avatarUrl: string | null;
+  verified?: boolean;
+}
+
+export interface CommentReactionSummary {
+  emoji: string;
+  count: number;
+  userIds: string[];
+}
+
+export interface Comment {
+  id: string;
+  postId?: string;
+  reelId?: string;
+  targetType?: 'post' | 'reel';
+  parentCommentId?: string | null;
+  replyToUserId?: string | null;
+  body: string;
+  likeCount?: number;
+  replyCount?: number;
+  likedByViewer?: boolean;
+  savedByViewer?: boolean;
+  pinned?: boolean;
+  editedAt?: string | null;
+  deleted?: boolean;
+  createdAt: string;
+  author: PostAuthor;
+  topReplies?: Comment[];
+  reactions?: CommentReactionSummary[];
+}
+
+export interface Post {
+  id: string;
+  contentType?: 'post' | 'reel';
+  body: string;
+  imageKey?: string | null;
+  imageUrl?: string | null;
+  blurhash?: string | null;
+  videoUrl?: string | null;
+  duration?: number;
+  mentions?: string[];
+  hashtags?: string[];
+  likeCount: number;
+  commentCount: number;
+  saveCount?: number;
+  shareCount?: number;
+  likedByViewer: boolean;
+  savedByViewer?: boolean;
+  createdAt: string;
+  updatedAt?: string | null;
+  author: PostAuthor;
+  recommendationReason?: string;
+  reasonLabel?: string | null;
+}
+
+export interface TrendingHashtag {
+  tag: string;
+  postCount: number;
+}
+
+export interface UserFollowItem {
+  userId: string;
+  username: string;
+  name: string | null;
+  avatarUrl: string | null;
+  verified?: boolean;
+  isPrivate?: boolean;
+  followerCount?: number;
+  isFollowingViewer: boolean;
+  isFollowedByViewer?: boolean;
+}
+
+export interface PresignedUploadSlot {
+  uploadUrl: string;
+  fields?: Record<string, string>;
+  objectKey: string;
+  expiresAt?: string;
+  maxBytes?: number;
+  method?: string;
+  headers?: Record<string, string>;
+}
+
+export interface ConfirmUploadResponse {
+  key?: string;
+  objectKey?: string;
+  verified?: boolean;
+  url: string;
+}
+
+export interface SessionDevice {
+  browser?: string;
+  os?: string;
+  deviceType?: 'desktop' | 'mobile' | 'tablet' | 'bot' | 'unknown';
+  raw?: string;
+}
+
+export interface SessionInfo {
+  sessionId: string;
+  device: SessionDevice;
+  ip: string | null;
+  createdAt: string;
+  lastActiveAt: string | null;
+  expiresAt: string;
+  isCurrent: boolean;
+}
+
+export interface ApiErrorPayload {
+  error?: {
+    code?: string;
+    message?: string;
+    details?: unknown;
+  };
+  message?: string;
+  code?: string;
+}
