@@ -8,6 +8,7 @@ export interface PublicUserSummary {
   name: string | null;
   avatarUrl: string | null;
   verified?: boolean;
+  verificationCategory?: string | null;
   isPrivate?: boolean;
 }
 
@@ -36,12 +37,17 @@ export interface Conversation {
   isPending?: boolean;
   senderId?: string;
   createdAt?: string;
+  encryptionLocked?: boolean;
+  encryption_locked?: boolean;
 }
 
 export interface ReactionSummary {
   emoji: string;
   count: number;
   userIds: string[];
+  stickerId?: string;
+  stickerUrl?: string;
+  stickerName?: string;
 }
 
 export interface MessagePreview {
@@ -50,6 +56,12 @@ export interface MessagePreview {
   senderId: string;
   createdAt: string;
   deleted: boolean;
+}
+
+export interface ForwardedFromInfo {
+  senderId: string;
+  messageId?: string;
+  conversationId?: string;
 }
 
 export interface ThreadSummary {
@@ -74,9 +86,11 @@ export interface ChatMessage {
   reactions?: ReactionSummary[];
   replyToId?: string | null;
   replyTo?: MessagePreview | null;
+  forwardedFrom?: ForwardedFromInfo | null;
   kind?: string | null;
   mentions?: string[];
   pinnedAt?: string | null;
+  pinnedBy?: string | null;
   threadSummary?: ThreadSummary | null;
   encrypted?: boolean;
   encryptionStatus?: EncryptionStatus;
@@ -100,4 +114,133 @@ export interface SpaceThread {
     createdAt: string;
     deleted?: boolean;
   } | null;
+}
+
+export interface ConversationMember {
+  userId: string;
+  joinedAt: string;
+  role: 'owner' | 'admin' | 'member';
+  profile?: PublicUserSummary | null;
+}
+
+export interface ConversationInvite {
+  code: string;
+  url: string;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string | null;
+  maxUses: number | null;
+  uses: number;
+}
+
+export interface MuteState {
+  calls: boolean;
+  messages: boolean;
+  until?: string | null;
+}
+
+export interface UserRelationship {
+  blocked: boolean;
+  mute?: MuteState;
+  muted?: MuteState;
+}
+
+export interface StarredMessage {
+  userId: string;
+  starredAt: string;
+  conversationId: string;
+  messageId: string;
+  message: ChatMessage | null;
+}
+
+export interface MentionItem {
+  conversationId: string;
+  messageId: string;
+  body: string;
+  senderId: string;
+  sender: {
+    userId: string;
+    username: string;
+    name: string | null;
+    avatarUrl: string | null;
+    verified: boolean;
+  };
+  conversationPreview: {
+    kind: string;
+    name: string | null;
+    peerName: string | null;
+    avatarUrl: string | null;
+  };
+  createdAt: string;
+}
+
+export interface MentionsResponse {
+  data: MentionItem[];
+  hasMore: boolean;
+}
+
+export interface SearchMessageResult {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  body: string;
+  highlightedBody?: string;
+  createdAt: string;
+}
+
+export interface MessageTranslationResult {
+  translatedText: string;
+  detectedLang: string;
+  sourceLang: string;
+  targetLang: string;
+  fromCache: boolean;
+}
+
+export interface StickerItem {
+  id: string;
+  packId: string;
+  name: string;
+  fileKey: string;
+  fileUrl: string;
+  format: 'webp' | 'gif' | 'apng' | 'png';
+  width: number;
+  height: number;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface StickerPack {
+  id: string;
+  ownerId: string;
+  ownerType: 'user' | 'space';
+  spaceId: string | null;
+  name: string;
+  coverStickerKey: string;
+  coverStickerUrl: string;
+  isPublic: boolean;
+  usageCount: number;
+  stickerCount?: number;
+  stickers?: StickerItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StickerMessagePayload {
+  stickerId: string;
+  packId: string;
+  fileUrl: string;
+  name: string;
+  format: string;
+  width?: number;
+  height?: number;
+}
+
+export interface LocationMessagePayload {
+  shareId: string;
+  lat: number;
+  lng: number;
+  label?: string;
+  address?: string;
+  mode?: 'static' | 'live';
+  expiresAt?: string;
 }

@@ -20,11 +20,18 @@ type ReasonKey = (typeof REPORT_REASONS)[number]['key'];
 
 export function ReportPostModal({
   postId,
+  targetType = 'post',
+  targetId,
+  title,
   onClose,
 }: {
-  postId: string | null;
+  postId?: string | null;
+  targetType?: 'post' | 'message' | 'user' | 'comment';
+  targetId?: string | null;
+  title?: string;
   onClose: () => void;
 }) {
+  const effectiveId = targetId ?? postId ?? null;
   const { showToast } = useToast();
   const [reason, setReason] = React.useState<ReasonKey>('spam');
   const [details, setDetails] = React.useState('');
@@ -32,8 +39,8 @@ export function ReportPostModal({
   const mutation = useMutation({
     mutationFn: () =>
       socialApi.createReport({
-        targetType: 'post',
-        targetId: postId!,
+        targetType,
+        targetId: effectiveId!,
         reason,
         ...(details.trim() ? { details: details.trim() } : {}),
       }),
@@ -48,12 +55,12 @@ export function ReportPostModal({
   });
 
   return (
-    <Modal visible={Boolean(postId)} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={Boolean(effectiveId)} transparent animationType="slide" onRequestClose={onClose}>
       <View className="flex-1 justify-end bg-black/60">
         <View className="rounded-t-3xl border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 pb-8">
           <View className="flex-row items-center justify-between mb-4">
             <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              Report post
+              {title || `Report ${targetType}`}
             </Text>
             <Pressable onPress={onClose} className="p-1">
               <X size={20} color="#71717a" />

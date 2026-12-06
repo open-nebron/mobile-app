@@ -11,31 +11,88 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatDistanceToNowStrict } from 'date-fns';
-import { Check, Lock, Plus, Search, Users, X } from 'lucide-react-native';
+import { format, formatDistanceToNowStrict, isToday, isYesterday } from 'date-fns';
+import {
+  AtSign,
+  BadgeCheck,
+  Check,
+  Inbox,
+  Lock,
+  Mail,
+  MailOpen,
+  Pin,
+  Plus,
+  Search,
+  Star,
+  Users,
+  VolumeX,
+  X,
+} from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { ActionSheetModal, type CustomSheetAction } from '@/components/ui/CustomSheet';
+import { useToast } from '@/components/ui/Toast';
 import { chatApi } from '@/lib/chat-api';
+import {
+  extractGroupInviteCode,
+  formatConversationSnippet,
+  sortConversations,
+  stripChatMarkdown,
+} from '@/lib/chat-markdown';
 import { socialApi } from '@/lib/social-api';
+import { ApiError } from '@/lib/api-client';
 import { useProfile } from '@/hooks/useProfile';
-import type { Conversation, UserFollowItem } from '@/types';
+import { useChatPrefsStore } from '@/stores/chat-store';
+import type { Conversation, SearchMessageResult, UserFollowItem } from '@/types';
 
-type ChatFilter = 'all' | 'groups' | 'requests';
+type ChatFilter = 'all' | 'direct' | 'group' | 'requests';
+
+function formatConversationTime(iso: string | null): string {
+  if (!iso) return '';
+  try {
+    const d = new Date(iso);
+    if (isToday(d)) return format(d, 'h:mm a');
+    if (isYesterday(d)) return 'Yesterday';
+    return format(d, 'MMM d');
+  } catch {
+    return '';
+  }
+}
 
 export default function ChatTabScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const { data: profile } = useProfile();
+
+  const {
+    pinnedConversationIds,
+    locallyUnreadConversationIds,
+    onlineUserIds,
+    hydrate,
+    togglePinConversation,
+    toggleLocallyUnreadConversation,
+    clearLocallyUnreadConversation,
+  } = useChatPrefsStore();
+
+  React.useEffect(() => {
+    void hydrate();
+  }, [hydrate]);
+
   const [filter, setFilter] = React.useState<ChatFilter>('all');
   const [search, setSearch] = React.useState('');
   const [newChatOpen, setNewChatOpen] = React.useState(false);
-  const [newMode, setNewMode] = React.useState<'dm' | 'group'>('dm');
+  const [newMode, setNewMode] = React.useState<'dm' | 'group' | 'join'>('dm');
   const [groupName, setGroupName] = React.useState('');
+  const [inviteCodeInput, setInviteCodeInput] = React.useState('');
   const [userSearch, setUserSearch] = React.useState('');
   const [selectedPeers, setSelectedPeers] = React.useState<UserFollowItem[]>([]);
   const [creating, setCreating] = React.useState(false);
+  const [actionConv, setActionConv] = React.useState<Conversation | null>(null);
+  const [globalSearchOpen, setGlobalSearchOpen] = React.useState(false);
+  const [globalQuery, setGlobalQuery] = React.useState('');
 
   const conversationsQuery = useQuery({
     queryKey: ['conversations', 'all'],
@@ -50,7 +107,13 @@ export default function ChatTabScreen() {
   const userSearchQuery = useQuery({
     queryKey: ['chat-user-search', userSearch],
     queryFn: () => socialApi.searchUsers(userSearch, 15),
-    enabled: newChatOpen && userSearch.trim().length > 0,
+    enabled: newChatOpen && newMode !== 'join' && userSearch.trim().length > 0,
+  });
+
+  const globalSearchQuery = useQuery({
+    queryKey: ['global-chat-search', globalQuery],
+    queryFn: () => chatApi.searchMessages(globalQuery, undefined, 25),
+    enabled: globalSearchOpen && globalQuery.trim().length > 0,
   });
 
   const listData = React.useMemo(() => {
@@ -59,8 +122,14 @@ export default function ChatTabScreen() {
         ? requestsQuery.data || []
         : conversationsQuery.data || [];
 
-    if (filter === 'groups') {
+    if (filter === 'direct') {
+      source = source.filter((c) => c.kind === 'direct');
+    } else if (filter === 'group') {
       source = source.filter((c) => c.kind === 'group');
+    }
+
+    if (filter !== 'requests') {
+      source = sortConversations(source, pinnedConversationIds, locallyUnreadConversationIds);
     }
 
     const q = search.trim().toLowerCase();
@@ -70,11 +139,20 @@ export default function ChatTabScreen() {
         c.kind === 'group'
           ? c.name || 'Group Chat'
           : c.peerProfile?.name || c.peerProfile?.username || 'Direct Chat';
-      return title.toLowerCase().includes(q);
+      const snippet = (c.lastMessage?.body || '').toLowerCase();
+      return title.toLowerCase().includes(q) || snippet.includes(q);
     });
-  }, [filter, search, conversationsQuery.data, requestsQuery.data]);
+  }, [
+    filter,
+    search,
+    conversationsQuery.data,
+    requestsQuery.data,
+    pinnedConversationIds,
+    locallyUnreadConversationIds,
+  ]);
 
   const openConversation = (convId: string) => {
+    clearLocallyUnreadConversation(convId);
     router.push(`/chat/${convId}` as never);
   };
 
@@ -85,7 +163,25 @@ export default function ChatTabScreen() {
       setNewChatOpen(false);
       setUserSearch('');
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      if (res.requestState === 'pending') {
+        showToast('Message request sent', 'Awaiting acceptance from recipient.');
+      }
       if (res.conversationId) openConversation(res.conversationId);
+    } catch (err: unknown) {
+      const apiErr = err as ApiError;
+      if (apiErr?.status === 403 && apiErr?.code === 'dm_not_allowed') {
+        showToast(
+          'Cannot start conversation',
+          'This user only accepts messages from people they follow.',
+          'error'
+        );
+      } else {
+        showToast(
+          'Could not start chat',
+          err instanceof Error ? err.message : 'Please try again.',
+          'error'
+        );
+      }
     } finally {
       setCreating(false);
     }
@@ -105,10 +201,92 @@ export default function ChatTabScreen() {
       setUserSearch('');
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
       if (res.conversationId) openConversation(res.conversationId);
+    } catch (err: unknown) {
+      showToast(
+        'Could not create group',
+        err instanceof Error ? err.message : 'Please try again.',
+        'error'
+      );
     } finally {
       setCreating(false);
     }
   };
+
+  const handleJoinByInvite = async () => {
+    const code = extractGroupInviteCode(inviteCodeInput);
+    if (!code) return;
+    setCreating(true);
+    try {
+      const joined = await chatApi.joinConversation(code);
+      setNewChatOpen(false);
+      setInviteCodeInput('');
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      showToast('Joined group', joined.name || 'Conversation added to your inbox.', 'success');
+      if (joined?.id) openConversation(joined.id);
+    } catch (err: unknown) {
+      showToast(
+        'Invalid or expired invite',
+        err instanceof Error ? err.message : 'Could not join group.',
+        'error'
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const convSheetActions = React.useMemo<CustomSheetAction[]>(() => {
+    if (!actionConv) return [];
+    const pinned = pinnedConversationIds.includes(actionConv.id);
+    const markedUnread =
+      actionConv.unreadCount > 0 || locallyUnreadConversationIds.includes(actionConv.id);
+    const out: CustomSheetAction[] = [
+      {
+        label: pinned ? 'Unpin conversation' : 'Pin conversation',
+        icon: <Pin size={16} color="#71717a" />,
+        onPress: () => {
+          const next = togglePinConversation(actionConv.id);
+          showToast(next ? 'Conversation pinned' : 'Conversation unpinned');
+        },
+      },
+      {
+        label: markedUnread ? 'Mark as read' : 'Mark as unread',
+        icon: markedUnread ? (
+          <MailOpen size={16} color="#71717a" />
+        ) : (
+          <Mail size={16} color="#71717a" />
+        ),
+        onPress: () => {
+          const next = toggleLocallyUnreadConversation(actionConv.id);
+          showToast(next ? 'Marked as unread' : 'Marked as read');
+        },
+      },
+    ];
+    if (actionConv.kind === 'direct' && actionConv.peerUserId) {
+      const peerId = actionConv.peerUserId;
+      out.push({
+        label: 'Mute notifications',
+        icon: <VolumeX size={16} color="#71717a" />,
+        onPress: () => {
+          chatApi
+            .muteUser(peerId, { messages: true, calls: false })
+            .then(() => {
+              queryClient.invalidateQueries({ queryKey: ['relationship', peerId] });
+              showToast('Notifications muted');
+            })
+            .catch((e: Error) => showToast('Mute failed', e.message, 'error'));
+        },
+      });
+    }
+    return out;
+  }, [
+    actionConv,
+    locallyUnreadConversationIds,
+    pinnedConversationIds,
+    queryClient,
+    showToast,
+    toggleLocallyUnreadConversation,
+    togglePinConversation,
+  ]);
 
   const requestsCount = requestsQuery.data?.length ?? 0;
 
@@ -119,13 +297,36 @@ export default function ChatTabScreen() {
         <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
           Messages
         </Text>
-        <Pressable
-          onPress={() => setNewChatOpen(true)}
-          className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
-          accessibilityLabel="New conversation"
-        >
-          <Plus size={18} color="#71717a" />
-        </Pressable>
+        <View className="flex-row items-center gap-2">
+          <Pressable
+            onPress={() => router.push('/chat/mentions' as never)}
+            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+            accessibilityLabel="Mentions"
+          >
+            <AtSign size={17} color="#71717a" />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/chat/starred' as never)}
+            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+            accessibilityLabel="Starred messages"
+          >
+            <Star size={17} color="#71717a" />
+          </Pressable>
+          <Pressable
+            onPress={() => setGlobalSearchOpen(true)}
+            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+            accessibilityLabel="Search messages"
+          >
+            <Search size={17} color="#71717a" />
+          </Pressable>
+          <Pressable
+            onPress={() => setNewChatOpen(true)}
+            className="w-9 h-9 rounded-full bg-zinc-900 dark:bg-zinc-100 items-center justify-center"
+            accessibilityLabel="New conversation"
+          >
+            <Plus size={18} color="#10b981" />
+          </Pressable>
+        </View>
       </View>
 
       {/* Search & Filter Tabs */}
@@ -139,12 +340,18 @@ export default function ChatTabScreen() {
             placeholderTextColor="#71717a"
             className="flex-1 text-sm text-zinc-900 dark:text-zinc-100"
           />
+          {search.length > 0 && (
+            <Pressable onPress={() => setSearch('')}>
+              <X size={15} color="#71717a" />
+            </Pressable>
+          )}
         </View>
 
         <View className="flex-row gap-2">
           {([
             { key: 'all', label: 'All' },
-            { key: 'groups', label: 'Groups' },
+            { key: 'direct', label: 'Direct' },
+            { key: 'group', label: 'Groups' },
             {
               key: 'requests',
               label: requestsCount > 0 ? `Requests (${requestsCount})` : 'Requests',
@@ -174,6 +381,23 @@ export default function ChatTabScreen() {
             );
           })}
         </View>
+
+        {requestsCount > 0 && filter !== 'requests' && (
+          <Pressable
+            onPress={() => setFilter('requests')}
+            className="flex-row items-center justify-between rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-2"
+          >
+            <View className="flex-row items-center gap-2">
+              <Inbox size={15} color="#3b82f6" />
+              <Text className="text-xs font-semibold text-blue-600 dark:text-blue-400">
+                Message requests awaiting review
+              </Text>
+            </View>
+            <View className="px-2 py-0.5 rounded-full bg-blue-500">
+              <Text className="text-[11px] font-bold text-white">{requestsCount}</Text>
+            </View>
+          </Pressable>
+        )}
       </View>
 
       <FlatList
@@ -181,7 +405,7 @@ export default function ChatTabScreen() {
         keyExtractor={(item) => item.id}
         refreshControl={
           <RefreshControl
-            refreshing={conversationsQuery.isRefetching}
+            refreshing={conversationsQuery.isRefetching || requestsQuery.isRefetching}
             onRefresh={() => {
               conversationsQuery.refetch();
               requestsQuery.refetch();
@@ -194,13 +418,20 @@ export default function ChatTabScreen() {
               <ActivityIndicator size="small" color="#71717a" />
             </View>
           ) : (
-            <View className="py-16 px-6 items-center gap-2">
+            <View className="py-16 px-6 items-center gap-3">
               <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 {filter === 'requests' ? 'No message requests' : 'No conversations yet'}
               </Text>
               <Text className="text-xs text-zinc-500 text-center">
-                Tap + in the top right to message someone or start a group.
+                Tap + in the top right to message someone, start a group, or join via invite.
               </Text>
+              {filter !== 'requests' && (
+                <Button
+                  title="Start a Chat"
+                  size="sm"
+                  onPress={() => setNewChatOpen(true)}
+                />
+              )}
             </View>
           )
         }
@@ -210,27 +441,34 @@ export default function ChatTabScreen() {
               ? item.name || 'Group Chat'
               : item.peerProfile?.name || item.peerProfile?.username || 'Direct Chat';
           const avatarUrl = item.kind === 'direct' ? item.peerProfile?.avatarUrl : null;
-          const timeLabel = item.lastMessageAt
-            ? formatDistanceToNowStrict(new Date(item.lastMessageAt), { addSuffix: false })
-            : '';
-          const lastText = item.lastMessage
-            ? item.lastMessage.encrypted && !item.lastMessage.body
-              ? 'Encrypted message'
-              : item.lastMessage.body
-            : 'No messages yet';
+          const timeLabel = formatConversationTime(item.lastMessageAt);
+          const snippet = formatConversationSnippet(item);
+          const isPinned = pinnedConversationIds.includes(item.id);
+          const isLocalUnread = locallyUnreadConversationIds.includes(item.id);
+          const unreadCount =
+            item.unreadCount > 0 ? item.unreadCount : isLocalUnread ? 1 : 0;
+          const isOnline = Boolean(
+            item.kind === 'direct' && item.peerUserId && onlineUserIds[item.peerUserId]
+          );
 
           return (
             <Pressable
               onPress={() => openConversation(item.id)}
+              onLongPress={() => setActionConv(item)}
               className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 active:bg-zinc-100 dark:active:bg-zinc-900"
             >
-              {item.kind === 'group' ? (
-                <View className="w-10 h-10 rounded-full bg-zinc-200 dark:bg-zinc-800 items-center justify-center">
-                  <Users size={18} color="#71717a" />
-                </View>
-              ) : (
-                <Avatar uri={avatarUrl} name={title} size="md" />
-              )}
+              <View className="relative">
+                {item.kind === 'group' ? (
+                  <View className="w-11 h-11 rounded-full bg-zinc-200 dark:bg-zinc-800 items-center justify-center">
+                    <Users size={19} color="#71717a" />
+                  </View>
+                ) : (
+                  <Avatar uri={avatarUrl} name={title} size="md" />
+                )}
+                {isOnline && (
+                  <View className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-zinc-950" />
+                )}
+              </View>
 
               <View className="flex-1 min-w-0">
                 <View className="flex-row items-center justify-between gap-2">
@@ -241,6 +479,10 @@ export default function ChatTabScreen() {
                     >
                       {title}
                     </Text>
+                    {item.kind === 'direct' && item.peerProfile?.verified && (
+                      <BadgeCheck size={13} color="#3b82f6" />
+                    )}
+                    {isPinned && <Pin size={11} color="#71717a" />}
                     {item.lastMessage?.encrypted && <Lock size={11} color="#10b981" />}
                   </View>
                   {Boolean(timeLabel) && (
@@ -249,13 +491,20 @@ export default function ChatTabScreen() {
                 </View>
 
                 <View className="flex-row items-center justify-between gap-2 mt-0.5">
-                  <Text className="text-xs text-zinc-500 flex-1" numberOfLines={1}>
-                    {lastText}
+                  <Text
+                    className={`text-xs flex-1 ${
+                      unreadCount > 0
+                        ? 'text-zinc-900 dark:text-zinc-100 font-medium'
+                        : 'text-zinc-500'
+                    }`}
+                    numberOfLines={1}
+                  >
+                    {snippet}
                   </Text>
-                  {item.unreadCount > 0 && (
+                  {unreadCount > 0 && (
                     <View className="min-w-5 h-5 px-1.5 rounded-full bg-zinc-900 dark:bg-zinc-100 items-center justify-center">
                       <Text className="text-[10px] font-bold text-white dark:text-zinc-950">
-                        {item.unreadCount > 99 ? '99+' : item.unreadCount}
+                        {unreadCount > 99 ? '99+' : unreadCount}
                       </Text>
                     </View>
                   )}
@@ -266,7 +515,7 @@ export default function ChatTabScreen() {
         }}
       />
 
-      {/* New Chat / Group Modal */}
+      {/* New Chat / Group / Join Modal */}
       <Modal
         visible={newChatOpen}
         animationType="slide"
@@ -284,91 +533,194 @@ export default function ChatTabScreen() {
 
           <View className="p-4 gap-3 flex-1">
             <View className="flex-row gap-2">
-              {(['dm', 'group'] as const).map((m) => (
+              {([
+                { key: 'dm', label: 'Direct' },
+                { key: 'group', label: 'New Group' },
+                { key: 'join', label: 'Join Invite' },
+              ] as const).map((m) => (
                 <Pressable
-                  key={m}
-                  onPress={() => setNewMode(m)}
+                  key={m.key}
+                  onPress={() => setNewMode(m.key)}
                   className={`flex-1 py-2 rounded-xl border items-center ${
-                    newMode === m
+                    newMode === m.key
                       ? 'bg-zinc-900 dark:bg-zinc-100 border-zinc-900 dark:border-zinc-100'
                       : 'border-zinc-300 dark:border-zinc-800'
                   }`}
                 >
                   <Text
                     className={`text-xs font-semibold ${
-                      newMode === m
+                      newMode === m.key
                         ? 'text-white dark:text-zinc-950'
                         : 'text-zinc-600 dark:text-zinc-400'
                     }`}
                   >
-                    {m === 'dm' ? 'Direct Message' : 'New Group'}
+                    {m.label}
                   </Text>
                 </Pressable>
               ))}
             </View>
 
-            {newMode === 'group' && (
-              <Input
-                placeholder="Group name..."
-                value={groupName}
-                onChangeText={setGroupName}
-              />
-            )}
+            {newMode === 'join' ? (
+              <View className="gap-3 pt-2">
+                <Text className="text-xs text-zinc-500">
+                  Paste a group invite link or code to join immediately.
+                </Text>
+                <Input
+                  placeholder="Invite link or code..."
+                  value={inviteCodeInput}
+                  onChangeText={setInviteCodeInput}
+                  autoCapitalize="none"
+                />
+                <Button
+                  title="Join Group"
+                  disabled={!inviteCodeInput.trim()}
+                  loading={creating}
+                  onPress={() => void handleJoinByInvite()}
+                />
+              </View>
+            ) : (
+              <>
+                {newMode === 'group' && (
+                  <Input
+                    placeholder="Group name..."
+                    value={groupName}
+                    onChangeText={setGroupName}
+                  />
+                )}
 
-            <Input
-              placeholder="Search users by name or @username..."
-              value={userSearch}
-              onChangeText={setUserSearch}
-              autoCapitalize="none"
-            />
+                <Input
+                  placeholder="Search users by name or @username..."
+                  value={userSearch}
+                  onChangeText={setUserSearch}
+                  autoCapitalize="none"
+                />
 
-            <FlatList
-              data={(userSearchQuery.data || []).filter((u) => u.userId !== profile?.userId)}
-              keyExtractor={(u) => u.userId}
-              renderItem={({ item }) => {
-                const isSelected = selectedPeers.some((p) => p.userId === item.userId);
-                return (
-                  <Pressable
-                    disabled={creating}
-                    onPress={() => {
-                      if (newMode === 'dm') {
-                        handleStartDm(item);
-                      } else {
-                        setSelectedPeers((prev) =>
-                          isSelected
-                            ? prev.filter((p) => p.userId !== item.userId)
-                            : [...prev, item]
-                        );
-                      }
-                    }}
-                    className="flex-row items-center justify-between py-2.5 border-b border-zinc-200 dark:border-zinc-800"
-                  >
-                    <View className="flex-row items-center gap-3">
-                      <Avatar uri={item.avatarUrl} name={item.name || item.username} size="md" />
-                      <View>
-                        <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                          {item.name || item.username}
-                        </Text>
-                        <Text className="text-xs text-zinc-500">@{item.username}</Text>
-                      </View>
-                    </View>
-                    {newMode === 'group' && isSelected && <Check size={18} color="#10b981" />}
-                  </Pressable>
-                );
-              }}
-            />
+                <FlatList
+                  data={(userSearchQuery.data || []).filter((u) => u.userId !== profile?.userId)}
+                  keyExtractor={(u) => u.userId}
+                  renderItem={({ item }) => {
+                    const isSelected = selectedPeers.some((p) => p.userId === item.userId);
+                    return (
+                      <Pressable
+                        disabled={creating}
+                        onPress={() => {
+                          if (newMode === 'dm') {
+                            void handleStartDm(item);
+                          } else {
+                            setSelectedPeers((prev) =>
+                              isSelected
+                                ? prev.filter((p) => p.userId !== item.userId)
+                                : [...prev, item]
+                            );
+                          }
+                        }}
+                        className="flex-row items-center justify-between py-2.5 border-b border-zinc-200 dark:border-zinc-800"
+                      >
+                        <View className="flex-row items-center gap-3">
+                          <Avatar uri={item.avatarUrl} name={item.name || item.username} size="md" />
+                          <View>
+                            <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                              {item.name || item.username}
+                            </Text>
+                            <Text className="text-xs text-zinc-500">@{item.username}</Text>
+                          </View>
+                        </View>
+                        {newMode === 'group' && isSelected && <Check size={18} color="#10b981" />}
+                      </Pressable>
+                    );
+                  }}
+                />
 
-            {newMode === 'group' && (
-              <Button
-                title={`Create Group (${selectedPeers.length})`}
-                disabled={!groupName.trim() || selectedPeers.length === 0}
-                loading={creating}
-                onPress={handleCreateGroup}
-              />
+                {newMode === 'group' && (
+                  <Button
+                    title={`Create Group (${selectedPeers.length})`}
+                    disabled={!groupName.trim() || selectedPeers.length === 0}
+                    loading={creating}
+                    onPress={() => void handleCreateGroup()}
+                  />
+                )}
+              </>
             )}
           </View>
         </View>
       </Modal>
+
+      {/* Global Message Search Modal */}
+      <Modal
+        visible={globalSearchOpen}
+        animationType="slide"
+        onRequestClose={() => setGlobalSearchOpen(false)}
+      >
+        <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
+          <View className="pt-12 pb-3 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center gap-2">
+            <View className="flex-1 flex-row items-center gap-2 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 px-3 py-2">
+              <Search size={15} color="#71717a" />
+              <TextInput
+                value={globalQuery}
+                onChangeText={setGlobalQuery}
+                placeholder="Search across all messages..."
+                placeholderTextColor="#71717a"
+                autoFocus
+                className="flex-1 text-sm text-zinc-900 dark:text-zinc-100"
+              />
+            </View>
+            <Pressable onPress={() => setGlobalSearchOpen(false)} className="p-1.5">
+              <X size={20} color="#71717a" />
+            </Pressable>
+          </View>
+
+          {globalSearchQuery.isFetching ? (
+            <View className="py-12 items-center">
+              <ActivityIndicator size="small" color="#71717a" />
+            </View>
+          ) : (
+            <FlatList
+              data={globalSearchQuery.data || []}
+              keyExtractor={(r: SearchMessageResult) => `${r.conversationId}-${r.id}`}
+              ListEmptyComponent={
+                <View className="py-16 px-6 items-center">
+                  <Text className="text-xs text-zinc-500 text-center">
+                    {globalQuery.trim()
+                      ? 'No matching messages found.'
+                      : 'Enter keywords to search your message history.'}
+                  </Text>
+                </View>
+              }
+              renderItem={({ item }) => (
+                <Pressable
+                  onPress={() => {
+                    setGlobalSearchOpen(false);
+                    router.push(
+                      `/chat/${item.conversationId}?messageId=${item.id}` as never
+                    );
+                  }}
+                  className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950"
+                >
+                  <Text className="text-sm text-zinc-900 dark:text-zinc-100" numberOfLines={2}>
+                    {stripChatMarkdown(item.body)}
+                  </Text>
+                  <Text className="text-[11px] text-zinc-500 mt-1">
+                    {item.createdAt
+                      ? formatDistanceToNowStrict(new Date(item.createdAt), { addSuffix: true })
+                      : ''}
+                  </Text>
+                </Pressable>
+              )}
+            />
+          )}
+        </View>
+      </Modal>
+
+      <ActionSheetModal
+        visible={Boolean(actionConv)}
+        title={
+          actionConv?.kind === 'group'
+            ? actionConv.name || 'Group Chat'
+            : actionConv?.peerProfile?.name || actionConv?.peerProfile?.username || 'Chat'
+        }
+        actions={convSheetActions}
+        onClose={() => setActionConv(null)}
+      />
     </Screen>
   );
 }

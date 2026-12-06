@@ -1,0 +1,110 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { create } from 'zustand';
+
+const PINNED_KEY = 'nebron.chat.pinned.v1';
+const UNREAD_KEY = 'nebron.chat.unread.v1';
+const DRAFTS_KEY = 'nebron.chat.drafts.v1';
+
+interface ChatPrefsState {
+  hydrated: boolean;
+  pinnedConversationIds: string[];
+  locallyUnreadConversationIds: string[];
+  drafts: Record<string, string>;
+  onlineUserIds: Record<string, boolean>;
+  hydrate: () => Promise<void>;
+  togglePinConversation: (conversationId: string) => boolean;
+  toggleLocallyUnreadConversation: (conversationId: string) => boolean;
+  clearLocallyUnreadConversation: (conversationId: string) => void;
+  setDraft: (conversationId: string, text: string) => void;
+  clearDraft: (conversationId: string) => void;
+  setPresence: (userId: string, online: boolean) => void;
+}
+
+function persistJson(key: string, value: unknown): void {
+  AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => undefined);
+}
+
+export const useChatPrefsStore = create<ChatPrefsState>((set, get) => ({
+  hydrated: false,
+  pinnedConversationIds: [],
+  locallyUnreadConversationIds: [],
+  drafts: {},
+  onlineUserIds: {},
+
+  hydrate: async () => {
+    if (get().hydrated) return;
+    try {
+      const [pinnedRaw, unreadRaw, draftsRaw] = await Promise.all([
+        AsyncStorage.getItem(PINNED_KEY),
+        AsyncStorage.getItem(UNREAD_KEY),
+        AsyncStorage.getItem(DRAFTS_KEY),
+      ]);
+      set({
+        hydrated: true,
+        pinnedConversationIds: pinnedRaw ? JSON.parse(pinnedRaw) : [],
+        locallyUnreadConversationIds: unreadRaw ? JSON.parse(unreadRaw) : [],
+        drafts: draftsRaw ? JSON.parse(draftsRaw) : {},
+      });
+    } catch {
+      set({ hydrated: true });
+    }
+  },
+
+  togglePinConversation: (conversationId) => {
+    const prev = get().pinnedConversationIds;
+    const isPinned = prev.includes(conversationId);
+    const next = isPinned
+      ? prev.filter((id) => id !== conversationId)
+      : [conversationId, ...prev];
+    set({ pinnedConversationIds: next });
+    persistJson(PINNED_KEY, next);
+    return !isPinned;
+  },
+
+  toggleLocallyUnreadConversation: (conversationId) => {
+    const prev = get().locallyUnreadConversationIds;
+    const isUnread = prev.includes(conversationId);
+    const next = isUnread
+      ? prev.filter((id) => id !== conversationId)
+      : [...prev, conversationId];
+    set({ locallyUnreadConversationIds: next });
+    persistJson(UNREAD_KEY, next);
+    return !isUnread;
+  },
+
+  clearLocallyUnreadConversation: (conversationId) => {
+    const prev = get().locallyUnreadConversationIds;
+    if (!prev.includes(conversationId)) return;
+    const next = prev.filter((id) => id !== conversationId);
+    set({ locallyUnreadConversationIds: next });
+    persistJson(UNREAD_KEY, next);
+  },
+
+  setDraft: (conversationId, text) => {
+    const prev = get().drafts;
+    const next = { ...prev };
+    if (text) {
+      next[conversationId] = text;
+    } else {
+      delete next[conversationId];
+    }
+    set({ drafts: next });
+    persistJson(DRAFTS_KEY, next);
+  },
+
+  clearDraft: (conversationId) => {
+    const prev = get().drafts;
+    if (!(conversationId in prev)) return;
+    const next = { ...prev };
+    delete next[conversationId];
+    set({ drafts: next });
+    persistJson(DRAFTS_KEY, next);
+  },
+
+  setPresence: (userId, online) => {
+    if (!userId) return;
+    set((state) => ({
+      onlineUserIds: { ...state.onlineUserIds, [userId]: online },
+    }));
+  },
+}));

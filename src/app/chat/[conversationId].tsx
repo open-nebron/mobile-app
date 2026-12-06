@@ -3,48 +3,173 @@ import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
+  Share,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { format } from 'date-fns';
-import { ArrowLeft, Heart, Lock, Pencil, Reply, Send, Trash2, X } from 'lucide-react-native';
+import { format, isToday, isYesterday } from 'date-fns';
+import {
+  ArrowLeft,
+  BadgeCheck,
+  Bell,
+  ChevronDown,
+  ChevronUp,
+  Forward,
+  Languages,
+  Link2,
+  Lock,
+  MoreVertical,
+  Pencil,
+  Pin,
+  PinOff,
+  Reply,
+  Search,
+  Send,
+  Settings,
+  Share2,
+  ShieldAlert,
+  Star,
+  Sticker,
+  Trash2,
+  User as UserIcon,
+  Users,
+  VolumeX,
+  X,
+} from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
-import { ActionSheetModal, ConfirmModal, type CustomSheetAction } from '@/components/ui/CustomSheet';
+import {
+  ActionSheetModal,
+  ConfirmModal,
+  type CustomSheetAction,
+} from '@/components/ui/CustomSheet';
 import { useToast } from '@/components/ui/Toast';
+import { MessageRichBody } from '@/components/chat/MessageRichBody';
+import { StickerPickerModal } from '@/components/chat/StickerPickerModal';
+import { ForwardMessageModal } from '@/components/chat/ForwardMessageModal';
+import { GroupSettingsModal } from '@/components/chat/GroupSettingsModal';
+import { ReportPostModal } from '@/components/feed/ReportPostModal';
 import { chatApi } from '@/lib/chat-api';
+import { socialApi } from '@/lib/social-api';
+import { ApiError } from '@/lib/api-client';
+import { CHAT_QUICK_REACTIONS, extractFirstUrl } from '@/lib/chat-markdown';
 import { useProfile } from '@/hooks/useProfile';
 import { getWsClient } from '@/hooks/useWs';
-import type { ChatMessage } from '@/types';
+import { useChatPrefsStore } from '@/stores/chat-store';
+import type { ChatMessage, StickerItem } from '@/types/chat';
+
+function formatDayLabel(iso: string): string {
+  const d = new Date(iso);
+  if (isToday(d)) return 'Today';
+  if (isYesterday(d)) return 'Yesterday';
+  return format(d, 'MMMM d, yyyy');
+}
 
 export default function ChatRoomScreen() {
-  const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
+  const { conversationId, messageId: targetMessageIdParam } = useLocalSearchParams<{
+    conversationId: string;
+    messageId?: string;
+  }>();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const { data: profile } = useProfile();
+
+  const {
+    pinnedConversationIds,
+    onlineUserIds,
+    drafts,
+    setDraft,
+    clearDraft,
+    clearLocallyUnreadConversation,
+    togglePinConversation,
+  } = useChatPrefsStore();
+
+  const listRef = React.useRef<FlatList<ChatMessage>>(null);
   const [body, setBody] = React.useState('');
   const [replyTo, setReplyTo] = React.useState<ChatMessage | null>(null);
   const [editingMsg, setEditingMsg] = React.useState<ChatMessage | null>(null);
   const [typingUser, setTypingUser] = React.useState<string | null>(null);
   const [actionMsg, setActionMsg] = React.useState<ChatMessage | null>(null);
+  const [forwardMsg, setForwardMsg] = React.useState<ChatMessage | null>(null);
+  const [reportTarget, setReportTarget] = React.useState<{
+    type: 'message' | 'user';
+    id: string;
+  } | null>(null);
+  const [headerMenuOpen, setHeaderMenuOpen] = React.useState(false);
+  const [muteSheetOpen, setMuteSheetOpen] = React.useState(false);
+  const [pinnedModalOpen, setPinnedModalOpen] = React.useState(false);
+  const [groupSettingsOpen, setGroupSettingsOpen] = React.useState(false);
+  const [stickerOpen, setStickerOpen] = React.useState(false);
   const [encryptionOpen, setEncryptionOpen] = React.useState(false);
+  const [blockConfirmOpen, setBlockConfirmOpen] = React.useState(false);
+  const [encryptFallbackBody, setEncryptFallbackBody] = React.useState<string | null>(null);
+  const [dismissedUrl, setDismissedUrl] = React.useState<string | null>(null);
+
+  // Older pagination messages
+  const [olderMessages, setOlderMessages] = React.useState<ChatMessage[]>([]);
+  const [loadingOlder, setLoadingOlder] = React.useState(false);
+  const [noMoreOlder, setNoMoreOlder] = React.useState(false);
+
+  // In-thread search
+  const [threadSearchOpen, setThreadSearchOpen] = React.useState(false);
+  const [threadQuery, setThreadQuery] = React.useState('');
+  const [searchMatchIdx, setSearchMatchIdx] = React.useState(0);
+  const [flashMessageId, setFlashMessageId] = React.useState<string | null>(null);
+
+  // Translations + Starred state tracking
+  const [translations, setTranslations] = React.useState<
+    Record<string, { text: string; hidden?: boolean; loading?: boolean }>
+  >({});
+
+  // Load persisted draft when entering conversation
+  React.useEffect(() => {
+    if (!conversationId) return;
+    clearLocallyUnreadConversation(conversationId);
+    setOlderMessages([]);
+    setNoMoreOlder(false);
+    const saved = drafts[conversationId];
+    if (saved && !editingMsg) {
+      setBody(saved);
+    } else if (!editingMsg) {
+      setBody('');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationId]);
 
   const conversationsQuery = useQuery({
     queryKey: ['conversations', 'all'],
     queryFn: () => chatApi.listConversations({ kind: 'all', limit: 50 }),
   });
 
-  const conversation = React.useMemo(
-    () => (conversationsQuery.data || []).find((c) => c.id === conversationId),
-    [conversationsQuery.data, conversationId]
-  );
+  const requestsQuery = useQuery({
+    queryKey: ['conversations', 'requests'],
+    queryFn: () => chatApi.listRequests(),
+  });
+
+  const conversation = React.useMemo(() => {
+    return (
+      (conversationsQuery.data || []).find((c) => c.id === conversationId) ||
+      (requestsQuery.data || []).find((c) => c.id === conversationId)
+    );
+  }, [conversationsQuery.data, requestsQuery.data, conversationId]);
+
+  const isDirect = conversation?.kind === 'direct';
+  const isGroup = conversation?.kind === 'group';
+  const peerUserId = isDirect ? conversation?.peerUserId || conversation?.senderId : undefined;
+
+  const relationshipQuery = useQuery({
+    queryKey: ['relationship', peerUserId],
+    queryFn: () => chatApi.getRelationship(peerUserId!),
+    enabled: Boolean(isDirect && peerUserId),
+  });
 
   const messagesQuery = useQuery({
     queryKey: ['messages', conversationId],
@@ -52,20 +177,58 @@ export default function ChatRoomScreen() {
     enabled: Boolean(conversationId),
   });
 
+  const starredQuery = useQuery({
+    queryKey: ['chat-starred'],
+    queryFn: () => chatApi.listStarred({ limit: 50 }),
+  });
+
+  const pinnedQuery = useQuery({
+    queryKey: ['chat-pinned', conversationId],
+    queryFn: () => chatApi.listPinnedMessages(conversationId!),
+    enabled: Boolean(conversationId && pinnedModalOpen),
+  });
+
+  const starredIds = React.useMemo(
+    () => new Set((starredQuery.data?.data || []).map((s) => s.messageId)),
+    [starredQuery.data]
+  );
+
   const messages = React.useMemo(() => {
-    const raw = messagesQuery.data?.data || [];
-    return [...raw].sort(
+    const latest = messagesQuery.data?.data || [];
+    const byId = new Map<string, ChatMessage>();
+    for (const m of olderMessages) {
+      if (m.id) byId.set(m.id, m);
+    }
+    for (const m of latest) {
+      if (m.id) byId.set(m.id, m);
+    }
+    return Array.from(byId.values()).sort(
       (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
     );
-  }, [messagesQuery.data]);
+  }, [messagesQuery.data, olderMessages]);
+
+  // Mention autocomplete
+  const mentionFragment = React.useMemo(() => {
+    const m = body.match(/(?:^|\s)@([a-zA-Z0-9_]{1,20})$/);
+    return m ? m[1] : null;
+  }, [body]);
+
+  const mentionSearchQuery = useQuery({
+    queryKey: ['mention-users', mentionFragment],
+    queryFn: () => socialApi.searchUsers(mentionFragment!, 5),
+    enabled: Boolean(mentionFragment && mentionFragment.length > 0),
+  });
 
   React.useEffect(() => {
     if (!conversationId) return;
     const ws = getWsClient();
     ws.subscribeChannel(conversationId);
-    const lastId = messages[messages.length - 1]?.id;
-    if (lastId) {
-      chatApi.markRead(conversationId, lastId).catch(() => undefined);
+
+    const lastPeerMsg = [...messages]
+      .reverse()
+      .find((m) => m.id && m.senderId !== profile?.userId);
+    if (lastPeerMsg?.id) {
+      chatApi.markRead(conversationId, lastPeerMsg.id).catch(() => undefined);
     }
 
     const offTypingStart = ws.on('typing.start', (p: { conversationId?: string; userId?: string }) => {
@@ -83,51 +246,207 @@ export default function ChatRoomScreen() {
       offTypingStart();
       offTypingStop();
     };
-  }, [conversationId, profile?.userId, messages.length]);
+  }, [conversationId, profile?.userId, messages]);
+
+  // Jump to target messageId from mentions or starred
+  const jumpedRef = React.useRef<string | null>(null);
+  const jumpToMessage = React.useCallback(
+    (msgId: string) => {
+      const idx = messages.findIndex((m) => m.id === msgId);
+      if (idx >= 0) {
+        setFlashMessageId(msgId);
+        setTimeout(() => {
+          listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 });
+        }, 120);
+        setTimeout(() => setFlashMessageId(null), 1600);
+      }
+    },
+    [messages]
+  );
+
+  React.useEffect(() => {
+    if (targetMessageIdParam && messages.length > 0 && jumpedRef.current !== targetMessageIdParam) {
+      jumpedRef.current = targetMessageIdParam;
+      jumpToMessage(targetMessageIdParam);
+    }
+  }, [targetMessageIdParam, messages.length, jumpToMessage]);
+
+  // In-thread search matches (newest first)
+  const searchMatches = React.useMemo(() => {
+    const q = threadQuery.trim().toLowerCase();
+    if (!threadSearchOpen || !q) return [] as string[];
+    const ids: string[] = [];
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (!m.deleted && m.body && m.body.toLowerCase().includes(q)) {
+        ids.push(m.id);
+      }
+    }
+    return ids;
+  }, [messages, threadQuery, threadSearchOpen]);
+
+  React.useEffect(() => {
+    setSearchMatchIdx(0);
+  }, [threadQuery]);
+
+  React.useEffect(() => {
+    if (threadSearchOpen && searchMatches[searchMatchIdx]) {
+      jumpToMessage(searchMatches[searchMatchIdx]);
+    }
+  }, [threadSearchOpen, searchMatchIdx, searchMatches, jumpToMessage]);
+
+  const handleLoadOlder = async () => {
+    if (!conversationId || loadingOlder || messages.length === 0) return;
+    const oldest = messages[0];
+    if (!oldest?.createdAt) return;
+    setLoadingOlder(true);
+    try {
+      const res = await chatApi.listMessages(conversationId, {
+        before: oldest.createdAt,
+        limit: 40,
+      });
+      const fetched = res.data || [];
+      if (fetched.length === 0 || !res.hasMore) {
+        setNoMoreOlder(true);
+      }
+      if (fetched.length > 0) {
+        setOlderMessages((prev) => [...fetched, ...prev]);
+      }
+    } catch {
+      showToast('Could not load older messages', undefined, 'error');
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   const sendMutation = useMutation({
-    mutationFn: async () => {
-      const trimmed = body.trim();
+    mutationFn: async (opts?: { textOverride?: string; encryptionFallback?: 'encrypt_error' }) => {
+      const trimmed = (opts?.textOverride ?? body).trim();
       if (!trimmed || !conversationId) return;
-      if (editingMsg) {
+      if (editingMsg && !opts?.textOverride) {
         await chatApi.editMessage(conversationId, editingMsg.id, trimmed);
       } else {
         await chatApi.sendMessageHttp(conversationId, trimmed, {
           replyToId: replyTo?.id,
+          ...(opts?.encryptionFallback ? { encryptionFallback: opts.encryptionFallback } : {}),
         });
       }
     },
-    onSuccess: () => {
-      setBody('');
-      setReplyTo(null);
-      setEditingMsg(null);
+    onSuccess: (_, vars) => {
+      if (!vars?.textOverride) {
+        setBody('');
+        if (conversationId) clearDraft(conversationId);
+        setReplyTo(null);
+        setEditingMsg(null);
+      }
+      setEncryptFallbackBody(null);
+      if (conversationId) getWsClient().sendTyping(conversationId, false);
       queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
     },
-    onError: (err: Error) => {
-      showToast('Could not send message', err.message || 'Please try again.', 'error');
+    onError: (err: unknown, vars) => {
+      const apiErr = err as ApiError;
+      if (apiErr?.status === 403 && apiErr?.code === 'encryption_required') {
+        const pendingText = (vars?.textOverride ?? body).trim();
+        if (pendingText) setEncryptFallbackBody(pendingText);
+        return;
+      }
+      showToast(
+        'Could not send message',
+        err instanceof Error ? err.message : 'Please try again.',
+        'error'
+      );
     },
   });
 
-  const title =
-    conversation?.kind === 'group'
-      ? conversation.name || 'Group Chat'
-      : conversation?.peerProfile?.name ||
-        conversation?.peerProfile?.username ||
-        'Conversation';
+  const handleSendSticker = async (sticker: StickerItem) => {
+    if (!conversationId) return;
+    try {
+      await chatApi.sendStickerMessage(conversationId, sticker.id, replyTo?.id);
+      setReplyTo(null);
+      queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+    } catch (err: unknown) {
+      showToast(
+        'Sticker failed',
+        err instanceof Error ? err.message : 'Could not send sticker',
+        'error'
+      );
+    }
+  };
+
+  const handleToggleReaction = async (msg: ChatMessage, emoji: string) => {
+    if (!conversationId) return;
+    const existing = msg.reactions?.find((r) => r.emoji === emoji);
+    const hasReacted = Boolean(existing?.userIds?.includes(profile?.userId || ''));
+    try {
+      if (hasReacted) {
+        await chatApi.removeReaction(conversationId, msg.id, emoji);
+      } else {
+        await chatApi.addReaction(conversationId, msg.id, emoji);
+      }
+      queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+    } catch (err: unknown) {
+      showToast(
+        'Reaction failed',
+        err instanceof Error ? err.message : 'Action failed',
+        'error'
+      );
+    }
+  };
+
+  const handleTranslate = async (msg: ChatMessage) => {
+    const existing = translations[msg.id];
+    if (existing?.text) {
+      setTranslations((prev) => ({
+        ...prev,
+        [msg.id]: { ...existing, hidden: !existing.hidden },
+      }));
+      return;
+    }
+    setTranslations((prev) => ({ ...prev, [msg.id]: { text: '', loading: true } }));
+    try {
+      const res = await chatApi.translateMessage(msg.id);
+      setTranslations((prev) => ({
+        ...prev,
+        [msg.id]: { text: res.translatedText, hidden: false, loading: false },
+      }));
+    } catch (err: unknown) {
+      setTranslations((prev) => {
+        const copy = { ...prev };
+        delete copy[msg.id];
+        return copy;
+      });
+      showToast(
+        'Translation unavailable',
+        err instanceof Error ? err.message : 'Could not translate message',
+        'error'
+      );
+    }
+  };
+
+  const title = isGroup
+    ? conversation?.name || 'Group Chat'
+    : conversation?.peerProfile?.name || conversation?.peerProfile?.username || 'Conversation';
 
   const isPendingRequest =
     conversation?.isPending ||
     conversation?.requestState === 'pending' ||
     conversation?.request_state === 'pending';
 
-  const handleLongPressMessage = (msg: ChatMessage) => {
-    setActionMsg(msg);
-  };
+  const isBlocked = Boolean(isDirect && relationshipQuery.data?.blocked);
+  const muteState = relationshipQuery.data?.mute || relationshipQuery.data?.muted;
+  const isMuted = Boolean(muteState?.messages || muteState?.calls);
+  const isOnline = Boolean(peerUserId && onlineUserIds[peerUserId]);
+  const isPinned = Boolean(conversationId && pinnedConversationIds.includes(conversationId));
+  const detectedUrl = React.useMemo(() => extractFirstUrl(body), [body]);
+  const showUrlPreview = Boolean(detectedUrl && detectedUrl !== dismissedUrl);
 
   const sheetActions = React.useMemo<CustomSheetAction[]>(() => {
-    if (!actionMsg) return [];
+    if (!actionMsg || !conversationId) return [];
     const isSelf = actionMsg.senderId === profile?.userId;
+    const isStarred = starredIds.has(actionMsg.id);
+    const trans = translations[actionMsg.id];
     const actions: CustomSheetAction[] = [
       {
         label: 'Reply',
@@ -135,15 +454,60 @@ export default function ChatRoomScreen() {
         onPress: () => setReplyTo(actionMsg),
       },
       {
-        label: 'React ❤️',
-        icon: <Heart size={16} color="#ef4444" />,
-        onPress: () => {
-          chatApi.addReaction(conversationId!, actionMsg.id, '❤️').then(() => {
-            queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
-          });
-        },
+        label: 'Forward',
+        icon: <Forward size={16} color="#71717a" />,
+        onPress: () => setForwardMsg(actionMsg),
       },
     ];
+    if (actionMsg.body && !actionMsg.deleted) {
+      actions.push({
+        label: 'Share / Copy text',
+        icon: <Share2 size={16} color="#71717a" />,
+        onPress: () => {
+          void Share.share({ message: actionMsg.body });
+        },
+      });
+      actions.push({
+        label: trans?.text && !trans.hidden ? 'Hide translation' : 'Translate message',
+        icon: <Languages size={16} color="#71717a" />,
+        onPress: () => {
+          void handleTranslate(actionMsg);
+        },
+      });
+    }
+    actions.push({
+      label: isStarred ? 'Unstar message' : 'Star message',
+      icon: <Star size={16} color="#f59e0b" />,
+      onPress: () => {
+        const fn = isStarred ? chatApi.unstarMessage : chatApi.starMessage;
+        fn(conversationId, actionMsg.id)
+          .then(() => {
+            queryClient.invalidateQueries({ queryKey: ['chat-starred'] });
+            showToast(isStarred ? 'Unstarred' : 'Message starred');
+          })
+          .catch((e: Error) => showToast('Star failed', e.message, 'error'));
+      },
+    });
+    if (isGroup && !actionMsg.deleted) {
+      actions.push({
+        label: actionMsg.pinnedAt ? 'Unpin message' : 'Pin message',
+        icon: actionMsg.pinnedAt ? (
+          <PinOff size={16} color="#71717a" />
+        ) : (
+          <Pin size={16} color="#71717a" />
+        ),
+        onPress: () => {
+          const fn = actionMsg.pinnedAt ? chatApi.unpinMessage : chatApi.pinMessage;
+          fn(conversationId, actionMsg.id)
+            .then(() => {
+              queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+              queryClient.invalidateQueries({ queryKey: ['chat-pinned', conversationId] });
+              showToast(actionMsg.pinnedAt ? 'Message unpinned' : 'Message pinned');
+            })
+            .catch((e: Error) => showToast('Pin failed', e.message, 'error'));
+        },
+      });
+    }
     if (isSelf && !actionMsg.deleted) {
       actions.push({
         label: 'Edit',
@@ -158,14 +522,151 @@ export default function ChatRoomScreen() {
         destructive: true,
         icon: <Trash2 size={16} color="#ef4444" />,
         onPress: () => {
-          chatApi.deleteMessage(conversationId!, actionMsg.id).then(() => {
-            queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
-          });
+          chatApi
+            .deleteMessage(conversationId, actionMsg.id)
+            .then(() => {
+              queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+            })
+            .catch((e: Error) => showToast('Delete failed', e.message, 'error'));
         },
+      });
+    } else if (!actionMsg.deleted) {
+      actions.push({
+        label: 'Report message',
+        destructive: true,
+        icon: <ShieldAlert size={16} color="#ef4444" />,
+        onPress: () => setReportTarget({ type: 'message', id: actionMsg.id }),
       });
     }
     return actions;
-  }, [actionMsg, conversationId, profile?.userId, queryClient]);
+  }, [actionMsg, conversationId, isGroup, profile?.userId, queryClient, showToast, starredIds, translations]);
+
+  const headerActions = React.useMemo<CustomSheetAction[]>(() => {
+    if (!conversationId) return [];
+    const out: CustomSheetAction[] = [
+      {
+        label: isPinned ? 'Unpin conversation' : 'Pin conversation',
+        icon: <Pin size={16} color="#71717a" />,
+        onPress: () => {
+          const next = togglePinConversation(conversationId);
+          showToast(next ? 'Conversation pinned' : 'Conversation unpinned');
+        },
+      },
+      {
+        label: 'Pinned messages',
+        icon: <Pin size={16} color="#f59e0b" />,
+        onPress: () => setPinnedModalOpen(true),
+      },
+      {
+        label: 'All starred messages',
+        icon: <Star size={16} color="#f59e0b" />,
+        onPress: () => router.push('/chat/starred' as never),
+      },
+    ];
+    if (isGroup) {
+      out.push({
+        label: 'Group settings & members',
+        icon: <Settings size={16} color="#71717a" />,
+        onPress: () => setGroupSettingsOpen(true),
+      });
+    }
+    if (isDirect && peerUserId) {
+      out.push({
+        label: 'View profile',
+        icon: <UserIcon size={16} color="#71717a" />,
+        onPress: () => router.push(`/users/${peerUserId}` as never),
+      });
+      if (isMuted) {
+        out.push({
+          label: 'Unmute notifications',
+          icon: <Bell size={16} color="#10b981" />,
+          onPress: () => {
+            chatApi
+              .unmuteUser(peerUserId)
+              .then(() => {
+                queryClient.invalidateQueries({ queryKey: ['relationship', peerUserId] });
+                showToast('Notifications unmuted');
+              })
+              .catch((e: Error) => showToast('Unmute failed', e.message, 'error'));
+          },
+        });
+      } else {
+        out.push({
+          label: 'Mute notifications',
+          icon: <VolumeX size={16} color="#71717a" />,
+          onPress: () => setMuteSheetOpen(true),
+        });
+      }
+      out.push({
+        label: isBlocked ? 'Unblock user' : 'Block user',
+        destructive: !isBlocked,
+        icon: <ShieldAlert size={16} color={isBlocked ? '#10b981' : '#ef4444'} />,
+        onPress: () => {
+          if (isBlocked) {
+            chatApi
+              .unblockUser(peerUserId)
+              .then(() => {
+                queryClient.invalidateQueries({ queryKey: ['relationship', peerUserId] });
+                showToast('User unblocked');
+              })
+              .catch((e: Error) => showToast('Unblock failed', e.message, 'error'));
+          } else {
+            setBlockConfirmOpen(true);
+          }
+        },
+      });
+      out.push({
+        label: 'Report user',
+        destructive: true,
+        icon: <ShieldAlert size={16} color="#ef4444" />,
+        onPress: () => setReportTarget({ type: 'user', id: peerUserId }),
+      });
+    }
+    return out;
+  }, [
+    conversationId,
+    isBlocked,
+    isDirect,
+    isGroup,
+    isMuted,
+    isPinned,
+    peerUserId,
+    queryClient,
+    router,
+    showToast,
+    togglePinConversation,
+  ]);
+
+  const muteActions = React.useMemo<CustomSheetAction[]>(() => {
+    if (!peerUserId) return [];
+    const apply = (hours: number | null, label: string) => {
+      const until =
+        hours === null ? null : new Date(Date.now() + hours * 3600 * 1000).toISOString();
+      chatApi
+        .muteUser(peerUserId, { messages: true, calls: false, until })
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: ['relationship', peerUserId] });
+          showToast(label);
+        })
+        .catch((e: Error) => showToast('Mute failed', e.message, 'error'));
+    };
+    return [
+      { label: 'Mute for 1 hour', onPress: () => apply(1, 'Muted for 1 hour') },
+      { label: 'Mute for 8 hours', onPress: () => apply(8, 'Muted for 8 hours') },
+      { label: 'Mute for 24 hours', onPress: () => apply(24, 'Muted for 24 hours') },
+      { label: 'Mute until unmuted', onPress: () => apply(null, 'Notifications muted') },
+    ];
+  }, [peerUserId, queryClient, showToast]);
+
+  const subtitle = typingUser
+    ? typingUser
+    : isGroup
+      ? conversation?.memberCount
+        ? `${conversation.memberCount} members`
+        : 'Group'
+      : isOnline
+        ? 'Online'
+        : 'Offline';
 
   return (
     <Screen edges={['top', 'bottom', 'left', 'right']}>
@@ -175,38 +676,135 @@ export default function ChatRoomScreen() {
       >
         {/* Header */}
         <View className="h-14 px-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between gap-2">
-          <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+          <View className="flex-row items-center gap-2 flex-1 min-w-0">
             <Pressable onPress={() => router.back()} className="p-1.5">
               <ArrowLeft size={20} color="#71717a" />
             </Pressable>
-            <Avatar
-              uri={conversation?.peerProfile?.avatarUrl}
-              name={title}
-              size="sm"
-            />
-            <View className="flex-1 min-w-0">
-              <Text
-                className="text-sm font-bold text-zinc-900 dark:text-zinc-100"
-                numberOfLines={1}
-              >
-                {title}
-              </Text>
-              {typingUser && (
-                <Text className="text-[11px] text-emerald-500">{typingUser}</Text>
-              )}
-            </View>
+            <Pressable
+              onPress={() => {
+                if (isGroup) setGroupSettingsOpen(true);
+                else if (peerUserId) router.push(`/users/${peerUserId}` as never);
+              }}
+              className="flex-row items-center gap-2.5 flex-1 min-w-0"
+            >
+              <View className="relative">
+                {isGroup ? (
+                  <View className="w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-800 items-center justify-center">
+                    <Users size={15} color="#71717a" />
+                  </View>
+                ) : (
+                  <Avatar
+                    uri={conversation?.peerProfile?.avatarUrl}
+                    name={title}
+                    size="sm"
+                  />
+                )}
+                {isDirect && isOnline && (
+                  <View className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border border-white dark:border-zinc-950" />
+                )}
+              </View>
+              <View className="flex-1 min-w-0">
+                <View className="flex-row items-center gap-1">
+                  <Text
+                    className="text-sm font-bold text-zinc-900 dark:text-zinc-100"
+                    numberOfLines={1}
+                  >
+                    {title}
+                  </Text>
+                  {isDirect && conversation?.peerProfile?.verified && (
+                    <BadgeCheck size={13} color="#3b82f6" />
+                  )}
+                  {isMuted && <VolumeX size={12} color="#71717a" />}
+                </View>
+                <Text
+                  className={`text-[11px] ${
+                    typingUser || isOnline ? 'text-emerald-500 font-medium' : 'text-zinc-500'
+                  }`}
+                >
+                  {subtitle}
+                </Text>
+              </View>
+            </Pressable>
           </View>
 
-          <Pressable
-            onPress={() => setEncryptionOpen(true)}
-            className="p-2"
-          >
-            <Lock size={16} color="#10b981" />
-          </Pressable>
+          <View className="flex-row items-center">
+            <Pressable
+              onPress={() => {
+                setThreadSearchOpen((v) => !v);
+                if (threadSearchOpen) setThreadQuery('');
+              }}
+              className="p-2"
+              accessibilityLabel="Find in conversation"
+            >
+              <Search size={17} color="#71717a" />
+            </Pressable>
+            <Pressable onPress={() => setEncryptionOpen(true)} className="p-2">
+              <Lock size={16} color="#10b981" />
+            </Pressable>
+            <Pressable
+              onPress={() => setHeaderMenuOpen(true)}
+              className="p-2"
+              accessibilityLabel="Conversation menu"
+            >
+              <MoreVertical size={18} color="#71717a" />
+            </Pressable>
+          </View>
         </View>
 
+        {/* In-Thread Search Bar */}
+        {threadSearchOpen && (
+          <View className="px-3 py-2 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 flex-row items-center gap-2">
+            <Search size={14} color="#71717a" />
+            <TextInput
+              value={threadQuery}
+              onChangeText={setThreadQuery}
+              placeholder="Find in conversation..."
+              placeholderTextColor="#71717a"
+              autoFocus
+              className="flex-1 text-xs text-zinc-900 dark:text-zinc-100 py-1"
+            />
+            {threadQuery.trim().length > 0 && (
+              <Text className="text-[11px] text-zinc-500">
+                {searchMatches.length === 0
+                  ? '0'
+                  : `${searchMatchIdx + 1}/${searchMatches.length}`}
+              </Text>
+            )}
+            <Pressable
+              disabled={searchMatches.length === 0}
+              onPress={() =>
+                setSearchMatchIdx((i) => (i + 1) % Math.max(searchMatches.length, 1))
+              }
+              className="p-1"
+            >
+              <ChevronUp size={16} color="#71717a" />
+            </Pressable>
+            <Pressable
+              disabled={searchMatches.length === 0}
+              onPress={() =>
+                setSearchMatchIdx(
+                  (i) => (i - 1 + searchMatches.length) % Math.max(searchMatches.length, 1)
+                )
+              }
+              className="p-1"
+            >
+              <ChevronDown size={16} color="#71717a" />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setThreadSearchOpen(false);
+                setThreadQuery('');
+              }}
+              className="p-1"
+            >
+              <X size={16} color="#71717a" />
+            </Pressable>
+          </View>
+        )}
+
+        {/* Pending Message Request Banner */}
         {isPendingRequest && (
-          <View className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 flex-row items-center justify-between gap-3">
+          <View className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 flex-row items-center justify-between gap-2">
             <Text className="text-xs text-zinc-700 dark:text-zinc-300 flex-1">
               Message request — accept to move into your inbox.
             </Text>
@@ -217,6 +815,7 @@ export default function ChatRoomScreen() {
                 onPress={async () => {
                   await chatApi.acceptRequest(conversationId!);
                   queryClient.invalidateQueries({ queryKey: ['conversations'] });
+                  showToast('Request accepted', undefined, 'success');
                 }}
               />
               <Button
@@ -233,56 +832,182 @@ export default function ChatRoomScreen() {
           </View>
         )}
 
+        {/* Blocked Banner */}
+        {isBlocked && (
+          <View className="px-4 py-2.5 border-b border-red-500/30 bg-red-500/10 flex-row items-center justify-between gap-2">
+            <Text className="text-xs text-red-500 flex-1">
+              You blocked this user. Unblock to send messages.
+            </Text>
+            <Button
+              title="Unblock"
+              size="sm"
+              variant="outline"
+              onPress={() => {
+                if (!peerUserId) return;
+                chatApi
+                  .unblockUser(peerUserId)
+                  .then(() => {
+                    queryClient.invalidateQueries({ queryKey: ['relationship', peerUserId] });
+                    showToast('User unblocked');
+                  })
+                  .catch((e: Error) => showToast('Unblock failed', e.message, 'error'));
+              }}
+            />
+          </View>
+        )}
+
+        {/* Messages */}
         {messagesQuery.isLoading ? (
           <View className="flex-1 items-center justify-center">
             <ActivityIndicator size="small" color="#71717a" />
           </View>
         ) : (
           <FlatList
+            ref={listRef}
             data={messages}
             keyExtractor={(m) => m.id || m.clientId || String(Math.random())}
             contentContainerClassName="px-4 py-3 gap-2"
-            renderItem={({ item }) => {
+            onScrollToIndexFailed={() => undefined}
+            ListHeaderComponent={
+              !noMoreOlder && messages.length >= 40 ? (
+                <View className="items-center pb-2">
+                  <Pressable
+                    disabled={loadingOlder}
+                    onPress={() => void handleLoadOlder()}
+                    className="px-3 py-1 rounded-full bg-zinc-200 dark:bg-zinc-800"
+                  >
+                    <Text className="text-xs text-zinc-700 dark:text-zinc-300">
+                      {loadingOlder ? 'Loading...' : 'Load older messages'}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : undefined
+            }
+            renderItem={({ item, index }) => {
               const isSelf = item.senderId === profile?.userId;
-              const time = item.createdAt
-                ? format(new Date(item.createdAt), 'h:mm a')
-                : '';
+              const time = item.createdAt ? format(new Date(item.createdAt), 'h:mm a') : '';
+              const prev = index > 0 ? messages[index - 1] : null;
+              const currentDay = item.createdAt ? item.createdAt.slice(0, 10) : '';
+              const prevDay = prev?.createdAt ? prev.createdAt.slice(0, 10) : '';
+              const showDayDivider = Boolean(currentDay && currentDay !== prevDay);
+              const showSender =
+                isGroup &&
+                !isSelf &&
+                (!prev || prev.senderId !== item.senderId || showDayDivider);
+              const senderLabel =
+                item.senderProfile?.name || item.senderProfile?.username || 'Member';
+              const isHighlighted = flashMessageId === item.id;
+              const isStarred = starredIds.has(item.id);
+              const translation = translations[item.id];
 
               return (
-                <Pressable
-                  onLongPress={() => handleLongPressMessage(item)}
-                  className={`max-w-[82%] rounded-2xl px-3.5 py-2 ${
-                    isSelf
-                      ? 'self-end bg-zinc-900 dark:bg-zinc-100 rounded-br-sm'
-                      : 'self-start bg-zinc-200 dark:bg-zinc-800 rounded-bl-sm'
-                  }`}
-                >
-                  {item.replyTo && (
-                    <View className="border-l-2 border-zinc-400 pl-2 mb-1 opacity-80">
-                      <Text className="text-[11px] text-zinc-500" numberOfLines={1}>
-                        {item.replyTo.deleted ? '(deleted)' : item.replyTo.body}
-                      </Text>
+                <View className="gap-1.5">
+                  {showDayDivider && (
+                    <View className="items-center my-2">
+                      <View className="px-3 py-0.5 rounded-full bg-zinc-200 dark:bg-zinc-900">
+                        <Text className="text-[11px] font-medium text-zinc-500">
+                          {formatDayLabel(item.createdAt)}
+                        </Text>
+                      </View>
                     </View>
                   )}
-                  <Text
-                    className={`text-sm ${
-                      item.deleted ? 'italic opacity-65' : ''
-                    } ${
-                      isSelf
-                        ? 'text-white dark:text-zinc-950'
-                        : 'text-zinc-900 dark:text-zinc-100'
-                    }`}
-                  >
-                    {item.deleted ? 'Message deleted' : item.body}
-                  </Text>
-                  <View className="flex-row items-center justify-end gap-1 mt-0.5">
-                    {item.encrypted && <Lock size={10} color="#10b981" />}
-                    {item.editedAt && (
-                      <Text className="text-[10px] text-zinc-400">(edited)</Text>
+
+                  {showSender && (
+                    <Text className="text-[11px] font-medium text-zinc-500 ml-1">
+                      {senderLabel}
+                    </Text>
+                  )}
+
+                  <View className={isSelf ? 'items-end' : 'items-start'}>
+                    <Pressable
+                      onLongPress={() => setActionMsg(item)}
+                      className={`max-w-[84%] rounded-2xl px-3.5 py-2 ${
+                        isHighlighted ? 'border-2 border-amber-400 ' : ''
+                      }${
+                        isSelf
+                          ? 'bg-zinc-900 dark:bg-zinc-100 rounded-br-sm'
+                          : 'bg-zinc-200 dark:bg-zinc-800 rounded-bl-sm'
+                      }`}
+                    >
+                      {item.forwardedFrom && (
+                        <View className="flex-row items-center gap-1 mb-0.5 opacity-70">
+                          <Forward size={10} color="#71717a" />
+                          <Text className="text-[10px] italic text-zinc-400">Forwarded</Text>
+                        </View>
+                      )}
+
+                      {item.replyTo && (
+                        <Pressable
+                          onPress={() => item.replyTo?.id && jumpToMessage(item.replyTo.id)}
+                          className="border-l-2 border-zinc-400 pl-2 mb-1 opacity-80"
+                        >
+                          <Text className="text-[11px] text-zinc-500" numberOfLines={1}>
+                            {item.replyTo.deleted ? '(deleted)' : item.replyTo.body}
+                          </Text>
+                        </Pressable>
+                      )}
+
+                      <MessageRichBody
+                        message={item}
+                        isSelf={isSelf}
+                        highlightQuery={threadSearchOpen ? threadQuery : undefined}
+                      />
+
+                      {translation?.loading && (
+                        <Text className="text-[11px] text-zinc-400 italic mt-1">
+                          Translating...
+                        </Text>
+                      )}
+                      {translation?.text && !translation.hidden && (
+                        <View className="mt-1.5 pt-1 border-t border-zinc-500/30">
+                          <Text
+                            className={`text-xs ${
+                              isSelf
+                                ? 'text-zinc-200 dark:text-zinc-800'
+                                : 'text-zinc-700 dark:text-zinc-200'
+                            }`}
+                          >
+                            {translation.text}
+                          </Text>
+                        </View>
+                      )}
+
+                      <View className="flex-row items-center justify-end gap-1 mt-0.5">
+                        {Boolean(item.pinnedAt) && <Pin size={10} color="#f59e0b" />}
+                        {isStarred && <Star size={10} color="#f59e0b" fill="#f59e0b" />}
+                        {item.encrypted && <Lock size={10} color="#10b981" />}
+                        {item.editedAt && (
+                          <Text className="text-[10px] text-zinc-400">(edited)</Text>
+                        )}
+                        <Text className="text-[10px] text-zinc-400">{time}</Text>
+                      </View>
+                    </Pressable>
+
+                    {Boolean(item.reactions && item.reactions.length > 0) && (
+                      <View className="flex-row flex-wrap gap-1 mt-1">
+                        {item.reactions!.map((rx) => {
+                          const mine = rx.userIds?.includes(profile?.userId || '');
+                          return (
+                            <Pressable
+                              key={rx.emoji}
+                              onPress={() => void handleToggleReaction(item, rx.emoji)}
+                              className={`flex-row items-center gap-1 px-2 py-0.5 rounded-full border ${
+                                mine
+                                  ? 'border-blue-500/50 bg-blue-500/15'
+                                  : 'border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900'
+                              }`}
+                            >
+                              <Text className="text-xs">{rx.emoji}</Text>
+                              <Text className="text-[11px] font-medium text-zinc-700 dark:text-zinc-300">
+                                {rx.count}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
                     )}
-                    <Text className="text-[10px] text-zinc-400">{time}</Text>
                   </View>
-                </Pressable>
+                </View>
               );
             }}
           />
@@ -290,6 +1015,45 @@ export default function ChatRoomScreen() {
 
         {/* Composer */}
         <View className="border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2.5 gap-2">
+          {/* @mention suggestions */}
+          {mentionFragment !== null &&
+            (mentionSearchQuery.data || []).length > 0 &&
+            !isBlocked && (
+              <View className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 overflow-hidden">
+                {(mentionSearchQuery.data || []).slice(0, 4).map((u) => (
+                  <Pressable
+                    key={u.userId}
+                    onPress={() => {
+                      const next = body.replace(/@[a-zA-Z0-9_]*$/, `@${u.username} `);
+                      setBody(next);
+                      if (conversationId) setDraft(conversationId, next);
+                    }}
+                    className="flex-row items-center gap-2.5 px-3 py-2 border-b border-zinc-200 dark:border-zinc-800"
+                  >
+                    <Avatar uri={u.avatarUrl} name={u.name || u.username} size="sm" />
+                    <Text className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      {u.name || u.username}
+                    </Text>
+                    <Text className="text-xs text-zinc-500">@{u.username}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+
+          {showUrlPreview && detectedUrl && (
+            <View className="flex-row items-center justify-between bg-zinc-100 dark:bg-zinc-900 px-3 py-1.5 rounded-lg">
+              <View className="flex-row items-center gap-1.5 flex-1 min-w-0">
+                <Link2 size={13} color="#3b82f6" />
+                <Text className="text-xs text-blue-500 flex-1" numberOfLines={1}>
+                  {detectedUrl}
+                </Text>
+              </View>
+              <Pressable onPress={() => setDismissedUrl(detectedUrl)}>
+                <X size={14} color="#71717a" />
+              </Pressable>
+            </View>
+          )}
+
           {(replyTo || editingMsg) && (
             <View className="flex-row items-center justify-between bg-zinc-100 dark:bg-zinc-900 px-3 py-1.5 rounded-lg">
               <Text className="text-xs text-zinc-500 flex-1" numberOfLines={1}>
@@ -305,50 +1069,212 @@ export default function ChatRoomScreen() {
               </Pressable>
             </View>
           )}
+
           <View className="flex-row items-center gap-2">
+            {!editingMsg && !isBlocked && (
+              <Pressable
+                onPress={() => setStickerOpen(true)}
+                className="w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+                accessibilityLabel="Open stickers"
+              >
+                <Sticker size={18} color="#71717a" />
+              </Pressable>
+            )}
             <TextInput
+              editable={!isBlocked}
               value={body}
               onChangeText={(val) => {
                 setBody(val);
                 if (conversationId) {
+                  if (!editingMsg) setDraft(conversationId, val);
                   getWsClient().sendTyping(conversationId, val.trim().length > 0);
                 }
               }}
-              placeholder="Message..."
+              placeholder={isBlocked ? 'Unblock user to send messages' : 'Message...'}
               placeholderTextColor="#71717a"
               multiline
               className="flex-1 max-h-28 rounded-2xl border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
             />
             <Pressable
-              disabled={!body.trim() || sendMutation.isPending}
-              onPress={() => sendMutation.mutate()}
+              disabled={isBlocked || !body.trim() || sendMutation.isPending}
+              onPress={() => sendMutation.mutate(undefined)}
               className={`w-10 h-10 rounded-full items-center justify-center ${
-                body.trim()
+                !isBlocked && body.trim()
                   ? 'bg-zinc-900 dark:bg-zinc-100'
                   : 'bg-zinc-300 dark:bg-zinc-800'
               }`}
             >
-              <Send size={16} color="#71717a" />
+              <Send size={16} color={!isBlocked && body.trim() ? '#10b981' : '#71717a'} />
             </Pressable>
           </View>
         </View>
       </KeyboardAvoidingView>
 
+      {/* Message Long-Press Sheet with Quick Emoji Strip */}
       <ActionSheetModal
         visible={Boolean(actionMsg)}
         title="Message actions"
+        headerContent={
+          actionMsg && !actionMsg.deleted ? (
+            <View className="flex-row items-center justify-between rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2.5 py-2">
+              {CHAT_QUICK_REACTIONS.map((emoji) => (
+                <Pressable
+                  key={emoji}
+                  onPress={() => {
+                    const target = actionMsg;
+                    setActionMsg(null);
+                    void handleToggleReaction(target, emoji);
+                  }}
+                  className="w-10 h-10 rounded-full items-center justify-center active:bg-zinc-200 dark:active:bg-zinc-800"
+                >
+                  <Text className="text-xl">{emoji}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null
+        }
         actions={sheetActions}
         onClose={() => setActionMsg(null)}
+      />
+
+      <ActionSheetModal
+        visible={headerMenuOpen}
+        title={title}
+        actions={headerActions}
+        onClose={() => setHeaderMenuOpen(false)}
+      />
+
+      <ActionSheetModal
+        visible={muteSheetOpen}
+        title="Mute Notifications"
+        actions={muteActions}
+        onClose={() => setMuteSheetOpen(false)}
+      />
+
+      {/* Pinned Messages Modal */}
+      <Modal
+        visible={pinnedModalOpen}
+        animationType="slide"
+        onRequestClose={() => setPinnedModalOpen(false)}
+      >
+        <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
+          <View className="pt-12 pb-3 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
+            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+              Pinned Messages
+            </Text>
+            <Pressable onPress={() => setPinnedModalOpen(false)} className="p-1">
+              <X size={20} color="#71717a" />
+            </Pressable>
+          </View>
+          {pinnedQuery.isLoading ? (
+            <View className="py-12 items-center">
+              <ActivityIndicator size="small" color="#71717a" />
+            </View>
+          ) : (
+            <FlatList
+              data={pinnedQuery.data?.data || []}
+              keyExtractor={(m) => m.id}
+              ListEmptyComponent={
+                <View className="py-16 items-center px-6">
+                  <Text className="text-xs text-zinc-500">
+                    No pinned messages in this conversation.
+                  </Text>
+                </View>
+              }
+              renderItem={({ item }) => (
+                <Pressable
+                  onPress={() => {
+                    setPinnedModalOpen(false);
+                    jumpToMessage(item.id);
+                  }}
+                  className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950"
+                >
+                  <Text className="text-sm text-zinc-900 dark:text-zinc-100">
+                    {item.body}
+                  </Text>
+                  <Text className="text-[11px] text-zinc-500 mt-1">
+                    {item.createdAt ? format(new Date(item.createdAt), 'MMM d, h:mm a') : ''}
+                  </Text>
+                </Pressable>
+              )}
+            />
+          )}
+        </View>
+      </Modal>
+
+      <StickerPickerModal
+        visible={stickerOpen}
+        onSelectSticker={(s) => void handleSendSticker(s)}
+        onClose={() => setStickerOpen(false)}
+      />
+
+      <ForwardMessageModal
+        message={forwardMsg}
+        onClose={() => setForwardMsg(null)}
+      />
+
+      {conversation && isGroup && (
+        <GroupSettingsModal
+          visible={groupSettingsOpen}
+          conversation={conversation}
+          onLeftGroup={() => router.back()}
+          onClose={() => setGroupSettingsOpen(false)}
+        />
+      )}
+
+      <ReportPostModal
+        targetType={reportTarget?.type || 'message'}
+        targetId={reportTarget?.id || null}
+        title={reportTarget?.type === 'user' ? 'Report user' : 'Report message'}
+        onClose={() => setReportTarget(null)}
       />
 
       <ConfirmModal
         visible={encryptionOpen}
         title="End-to-End Encryption"
-        message="Private conversations automatically upgrade to End-to-End Encryption when all participants have published keys."
+        message="Private conversations automatically use Signal E2E encryption on Web when participants publish keys. Mobile decrypts unencrypted messages and warns before sending plaintext to key-enabled peers."
         confirmLabel="Got it"
         cancelLabel="Close"
         onConfirm={() => undefined}
         onClose={() => setEncryptionOpen(false)}
+      />
+
+      <ConfirmModal
+        visible={blockConfirmOpen}
+        title={`Block ${title}?`}
+        message="They will no longer be able to send you messages or start calls with you."
+        confirmLabel="Block"
+        destructive
+        onConfirm={() => {
+          if (!peerUserId) return;
+          chatApi
+            .blockUser(peerUserId)
+            .then(() => {
+              queryClient.invalidateQueries({ queryKey: ['relationship', peerUserId] });
+              showToast('User blocked');
+            })
+            .catch((e: Error) => showToast('Block failed', e.message, 'error'));
+        }}
+        onClose={() => setBlockConfirmOpen(false)}
+      />
+
+      <ConfirmModal
+        visible={Boolean(encryptFallbackBody)}
+        title="Encrypted Conversation"
+        message="This recipient has Signal E2E encryption keys enabled on Web, and E2E keys are not initialized on this device yet. Send unencrypted instead?"
+        confirmLabel="Send unencrypted"
+        cancelLabel="Cancel"
+        onConfirm={() => {
+          if (encryptFallbackBody) {
+            sendMutation.mutate({
+              textOverride: encryptFallbackBody,
+              encryptionFallback: 'encrypt_error',
+            });
+            setBody('');
+            if (conversationId) clearDraft(conversationId);
+          }
+        }}
+        onClose={() => setEncryptFallbackBody(null)}
       />
     </Screen>
   );

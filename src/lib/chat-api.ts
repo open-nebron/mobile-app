@@ -1,4 +1,17 @@
-import type { ChatMessage, Conversation, SpaceThread } from '@/types';
+import type {
+  ChatMessage,
+  Conversation,
+  ConversationInvite,
+  ConversationMember,
+  MentionsResponse,
+  MessageTranslationResult,
+  MuteState,
+  ReactionSummary,
+  SearchMessageResult,
+  SpaceThread,
+  StarredMessage,
+  UserRelationship,
+} from '@/types/chat';
 import { apiRequest } from './api-client';
 
 function unwrapData<T>(res: T | { data: T }): T {
@@ -8,9 +21,12 @@ function unwrapData<T>(res: T | { data: T }): T {
 }
 
 export const chatApi = {
-  async listConversations(params: { kind?: 'direct' | 'group' | 'all'; limit?: number } = {}): Promise<Conversation[]> {
+  async listConversations(
+    params: { kind?: 'direct' | 'group' | 'all'; before?: string; limit?: number } = {}
+  ): Promise<Conversation[]> {
     const sp = new URLSearchParams();
     if (params.kind) sp.set('kind', params.kind);
+    if (params.before) sp.set('before', params.before);
     if (params.limit) sp.set('limit', String(params.limit));
     const q = sp.toString() ? `?${sp.toString()}` : '';
     const res = await apiRequest<{ data: Conversation[] }>('chat', `/conversations${q}`);
@@ -64,6 +80,100 @@ export const chatApi = {
     };
   },
 
+  async listMembers(
+    conversationId: string,
+    params: { before?: string; limit?: number } = {}
+  ): Promise<{ data: ConversationMember[]; hasMore: boolean }> {
+    const sp = new URLSearchParams();
+    if (params.before) sp.set('before', params.before);
+    if (params.limit) sp.set('limit', String(params.limit));
+    const q = sp.toString() ? `?${sp.toString()}` : '';
+    return apiRequest<{ data: ConversationMember[]; hasMore: boolean }>(
+      'chat',
+      `/conversations/${encodeURIComponent(conversationId)}/members${q}`
+    );
+  },
+
+  async addMembers(conversationId: string, userIds: string[]): Promise<void> {
+    await apiRequest('chat', `/conversations/${encodeURIComponent(conversationId)}/members`, {
+      method: 'POST',
+      body: JSON.stringify({ userIds }),
+    });
+  },
+
+  async removeMember(conversationId: string, userId: string): Promise<void> {
+    await apiRequest(
+      'chat',
+      `/conversations/${encodeURIComponent(conversationId)}/members/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async renameGroup(conversationId: string, name: string): Promise<void> {
+    await apiRequest('chat', `/conversations/${encodeURIComponent(conversationId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  async updateMemberRole(
+    conversationId: string,
+    userId: string,
+    role: 'admin' | 'member'
+  ): Promise<{ conversationId: string; userId: string; role: 'admin' | 'member' }> {
+    const res = await apiRequest<{
+      data: { conversationId: string; userId: string; role: 'admin' | 'member' };
+    }>(
+      'chat',
+      `/conversations/${encodeURIComponent(conversationId)}/members/${encodeURIComponent(userId)}/role`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ role }),
+      }
+    );
+    return unwrapData(res);
+  },
+
+  async listInvites(conversationId: string): Promise<ConversationInvite[]> {
+    const res = await apiRequest<{ data: ConversationInvite[] }>(
+      'chat',
+      `/conversations/${encodeURIComponent(conversationId)}/invites`
+    );
+    return res.data || [];
+  },
+
+  async createInvite(
+    conversationId: string,
+    params: { expiresInHours?: number; maxUses?: number } = {}
+  ): Promise<ConversationInvite> {
+    const res = await apiRequest<{ data: ConversationInvite }>(
+      'chat',
+      `/conversations/${encodeURIComponent(conversationId)}/invites`,
+      {
+        method: 'POST',
+        body: JSON.stringify(params),
+      }
+    );
+    return unwrapData(res);
+  },
+
+  async revokeInvite(conversationId: string, code: string): Promise<void> {
+    await apiRequest(
+      'chat',
+      `/conversations/${encodeURIComponent(conversationId)}/invites/${encodeURIComponent(code)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async joinConversation(code: string): Promise<Conversation> {
+    const res = await apiRequest<{ data: Conversation }>(
+      'chat',
+      `/conversations/join/${encodeURIComponent(code)}`,
+      { method: 'POST' }
+    );
+    return unwrapData(res);
+  },
+
   async listMessages(
     conversationId: string,
     params: { before?: string; limit?: number } = {}
@@ -81,7 +191,12 @@ export const chatApi = {
   async sendMessageHttp(
     conversationId: string,
     body: string,
-    options: { clientId?: string; replyToId?: string; encryptionFallback?: 'encrypt_error' } = {}
+    options: {
+      clientId?: string;
+      replyToId?: string;
+      forwardOf?: { messageId: string; conversationId: string; senderId?: string };
+      encryptionFallback?: 'encrypt_error';
+    } = {}
   ): Promise<{ message: ChatMessage }> {
     const raw = await apiRequest<any>(
       'chat',
@@ -90,8 +205,8 @@ export const chatApi = {
         method: 'POST',
         body: JSON.stringify({
           body,
-          ...(options.clientId ? { clientId: options.clientId } : {}),
           ...(options.replyToId ? { replyToId: options.replyToId } : {}),
+          ...(options.forwardOf ? { forwardOf: options.forwardOf } : {}),
           ...(options.encryptionFallback ? { encryptionFallback: options.encryptionFallback } : {}),
         }),
       }
@@ -99,6 +214,25 @@ export const chatApi = {
     if (raw?.message) return { message: raw.message };
     if (raw?.data) return { message: raw.data };
     return { message: raw as ChatMessage };
+  },
+
+  async sendStickerMessage(
+    conversationId: string,
+    stickerId: string,
+    replyToId?: string
+  ): Promise<ChatMessage> {
+    const res = await apiRequest<{ data: ChatMessage }>(
+      'chat',
+      `/conversations/${encodeURIComponent(conversationId)}/messages/sticker`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          stickerId,
+          ...(replyToId ? { replyToId } : {}),
+        }),
+      }
+    );
+    return unwrapData(res);
   },
 
   async editMessage(conversationId: string, messageId: string, body: string): Promise<void> {
@@ -121,27 +255,112 @@ export const chatApi = {
   },
 
   async markRead(conversationId: string, messageId?: string): Promise<void> {
+    if (!messageId) return;
     await apiRequest('chat', `/conversations/${encodeURIComponent(conversationId)}/read`, {
       method: 'POST',
       body: JSON.stringify({ messageId }),
     });
   },
 
-  async addReaction(conversationId: string, messageId: string, emoji: string): Promise<void> {
+  async addReaction(
+    conversationId: string,
+    messageId: string,
+    emoji: string
+  ): Promise<{ reactions: ReactionSummary[] }> {
+    const res = await apiRequest<{ data: { reactions: ReactionSummary[] } }>(
+      'chat',
+      `/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(
+        messageId
+      )}/reactions/${encodeURIComponent(emoji)}`,
+      { method: 'PUT' }
+    );
+    return res?.data || { reactions: [] };
+  },
+
+  async removeReaction(
+    conversationId: string,
+    messageId: string,
+    emoji: string
+  ): Promise<{ reactions: ReactionSummary[] }> {
+    const res = await apiRequest<{ data: { reactions: ReactionSummary[] } }>(
+      'chat',
+      `/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(
+        messageId
+      )}/reactions/${encodeURIComponent(emoji)}`,
+      { method: 'DELETE' }
+    );
+    return res?.data || { reactions: [] };
+  },
+
+  async starMessage(conversationId: string, messageId: string): Promise<void> {
     await apiRequest(
       'chat',
-      `/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/reactions`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ emoji }),
-      }
+      `/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/star`,
+      { method: 'POST' }
     );
+  },
+
+  async unstarMessage(conversationId: string, messageId: string): Promise<void> {
+    await apiRequest(
+      'chat',
+      `/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/star`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async listStarred(
+    params: { limit?: number; before?: string } = {}
+  ): Promise<{ data: StarredMessage[]; hasMore: boolean }> {
+    const sp = new URLSearchParams();
+    if (params.limit) sp.set('limit', String(params.limit));
+    if (params.before) sp.set('before', params.before);
+    const q = sp.toString() ? `?${sp.toString()}` : '';
+    return apiRequest<{ data: StarredMessage[]; hasMore: boolean }>('chat', `/starred${q}`);
+  },
+
+  async translateMessage(
+    messageId: string,
+    targetLang?: string
+  ): Promise<MessageTranslationResult> {
+    const qs = targetLang ? `?lang=${encodeURIComponent(targetLang)}` : '';
+    return apiRequest<MessageTranslationResult>(
+      'chat',
+      `/messages/${encodeURIComponent(messageId)}/translate${qs}`,
+      { method: 'POST' }
+    );
+  },
+
+  async searchMessages(
+    q: string,
+    conversationId?: string,
+    limit = 20
+  ): Promise<SearchMessageResult[]> {
+    if (!q.trim()) return [];
+    const sp = new URLSearchParams();
+    sp.set('q', q.trim());
+    if (conversationId) sp.set('conversationId', conversationId);
+    if (limit) sp.set('limit', String(limit));
+    const res = await apiRequest<{ data: SearchMessageResult[] }>(
+      'chat',
+      `/search/messages?${sp.toString()}`
+    );
+    return res.data || [];
+  },
+
+  async listMentions(
+    params: { limit?: number; before?: string } = {}
+  ): Promise<MentionsResponse> {
+    const sp = new URLSearchParams();
+    if (params.limit) sp.set('limit', String(params.limit));
+    if (params.before) sp.set('before', params.before);
+    const q = sp.toString() ? `?${sp.toString()}` : '';
+    return apiRequest<MentionsResponse>('chat', `/users/me/mentions${q}`);
   },
 
   async listPinnedMessages(conversationId: string): Promise<{ data: ChatMessage[] }> {
     return apiRequest<{ data: ChatMessage[] }>(
       'chat',
-      `/conversations/${encodeURIComponent(conversationId)}/pinned?limit=30`
+      `/conversations/${encodeURIComponent(conversationId)}/messages/pinned?limit=30`
     );
   },
 
@@ -226,6 +445,51 @@ export const chatApi = {
     return apiRequest<{ status: Record<string, boolean> }>('core', '/keys/status', {
       method: 'POST',
       body: JSON.stringify({ userIds }),
+    });
+  },
+
+  async getRelationship(userId: string): Promise<UserRelationship> {
+    const res = await apiRequest<any>('core', `/relationships/${encodeURIComponent(userId)}`);
+    const muteState: MuteState = res?.mute || res?.muted || {
+      calls: false,
+      messages: false,
+      until: null,
+    };
+    return {
+      blocked: Boolean(res?.blocked),
+      mute: muteState,
+      muted: muteState,
+    };
+  },
+
+  async blockUser(userId: string): Promise<void> {
+    await apiRequest('core', `/relationships/${encodeURIComponent(userId)}/block`, {
+      method: 'POST',
+    });
+  },
+
+  async unblockUser(userId: string): Promise<void> {
+    await apiRequest('core', `/relationships/${encodeURIComponent(userId)}/block`, {
+      method: 'DELETE',
+    });
+  },
+
+  async muteUser(
+    userId: string,
+    options: { calls?: boolean; messages?: boolean; until?: string | null } = {
+      calls: true,
+      messages: true,
+    }
+  ): Promise<void> {
+    await apiRequest('core', `/relationships/${encodeURIComponent(userId)}/mute`, {
+      method: 'POST',
+      body: JSON.stringify(options),
+    });
+  },
+
+  async unmuteUser(userId: string): Promise<void> {
+    await apiRequest('core', `/relationships/${encodeURIComponent(userId)}/mute`, {
+      method: 'DELETE',
     });
   },
 };

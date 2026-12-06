@@ -13,12 +13,14 @@ export function ActionSheetModal({
   visible,
   title,
   subtitle,
+  headerContent,
   actions,
   onClose,
 }: {
   visible: boolean;
   title?: string;
   subtitle?: string;
+  headerContent?: React.ReactNode;
   actions: CustomSheetAction[];
   onClose: () => void;
 }) {
@@ -36,6 +38,8 @@ export function ActionSheetModal({
               {subtitle ? <Text className="mt-0.5 text-xs text-zinc-500">{subtitle}</Text> : null}
             </View>
           ) : null}
+
+          {headerContent ? <View className="mb-3">{headerContent}</View> : null}
 
           <View className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 overflow-hidden">
             {actions.map((action, idx) => (
