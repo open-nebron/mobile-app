@@ -1,6 +1,7 @@
 import * as React from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Dimensions,
   FlatList,
   Modal,
@@ -9,8 +10,9 @@ import {
   Text,
   TextInput,
   View,
+  type GestureResponderEvent,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import * as ImagePicker from 'expo-image-picker';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -78,9 +80,18 @@ function reelToCommentPost(reel: ReelItem): Post {
   };
 }
 
+function formatReelTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const total = Math.floor(sec);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+}
+
 function ReelSlide({
   item,
   isActive,
+  screenFocused,
   muted,
   slideHeight,
   isOwn,
@@ -96,6 +107,7 @@ function ReelSlide({
 }: {
   item: ReelItem;
   isActive: boolean;
+  screenFocused: boolean;
   muted: boolean;
   slideHeight: number;
   isOwn: boolean;
@@ -116,6 +128,13 @@ function ReelSlide({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false);
   const [heartBurst, setHeartBurst] = React.useState(false);
   const lastTapRef = React.useRef(0);
+  const prevActiveRef = React.useRef(false);
+
+  // Progress / Seekbar state
+  const [currentTime, setCurrentTime] = React.useState(0);
+  const [duration, setDuration] = React.useState(item.duration || 0);
+  const [trackWidth, setTrackWidth] = React.useState(1);
+  const [scrubRatio, setScrubRatio] = React.useState<number | null>(null);
 
   const [liked, setLiked] = React.useState(Boolean(item.likedByMe));
   const [likeCount, setLikeCount] = React.useState(item.likeCount ?? 0);
@@ -132,23 +151,60 @@ function ReelSlide({
   const player = useVideoPlayer(item.videoUrl, (p) => {
     p.loop = true;
     p.muted = muted;
+    p.timeUpdateEventInterval = 0.1;
   });
+
+  React.useEffect(() => {
+    const sub = player.addListener('timeUpdate', (payload) => {
+      if (scrubRatio === null) {
+        setCurrentTime(payload.currentTime || 0);
+      }
+      if (player.duration > 0) {
+        setDuration(player.duration);
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [player, scrubRatio]);
 
   React.useEffect(() => {
     player.muted = muted;
   }, [player, muted]);
 
+  // Restart from 0 when scrolling onto this reel; pause & reset when scrolling off
   React.useEffect(() => {
-    if (isActive && !paused) {
+    if (isActive && !prevActiveRef.current) {
+      try {
+        player.currentTime = 0;
+      } catch {
+        // Ignore if source still loading
+      }
+      setCurrentTime(0);
+      setPaused(false);
+    } else if (!isActive && prevActiveRef.current) {
+      try {
+        player.pause();
+        player.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+      setCurrentTime(0);
+    }
+    prevActiveRef.current = isActive;
+  }, [isActive, player]);
+
+  // Instantly pause whenever leaving Reels tab / backgrounding app or tapping pause
+  React.useEffect(() => {
+    if (isActive && screenFocused && !paused) {
       player.play();
     } else {
       player.pause();
     }
-  }, [player, isActive, paused]);
+  }, [player, isActive, screenFocused, paused]);
 
   React.useEffect(() => {
-    if (!isActive) return;
-    setPaused(false);
+    if (!isActive || !screenFocused) return;
     const t = setTimeout(() => {
       reelsApi.recordView(item.id).catch(() => undefined);
       analyticsApi
@@ -156,7 +212,32 @@ function ReelSlide({
         .catch(() => undefined);
     }, 500);
     return () => clearTimeout(t);
-  }, [isActive, item.id]);
+  }, [isActive, screenFocused, item.id]);
+
+  const effectiveDuration = duration > 0 ? duration : Math.max(player.duration || 0, 1);
+  const progressRatio =
+    scrubRatio !== null
+      ? scrubRatio
+      : effectiveDuration > 0
+        ? Math.min(1, Math.max(0, currentTime / effectiveDuration))
+        : 0;
+
+  const ratioFromTouch = (evt: GestureResponderEvent) => {
+    const x = evt.nativeEvent.locationX;
+    return Math.min(1, Math.max(0, x / Math.max(trackWidth, 1)));
+  };
+
+  const handleScrubRelease = (evt: GestureResponderEvent) => {
+    const ratio = ratioFromTouch(evt);
+    const targetSec = ratio * effectiveDuration;
+    try {
+      player.currentTime = targetSec;
+      setCurrentTime(targetSec);
+    } catch {
+      // Ignore seek error while loading
+    }
+    setScrubRatio(null);
+  };
 
   const triggerLike = (forceLike = false) => {
     if (forceLike && liked) return;
@@ -426,15 +507,76 @@ function ReelSlide({
         }}
         onClose={() => setConfirmDeleteOpen(false)}
       />
+
+      {/* Interactive Bottom Progress & Seek Bar */}
+      <View
+        className="absolute bottom-0 left-0 right-0 z-20 px-0 pb-0.5"
+        onLayout={(e) => setTrackWidth(Math.max(e.nativeEvent.layout.width, 1))}
+      >
+        {scrubRatio !== null ? (
+          <View className="self-center mb-2 rounded-full bg-black/75 border border-white/15 px-3 py-1">
+            <Text className="text-xs font-semibold text-white">
+              {formatReelTime(scrubRatio * effectiveDuration)} / {formatReelTime(effectiveDuration)}
+            </Text>
+          </View>
+        ) : null}
+
+        <View
+          onStartShouldSetResponder={() => true}
+          onMoveShouldSetResponder={() => true}
+          onResponderTerminationRequest={() => false}
+          onResponderGrant={(evt) => {
+            const r = ratioFromTouch(evt);
+            setScrubRatio(r);
+          }}
+          onResponderMove={(evt) => {
+            const r = ratioFromTouch(evt);
+            setScrubRatio(r);
+            try {
+              player.currentTime = r * effectiveDuration;
+            } catch {
+              // Ignore during buffer
+            }
+          }}
+          onResponderRelease={handleScrubRelease}
+          onResponderTerminate={handleScrubRelease}
+          className="h-7 justify-end"
+        >
+          <View
+            className={`w-full bg-white/25 overflow-visible justify-center ${
+              scrubRatio !== null ? 'h-1.5' : 'h-[3px]'
+            }`}
+          >
+            <View
+              style={{ width: `${Math.round(progressRatio * 1000) / 10}%` }}
+              className="h-full bg-white relative justify-center"
+            >
+              {scrubRatio !== null ? (
+                <View className="absolute -right-1.5 w-3.5 h-3.5 rounded-full bg-white shadow" />
+              ) : null}
+            </View>
+          </View>
+        </View>
+      </View>
     </View>
   );
 }
 
 export default function ReelsTabScreen() {
   const router = useRouter();
+  const isFocused = useIsFocused();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const { data: profile } = useProfile();
+
+  const [appActive, setAppActive] = React.useState(AppState.currentState === 'active');
+  React.useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      setAppActive(state === 'active');
+    });
+    return () => sub.remove();
+  }, []);
+  const screenFocused = isFocused && appActive;
 
   const [tab, setTab] = React.useState<ReelsTab>('for_you');
   const [slideHeight, setSlideHeight] = React.useState(WINDOW_HEIGHT - 70);
@@ -629,6 +771,7 @@ export default function ReelsTabScreen() {
               <ReelSlide
                 item={item}
                 isActive={activeId === item.id}
+                screenFocused={screenFocused}
                 muted={muted}
                 slideHeight={slideHeight}
                 isOwn={item.authorId === profile?.userId}
