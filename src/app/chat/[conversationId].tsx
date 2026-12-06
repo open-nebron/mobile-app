@@ -94,6 +94,7 @@ export default function ChatRoomScreen() {
   } = useChatPrefsStore();
 
   const listRef = React.useRef<FlatList<ChatMessage>>(null);
+  const initialScrolledRef = React.useRef<string | null>(null);
   const [body, setBody] = React.useState('');
   const [replyTo, setReplyTo] = React.useState<ChatMessage | null>(null);
   const [editingMsg, setEditingMsg] = React.useState<ChatMessage | null>(null);
@@ -134,6 +135,7 @@ export default function ChatRoomScreen() {
   React.useEffect(() => {
     if (!conversationId) return;
     clearLocallyUnreadConversation(conversationId);
+    initialScrolledRef.current = null;
     setOlderMessages([]);
     setNoMoreOlder(false);
     const saved = drafts[conversationId];
@@ -873,6 +875,19 @@ export default function ChatRoomScreen() {
             keyExtractor={(m) => m.id || m.clientId || String(Math.random())}
             contentContainerClassName="px-4 py-3 gap-2"
             onScrollToIndexFailed={() => undefined}
+            onContentSizeChange={() => {
+              if (
+                conversationId &&
+                !targetMessageIdParam &&
+                messages.length > 0 &&
+                initialScrolledRef.current !== conversationId
+              ) {
+                initialScrolledRef.current = conversationId;
+                setTimeout(() => {
+                  listRef.current?.scrollToEnd({ animated: false });
+                }, 40);
+              }
+            }}
             ListHeaderComponent={
               !noMoreOlder && messages.length >= 40 ? (
                 <View className="items-center pb-2">
