@@ -11,6 +11,8 @@ interface ChatPrefsState {
   locallyUnreadConversationIds: string[];
   drafts: Record<string, string>;
   onlineUserIds: Record<string, boolean>;
+  typingByConversation: Record<string, Record<string, boolean>>;
+  peerReadMessageIds: Record<string, string>;
   hydrate: () => Promise<void>;
   togglePinConversation: (conversationId: string) => boolean;
   toggleLocallyUnreadConversation: (conversationId: string) => boolean;
@@ -18,6 +20,8 @@ interface ChatPrefsState {
   setDraft: (conversationId: string, text: string) => void;
   clearDraft: (conversationId: string) => void;
   setPresence: (userId: string, online: boolean) => void;
+  setTyping: (conversationId: string, userId: string, typing: boolean) => void;
+  setPeerReadMessage: (conversationId: string, messageId: string) => void;
 }
 
 function persistJson(key: string, value: unknown): void {
@@ -30,6 +34,8 @@ export const useChatPrefsStore = create<ChatPrefsState>((set, get) => ({
   locallyUnreadConversationIds: [],
   drafts: {},
   onlineUserIds: {},
+  typingByConversation: {},
+  peerReadMessageIds: {},
 
   hydrate: async () => {
     if (get().hydrated) return;
@@ -105,6 +111,31 @@ export const useChatPrefsStore = create<ChatPrefsState>((set, get) => ({
     if (!userId) return;
     set((state) => ({
       onlineUserIds: { ...state.onlineUserIds, [userId]: online },
+    }));
+  },
+
+  setTyping: (conversationId, userId, typing) => {
+    if (!conversationId || !userId) return;
+    set((state) => {
+      const current = { ...(state.typingByConversation[conversationId] || {}) };
+      if (typing) current[userId] = true;
+      else delete current[userId];
+      return {
+        typingByConversation: {
+          ...state.typingByConversation,
+          [conversationId]: current,
+        },
+      };
+    });
+  },
+
+  setPeerReadMessage: (conversationId, messageId) => {
+    if (!conversationId || !messageId) return;
+    set((state) => ({
+      peerReadMessageIds: {
+        ...state.peerReadMessageIds,
+        [conversationId]: messageId,
+      },
     }));
   },
 }));

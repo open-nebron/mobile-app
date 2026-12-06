@@ -15,6 +15,7 @@ import { format, formatDistanceToNowStrict, isToday, isYesterday } from 'date-fn
 import {
   AtSign,
   BadgeCheck,
+  BellOff,
   Check,
   Inbox,
   Lock,
@@ -25,7 +26,6 @@ import {
   Search,
   Star,
   Users,
-  VolumeX,
   X,
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
@@ -46,12 +46,27 @@ import { ApiError } from '@/lib/api-client';
 import { useProfile } from '@/hooks/useProfile';
 import { useConversationDisplay } from '@/hooks/useUser';
 import { useChatPrefsStore } from '@/stores/chat-store';
-import type { Conversation, SearchMessageResult, UserFollowItem } from '@/types';
+import type { Conversation, SearchMessageResult, UserFollowItem, UserProfile } from '@/types';
+
+type ChatFilter = 'all' | 'direct' | 'group';
+
+function formatConversationTime(iso: string | null): string {
+  if (!iso) return '';
+  try {
+    const d = new Date(iso);
+    if (isToday(d)) return format(d, 'h:mm a');
+    if (isYesterday(d)) return 'Yesterday';
+    return format(d, 'MMM d');
+  } catch {
+    return '';
+  }
+}
 
 function ConversationListRow({
   item,
   isPinned,
   isLocalUnread,
+  isTyping,
   onlineUserIds,
   onPress,
   onLongPress,
@@ -59,15 +74,28 @@ function ConversationListRow({
   item: Conversation;
   isPinned: boolean;
   isLocalUnread: boolean;
+  isTyping: boolean;
   onlineUserIds: Record<string, boolean>;
   onPress: () => void;
   onLongPress: () => void;
 }) {
-  const { title, avatarUrl, verified, peerId } = useConversationDisplay(item);
+  const { isDirect, title, avatarUrl, verified, peerId } = useConversationDisplay(item);
   const timeLabel = formatConversationTime(item.lastMessageAt);
   const snippet = formatConversationSnippet(item);
   const unreadCount = item.unreadCount > 0 ? item.unreadCount : isLocalUnread ? 1 : 0;
-  const isOnline = Boolean(item.kind === 'direct' && peerId && onlineUserIds[peerId]);
+  const isOnline = Boolean(isDirect && peerId && onlineUserIds[peerId]);
+  const isPending = Boolean(
+    item.isPending || item.requestState === 'pending' || item.request_state === 'pending'
+  );
+
+  const relationshipQuery = useQuery({
+    queryKey: ['relationship', peerId],
+    queryFn: () => chatApi.getRelationship(peerId!),
+    enabled: Boolean(isDirect && peerId),
+    staleTime: 60_000,
+  });
+  const muteState = relationshipQuery.data?.mute || relationshipQuery.data?.muted;
+  const isMuted = Boolean(muteState?.messages || muteState?.calls);
 
   return (
     <Pressable
@@ -77,8 +105,8 @@ function ConversationListRow({
     >
       <View className="relative">
         {item.kind === 'group' ? (
-          <View className="w-11 h-11 rounded-full bg-zinc-200 dark:bg-zinc-800 items-center justify-center">
-            <Users size={19} color="#71717a" />
+          <View className="w-12 h-12 rounded-full bg-zinc-200 dark:bg-zinc-800 items-center justify-center">
+            <Users size={20} color="#71717a" />
           </View>
         ) : (
           <Avatar uri={avatarUrl} name={title} size="md" />
@@ -99,6 +127,7 @@ function ConversationListRow({
             </Text>
             {verified && <BadgeCheck size={13} color="#3b82f6" />}
             {isPinned && <Pin size={11} color="#71717a" />}
+            {isMuted && <BellOff size={11} color="#71717a" />}
             {item.lastMessage?.encrypted && <Lock size={11} color="#10b981" />}
           </View>
           {Boolean(timeLabel) && (
@@ -107,41 +136,40 @@ function ConversationListRow({
         </View>
 
         <View className="flex-row items-center justify-between gap-2 mt-0.5">
-          <Text
-            className={`text-xs flex-1 ${
-              unreadCount > 0
-                ? 'text-zinc-900 dark:text-zinc-100 font-medium'
-                : 'text-zinc-500'
-            }`}
-            numberOfLines={1}
-          >
-            {snippet}
-          </Text>
-          {unreadCount > 0 && (
+          {isTyping ? (
+            <Text className="text-xs font-medium text-emerald-500 flex-1" numberOfLines={1}>
+              typing...
+            </Text>
+          ) : (
+            <Text
+              className={`text-xs flex-1 ${
+                unreadCount > 0
+                  ? 'text-zinc-900 dark:text-zinc-100 font-semibold'
+                  : 'text-zinc-500'
+              }`}
+              numberOfLines={1}
+            >
+              {snippet}
+            </Text>
+          )}
+
+          {isPending ? (
+            <View className="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800">
+              <Text className="text-[10px] font-medium text-zinc-600 dark:text-zinc-400">
+                Awaiting response
+              </Text>
+            </View>
+          ) : unreadCount > 0 ? (
             <View className="min-w-5 h-5 px-1.5 rounded-full bg-zinc-900 dark:bg-zinc-100 items-center justify-center">
               <Text className="text-[10px] font-bold text-white dark:text-zinc-950">
                 {unreadCount > 99 ? '99+' : unreadCount}
               </Text>
             </View>
-          )}
+          ) : null}
         </View>
       </View>
     </Pressable>
   );
-}
-
-type ChatFilter = 'all' | 'direct' | 'group' | 'requests';
-
-function formatConversationTime(iso: string | null): string {
-  if (!iso) return '';
-  try {
-    const d = new Date(iso);
-    if (isToday(d)) return format(d, 'h:mm a');
-    if (isYesterday(d)) return 'Yesterday';
-    return format(d, 'MMM d');
-  } catch {
-    return '';
-  }
 }
 
 export default function ChatTabScreen() {
@@ -154,6 +182,7 @@ export default function ChatTabScreen() {
     pinnedConversationIds,
     locallyUnreadConversationIds,
     onlineUserIds,
+    typingByConversation,
     hydrate,
     togglePinConversation,
     toggleLocallyUnreadConversation,
@@ -200,10 +229,7 @@ export default function ChatTabScreen() {
   });
 
   const listData = React.useMemo(() => {
-    let source: Conversation[] =
-      filter === 'requests'
-        ? requestsQuery.data || []
-        : conversationsQuery.data || [];
+    let source: Conversation[] = conversationsQuery.data || [];
 
     if (filter === 'direct') {
       source = source.filter((c) => c.kind === 'direct');
@@ -211,27 +237,32 @@ export default function ChatTabScreen() {
       source = source.filter((c) => c.kind === 'group');
     }
 
-    if (filter !== 'requests') {
-      source = sortConversations(source, pinnedConversationIds, locallyUnreadConversationIds);
-    }
+    source = sortConversations(source, pinnedConversationIds, locallyUnreadConversationIds);
 
     const q = search.trim().toLowerCase();
     if (!q) return source;
     return source.filter((c) => {
-      const title =
-        c.kind === 'group'
-          ? c.name || 'Group Chat'
-          : c.peerProfile?.name || c.peerProfile?.username || 'Direct Chat';
+      const cachedPeer = c.peerUserId
+        ? queryClient.getQueryData<UserProfile>(['user-by-id', c.peerUserId])
+        : undefined;
+      const name = (c.name || '').toLowerCase();
+      const peer = (
+        cachedPeer?.name ||
+        cachedPeer?.username ||
+        c.peerProfile?.name ||
+        c.peerProfile?.username ||
+        ''
+      ).toLowerCase();
       const snippet = (c.lastMessage?.body || '').toLowerCase();
-      return title.toLowerCase().includes(q) || snippet.includes(q);
+      return name.includes(q) || peer.includes(q) || snippet.includes(q);
     });
   }, [
     filter,
     search,
     conversationsQuery.data,
-    requestsQuery.data,
     pinnedConversationIds,
     locallyUnreadConversationIds,
+    queryClient,
   ]);
 
   const openConversation = (convId: string) => {
@@ -324,7 +355,7 @@ export default function ChatTabScreen() {
       actionConv.unreadCount > 0 || locallyUnreadConversationIds.includes(actionConv.id);
     const out: CustomSheetAction[] = [
       {
-        label: pinned ? 'Unpin conversation' : 'Pin conversation',
+        label: pinned ? 'Unpin chat' : 'Pin chat',
         icon: <Pin size={16} color="#71717a" />,
         onPress: () => {
           const next = togglePinConversation(actionConv.id);
@@ -348,7 +379,7 @@ export default function ChatTabScreen() {
       const peerId = actionConv.peerUserId;
       out.push({
         label: 'Mute notifications',
-        icon: <VolumeX size={16} color="#71717a" />,
+        icon: <BellOff size={16} color="#71717a" />,
         onPress: () => {
           chatApi
             .muteUser(peerId, { messages: true, calls: false })
@@ -375,7 +406,7 @@ export default function ChatTabScreen() {
 
   return (
     <Screen edges={['top', 'left', 'right']}>
-      {/* Header */}
+      {/* Header matching Web ConversationList */}
       <View className="h-14 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
         <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
           Messages
@@ -412,7 +443,7 @@ export default function ChatTabScreen() {
         </View>
       </View>
 
-      {/* Search & Filter Tabs */}
+      {/* Search + Web-style 3-tab Segmented Switch + Message Requests Banner */}
       <View className="px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 gap-2.5">
         <View className="flex-row items-center gap-2 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 px-3 py-2">
           <Search size={16} color="#71717a" />
@@ -430,32 +461,26 @@ export default function ChatTabScreen() {
           )}
         </View>
 
-        <View className="flex-row gap-2">
+        <View className="flex-row p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
           {([
             { key: 'all', label: 'All' },
             { key: 'direct', label: 'Direct' },
             { key: 'group', label: 'Groups' },
-            {
-              key: 'requests',
-              label: requestsCount > 0 ? `Requests (${requestsCount})` : 'Requests',
-            },
           ] as const).map((tab) => {
             const active = filter === tab.key;
             return (
               <Pressable
                 key={tab.key}
                 onPress={() => setFilter(tab.key)}
-                className={`px-3 py-1.5 rounded-full border ${
-                  active
-                    ? 'bg-zinc-900 dark:bg-zinc-100 border-zinc-900 dark:border-zinc-100'
-                    : 'border-zinc-200 dark:border-zinc-800'
+                className={`flex-1 py-1.5 rounded-lg items-center ${
+                  active ? 'bg-white dark:bg-zinc-950' : ''
                 }`}
               >
                 <Text
                   className={`text-xs font-semibold ${
                     active
-                      ? 'text-white dark:text-zinc-950'
-                      : 'text-zinc-600 dark:text-zinc-400'
+                      ? 'text-zinc-900 dark:text-zinc-100'
+                      : 'text-zinc-500'
                   }`}
                 >
                   {tab.label}
@@ -465,15 +490,15 @@ export default function ChatTabScreen() {
           })}
         </View>
 
-        {requestsCount > 0 && filter !== 'requests' && (
+        {requestsCount > 0 && (
           <Pressable
-            onPress={() => setFilter('requests')}
+            onPress={() => router.push('/chat/requests' as never)}
             className="flex-row items-center justify-between rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-2"
           >
             <View className="flex-row items-center gap-2">
               <Inbox size={15} color="#3b82f6" />
               <Text className="text-xs font-semibold text-blue-600 dark:text-blue-400">
-                Message requests awaiting review
+                Message requests
               </Text>
             </View>
             <View className="px-2 py-0.5 rounded-full bg-blue-500">
@@ -503,12 +528,14 @@ export default function ChatTabScreen() {
           ) : (
             <View className="py-16 px-6 items-center gap-3">
               <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                {filter === 'requests' ? 'No message requests' : 'No conversations yet'}
+                {search.trim() ? 'No matching conversations' : 'No conversations yet'}
               </Text>
               <Text className="text-xs text-zinc-500 text-center">
-                Tap + in the top right to message someone, start a group, or join via invite.
+                {search.trim()
+                  ? 'Try a different name or keyword.'
+                  : 'No conversations yet — start a chat or create a group.'}
               </Text>
-              {filter !== 'requests' && (
+              {!search.trim() && (
                 <Button
                   title="Start a Chat"
                   size="sm"
@@ -523,6 +550,7 @@ export default function ChatTabScreen() {
             item={item}
             isPinned={pinnedConversationIds.includes(item.id)}
             isLocalUnread={locallyUnreadConversationIds.includes(item.id)}
+            isTyping={Object.keys(typingByConversation[item.id] || {}).length > 0}
             onlineUserIds={onlineUserIds}
             onPress={() => openConversation(item.id)}
             onLongPress={() => setActionConv(item)}

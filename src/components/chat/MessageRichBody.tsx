@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Image, Linking, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ExternalLink, MapPin, PhoneCall } from 'lucide-react-native';
+import { ExternalLink, Hash, LogOut, MapPin, PhoneCall, Pin, Shield, UserMinus, UserPlus } from 'lucide-react-native';
 import { useToast } from '@/components/ui/Toast';
 import { profileApi } from '@/lib/profile-api';
 import { normalizeMediaUrl } from '@/lib/server-config';
@@ -127,6 +127,57 @@ export function MessageRichBody({
       >
         Encrypted message (created on another device)
       </Text>
+    );
+  }
+
+  if (message.kind === 'system') {
+    let text = message.body || 'System event';
+    let Icon = Hash;
+    let color = '#71717a';
+    try {
+      const parsed = JSON.parse(message.body) as {
+        type?: string;
+        data?: Record<string, string | undefined>;
+      };
+      const d = parsed?.data || {};
+      switch (parsed?.type) {
+        case 'member_joined':
+          Icon = UserPlus;
+          color = '#10b981';
+          text = `${d.name || 'Member'} joined.`;
+          break;
+        case 'member_left':
+          Icon = LogOut;
+          text = `${d.name || 'Member'} left.`;
+          break;
+        case 'member_kicked':
+          Icon = UserMinus;
+          color = '#f59e0b';
+          text = `${d.name || 'Member'} was kicked by ${d.adminName || 'an admin'}.`;
+          break;
+        case 'role_changed':
+          Icon = Shield;
+          color = '#818cf8';
+          text = `${d.name || 'Member'} was given @${(d.roleName || 'role').replace(/^@/, '')}.`;
+          break;
+        case 'channel_created':
+          Icon = Hash;
+          text = `${d.adminName || 'Admin'} created #${d.name || 'channel'}.`;
+          break;
+        case 'pin_added':
+          Icon = Pin;
+          color = '#f59e0b';
+          text = `${d.adminName || 'Moderator'} pinned a message.`;
+          break;
+      }
+    } catch {
+      // Fallback to raw system body
+    }
+    return (
+      <View className="flex-row items-center gap-1.5 py-0.5">
+        <Icon size={13} color={color} />
+        <Text className="text-xs text-zinc-500">{text}</Text>
+      </View>
     );
   }
 

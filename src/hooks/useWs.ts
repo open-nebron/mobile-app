@@ -17,6 +17,7 @@ export function getWsClient(): MobileWsClient {
 export function useWsConnection(): { status: WsStatus; client: MobileWsClient } {
   const queryClient = useQueryClient();
   const accessToken = useAuthStore((s) => s.accessToken);
+  const currentUserId = useAuthStore((s) => s.user?.userId);
   const authStatus = useAuthStore((s) => s.status);
   const client = React.useMemo(() => getWsClient(), []);
   const [status, setStatus] = React.useState<WsStatus>(client.getStatus());
@@ -37,7 +38,38 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
     const offNew = client.on('message.new', invalidateChat);
     const offEdited = client.on('message.edited', invalidateChat);
     const offDeleted = client.on('message.deleted', invalidateChat);
-    const offRead = client.on('message.read', invalidateChat);
+    const offRead = client.on(
+      'message.read',
+      (payload?: { conversationId?: string; userId?: string; messageId?: string }) => {
+        if (
+          payload?.conversationId &&
+          payload?.messageId &&
+          payload.userId &&
+          payload.userId !== currentUserId
+        ) {
+          useChatPrefsStore
+            .getState()
+            .setPeerReadMessage(payload.conversationId, payload.messageId);
+        }
+        invalidateChat(payload);
+      }
+    );
+    const offTypingStart = client.on(
+      'typing.start',
+      (p?: { conversationId?: string; userId?: string }) => {
+        if (p?.conversationId && p.userId && p.userId !== currentUserId) {
+          useChatPrefsStore.getState().setTyping(p.conversationId, p.userId, true);
+        }
+      }
+    );
+    const offTypingStop = client.on(
+      'typing.stop',
+      (p?: { conversationId?: string; userId?: string }) => {
+        if (p?.conversationId && p.userId) {
+          useChatPrefsStore.getState().setTyping(p.conversationId, p.userId, false);
+        }
+      }
+    );
     const offReactionAdd = client.on('reaction.added', invalidateChat);
     const offReactionRemove = client.on('reaction.removed', invalidateChat);
     const offStarred = client.on('message.starred', () => {
@@ -65,6 +97,8 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
       offEdited();
       offDeleted();
       offRead();
+      offTypingStart();
+      offTypingStop();
       offReactionAdd();
       offReactionRemove();
       offStarred();
@@ -72,7 +106,7 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
       offConvUpdated();
       offPresence();
     };
-  }, [client, queryClient]);
+  }, [client, currentUserId, queryClient]);
 
   React.useEffect(() => {
     if (authStatus === 'authenticated' && accessToken) {
