@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 import { Bell, Plus } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
@@ -25,6 +26,7 @@ import type { Post, StoryGroup } from '@/types';
 type FeedTab = 'for-you' | 'following';
 
 export default function HomeTabScreen() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const { data: profile } = useProfile();
   const [feedTab, setFeedTab] = React.useState<FeedTab>('for-you');
@@ -131,12 +133,15 @@ export default function HomeTabScreen() {
             <Plus size={18} color="#71717a" />
           </Pressable>
           <Pressable
+            onPress={() => router.push('/notifications' as never)}
             className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
             accessibilityLabel="Notifications"
           >
             <Bell size={18} color="#71717a" />
           </Pressable>
-          <Avatar uri={profile?.avatarUrl} name={profile?.name || profile?.username} size="sm" />
+          <Pressable onPress={() => router.push('/profile' as never)}>
+            <Avatar uri={profile?.avatarUrl} name={profile?.name || profile?.username} size="sm" />
+          </Pressable>
         </View>
       </View>
 

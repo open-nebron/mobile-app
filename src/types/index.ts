@@ -219,3 +219,60 @@ export interface RecommendedFeedResponse {
   isColdStart: boolean;
 }
 
+export interface ReelAuthor {
+  userId: string;
+  username: string;
+  name: string | null;
+  avatarUrl: string | null;
+  verified?: boolean;
+  isFollowing: boolean;
+}
+
+export interface ReelItem {
+  id: string;
+  authorId: string;
+  caption: string | null;
+  videoUrl: string;
+  thumbnailUrl: string | null;
+  duration: number;
+  viewCount: number;
+  likeCount: number;
+  commentCount: number;
+  saveCount?: number;
+  shareCount?: number;
+  likedByMe: boolean;
+  savedByViewer?: boolean;
+  createdAt: string;
+  updatedAt: string;
+  author: ReelAuthor;
+}
+
+export interface ReelsFeedResponse {
+  items: ReelItem[];
+  nextCursor: string | null;
+}
+
+export interface ExploreSuggestionItem {
+  userId: string;
+  username: string;
+  name: string | null;
+  avatarUrl: string | null;
+  verified?: boolean;
+  followerCount: number;
+  mutualFollowers?: number;
+  contextLabel?: string;
+}
+
+export interface IncomingFollowRequestItem {
+  id: string;
+  requester: {
+    userId: string;
+    username: string;
+    name: string | null;
+    avatarUrl: string | null;
+    verified?: boolean;
+  };
+  createdAt: string;
+}
+
+
