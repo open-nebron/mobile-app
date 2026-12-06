@@ -1,18 +1,31 @@
 import type {
   DiscoverSpaceItem,
+  MuteDuration,
   Space,
   SpaceCategory,
   SpaceChannel,
+  SpaceChannelKind,
   SpaceCreateResponse,
   SpaceDetailResponse,
   SpaceInvite,
+  SpaceJoinRequest,
   SpaceMember,
   SpaceMembersResponse,
+  SpaceMutesResponse,
   SpacePermissionsResponse,
+  SpaceTemplateId,
   SpaceUnreadResponse,
   SpaceVisibility,
 } from '@/types';
 import { apiRequest } from './api-client';
+
+export function extractInviteCode(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/\/(?:spaces\/)?join\/([A-Za-z0-9_-]+)/);
+  if (match) return match[1];
+  const parts = trimmed.split('/').filter(Boolean);
+  return parts[parts.length - 1] || trimmed;
+}
 
 export function groupChannelsByCategory(
   categories: SpaceCategory[],
@@ -69,6 +82,44 @@ export const spacesApi = {
     });
   },
 
+  async createFromTemplate(input: {
+    templateId: SpaceTemplateId;
+    name: string;
+    description?: string | null;
+    visibility?: SpaceVisibility;
+  }): Promise<SpaceCreateResponse> {
+    return apiRequest<SpaceCreateResponse>('spaces', '/spaces/from-template', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async editSpace(
+    spaceId: string,
+    input: {
+      name?: string;
+      description?: string | null;
+      visibility?: SpaceVisibility;
+      category?: string | null;
+    }
+  ): Promise<Space> {
+    const res = await apiRequest<{ space: Space }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }
+    );
+    return res.space;
+  },
+
+  async deleteSpace(spaceId: string): Promise<void> {
+    await apiRequest<void>('spaces', `/spaces/${encodeURIComponent(spaceId)}`, {
+      method: 'DELETE',
+    });
+  },
+
   async getSpaceDetail(spaceId: string): Promise<SpaceDetailResponse> {
     return apiRequest<SpaceDetailResponse>('spaces', `/spaces/${encodeURIComponent(spaceId)}`);
   },
@@ -76,8 +127,132 @@ export const spacesApi = {
   async joinViaInvite(code: string): Promise<{ space: Space; alreadyMember: boolean }> {
     return apiRequest<{ space: Space; alreadyMember: boolean }>(
       'spaces',
-      `/spaces/join/${encodeURIComponent(code.trim())}`,
+      `/spaces/join/${encodeURIComponent(extractInviteCode(code))}`,
       { method: 'POST' }
+    );
+  },
+
+  async listInvites(spaceId: string): Promise<SpaceInvite[]> {
+    const res = await apiRequest<{ invites: SpaceInvite[] }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/invites`
+    );
+    return res.invites || [];
+  },
+
+  async revokeInvite(spaceId: string, code: string): Promise<void> {
+    await apiRequest<void>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/invites/${encodeURIComponent(code)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async createCategory(spaceId: string, input: { name: string }): Promise<SpaceCategory> {
+    const res = await apiRequest<{ category: SpaceCategory }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/categories`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    );
+    return res.category;
+  },
+
+  async createChannel(
+    spaceId: string,
+    input: {
+      name: string;
+      kind: SpaceChannelKind;
+      categoryId?: string | null;
+      topic?: string | null;
+    }
+  ): Promise<SpaceChannel> {
+    const res = await apiRequest<{ channel: SpaceChannel }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/channels`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    );
+    return res.channel;
+  },
+
+  async deleteChannel(spaceId: string, chId: string): Promise<void> {
+    await apiRequest<void>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/channels/${encodeURIComponent(chId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async getMutes(spaceId: string): Promise<SpaceMutesResponse> {
+    return apiRequest<SpaceMutesResponse>('spaces', `/spaces/${encodeURIComponent(spaceId)}/mutes`);
+  },
+
+  async muteSpace(spaceId: string, duration: MuteDuration): Promise<void> {
+    await apiRequest('spaces', `/spaces/${encodeURIComponent(spaceId)}/mutes/space`, {
+      method: 'POST',
+      body: JSON.stringify({ duration }),
+    });
+  },
+
+  async muteChannel(spaceId: string, chId: string, duration: MuteDuration): Promise<void> {
+    await apiRequest(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/channels/${encodeURIComponent(chId)}/mutes`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ duration }),
+      }
+    );
+  },
+
+  async updateMyNickname(spaceId: string, nickname: string | null): Promise<void> {
+    await apiRequest('spaces', `/spaces/${encodeURIComponent(spaceId)}/members/me`, {
+      method: 'PATCH',
+      body: JSON.stringify({ nickname }),
+    });
+  },
+
+  async kickMember(spaceId: string, userId: string): Promise<void> {
+    await apiRequest<void>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/members/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async banMember(spaceId: string, userId: string, reason?: string | null): Promise<void> {
+    await apiRequest('spaces', `/spaces/${encodeURIComponent(spaceId)}/bans`, {
+      method: 'POST',
+      body: JSON.stringify({ userId, ...(reason ? { reason } : {}) }),
+    });
+  },
+
+  async listJoinRequests(spaceId: string): Promise<SpaceJoinRequest[]> {
+    const res = await apiRequest<{ data: SpaceJoinRequest[] }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/join-requests?status=pending&limit=50`
+    );
+    return res.data || [];
+  },
+
+  async approveJoinRequest(spaceId: string, requestId: string): Promise<void> {
+    await apiRequest(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/join-requests/${encodeURIComponent(requestId)}/approve`,
+      { method: 'POST' }
+    );
+  },
+
+  async rejectJoinRequest(spaceId: string, requestId: string): Promise<void> {
+    await apiRequest(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/join-requests/${encodeURIComponent(requestId)}/reject`,
+      { method: 'POST', body: JSON.stringify({}) }
     );
   },
 

@@ -93,6 +93,7 @@ export interface SpaceThread {
   archivedAt: string | null;
   messageCount: number;
   title: string | null;
+  tags?: string[];
   starterMessage?: {
     id: string;
     body: string;

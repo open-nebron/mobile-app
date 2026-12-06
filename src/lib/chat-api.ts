@@ -145,6 +145,50 @@ export const chatApi = {
     );
   },
 
+  async pinMessage(conversationId: string, messageId: string): Promise<void> {
+    await apiRequest(
+      'chat',
+      `/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/pin`,
+      { method: 'POST' }
+    );
+  },
+
+  async unpinMessage(conversationId: string, messageId: string): Promise<void> {
+    await apiRequest(
+      'chat',
+      `/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/pin`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async listForumThreads(
+    conversationId: string,
+    params: { tag?: string; limit?: number } = {}
+  ): Promise<{ threads: SpaceThread[]; availableTags: string[] }> {
+    const qs = new URLSearchParams();
+    if (params.tag) qs.set('tag', params.tag);
+    if (params.limit) qs.set('limit', String(params.limit));
+    const q = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest(
+      'chat',
+      `/conversations/${encodeURIComponent(conversationId)}/forum/threads${q}`
+    );
+  },
+
+  async createForumThread(
+    conversationId: string,
+    input: { title: string; body: string; tags?: string[] }
+  ): Promise<{ thread: SpaceThread; starterMessage: ChatMessage }> {
+    return apiRequest(
+      'chat',
+      `/conversations/${encodeURIComponent(conversationId)}/forum/threads`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    );
+  },
+
   async listChannelThreads(conversationId: string): Promise<{ threads: SpaceThread[] }> {
     return apiRequest<{ threads: SpaceThread[] }>(
       'chat',

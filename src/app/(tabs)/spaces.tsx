@@ -5,6 +5,7 @@ import {
   Modal,
   Pressable,
   RefreshControl,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -26,7 +27,12 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { spacesApi } from '@/lib/spaces-api';
-import type { Space, SpaceVisibility } from '@/types';
+import {
+  SPACE_TEMPLATE_CATALOG,
+  type Space,
+  type SpaceTemplateId,
+  type SpaceVisibility,
+} from '@/types';
 
 export default function SpacesTabScreen() {
   const router = useRouter();
@@ -35,6 +41,7 @@ export default function SpacesTabScreen() {
   const [showCreate, setShowCreate] = React.useState(false);
   const [showJoin, setShowJoin] = React.useState(false);
 
+  const [templateId, setTemplateId] = React.useState<SpaceTemplateId | 'blank'>('blank');
   const [newName, setNewName] = React.useState('');
   const [newDescription, setNewDescription] = React.useState('');
   const [newVisibility, setNewVisibility] = React.useState<SpaceVisibility>('public');
@@ -47,17 +54,26 @@ export default function SpacesTabScreen() {
 
   const createMutation = useMutation({
     mutationFn: () =>
-      spacesApi.createSpace({
-        name: newName.trim(),
-        description: newDescription.trim() || null,
-        visibility: newVisibility,
-      }),
+      templateId !== 'blank'
+        ? spacesApi.createFromTemplate({
+            templateId,
+            name: newName.trim(),
+            description: newDescription.trim() || null,
+            visibility: newVisibility,
+          })
+        : spacesApi.createSpace({
+            name: newName.trim(),
+            description: newDescription.trim() || null,
+            visibility: newVisibility,
+          }),
     onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ['spaces', 'mine'] });
       setShowCreate(false);
+      setTemplateId('blank');
       setNewName('');
       setNewDescription('');
       setNewVisibility('public');
+      showToast('Space created', `Welcome to ${created.space.name}!`, 'success');
       router.push(`/spaces/${created.space.id}`);
     },
     onError: (err: Error) => {
@@ -66,10 +82,7 @@ export default function SpacesTabScreen() {
   });
 
   const joinMutation = useMutation({
-    mutationFn: () => {
-      const cleaned = inviteCode.trim().split('/').pop() || inviteCode.trim();
-      return spacesApi.joinViaInvite(cleaned);
-    },
+    mutationFn: () => spacesApi.joinViaInvite(inviteCode),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['spaces', 'mine'] });
       setShowJoin(false);
@@ -88,12 +101,7 @@ export default function SpacesTabScreen() {
       onPress={() => router.push(`/spaces/${item.id}`)}
       className="mx-4 mb-2.5 flex-row items-center rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 active:opacity-80"
     >
-      <Avatar
-        uri={item.iconUrl || null}
-        name={item.name}
-        size="lg"
-        className="rounded-2xl"
-      />
+      <Avatar uri={item.iconUrl || null} name={item.name} size="lg" className="rounded-2xl" />
       <View className="ml-3 flex-1">
         <View className="flex-row items-center gap-1.5">
           <Text
@@ -142,6 +150,12 @@ export default function SpacesTabScreen() {
         </View>
         <View className="flex-row items-center gap-2">
           <Pressable
+            onPress={() => router.push('/(tabs)/explore' as never)}
+            className="flex-row items-center gap-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2.5 py-2"
+          >
+            <Compass size={15} color="#71717a" />
+          </Pressable>
+          <Pressable
             onPress={() => setShowJoin(true)}
             className="flex-row items-center gap-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3 py-2"
           >
@@ -185,7 +199,7 @@ export default function SpacesTabScreen() {
                 No Spaces yet
               </Text>
               <Text className="mt-1 text-center text-xs text-zinc-500">
-                Create a Space for your community or join one with an invite code.
+                Create a Space from a template, join with an invite code, or discover public Spaces.
               </Text>
               <View className="mt-5 flex-row gap-3">
                 <Button title="Join Invite" variant="secondary" onPress={() => setShowJoin(true)} />
@@ -196,81 +210,153 @@ export default function SpacesTabScreen() {
         />
       )}
 
-      <Modal visible={showCreate} transparent animationType="slide" onRequestClose={() => setShowCreate(false)}>
-        <View className="flex-1 justify-end bg-black/50">
-          <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
+      {/* Create Space Modal with Web Templates */}
+      <Modal
+        visible={showCreate}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowCreate(false)}
+      >
+        <View className="flex-1 justify-end bg-black/60">
+          <View className="max-h-[88%] rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
             <View className="flex-row items-center justify-between mb-4">
-              <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Create a Space</Text>
+              <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+                Create a Space
+              </Text>
               <Pressable onPress={() => setShowCreate(false)} className="p-1">
                 <X size={20} color="#71717a" />
               </Pressable>
             </View>
 
-            <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-              Space Name
-            </Text>
-            <TextInput
-              value={newName}
-              onChangeText={setNewName}
-              placeholder="e.g. Nebron Builders"
-              placeholderTextColor="#71717a"
-              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-3"
-            />
-
-            <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-              Description (optional)
-            </Text>
-            <TextInput
-              value={newDescription}
-              onChangeText={setNewDescription}
-              placeholder="What is this community about?"
-              placeholderTextColor="#71717a"
-              multiline
-              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-3 min-h-[72px]"
-            />
-
-            <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-              Visibility
-            </Text>
-            <View className="flex-row gap-2 mb-5">
-              {(['public', 'unlisted', 'private'] as SpaceVisibility[]).map((vis) => {
-                const selected = newVisibility === vis;
-                return (
-                  <Pressable
-                    key={vis}
-                    onPress={() => setNewVisibility(vis)}
-                    className={`flex-1 rounded-xl border py-2 items-center ${
-                      selected
-                        ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
-                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900'
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-2">
+                Template
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerClassName="gap-2 mb-4"
+              >
+                <Pressable
+                  onPress={() => setTemplateId('blank')}
+                  className={`rounded-xl border px-3 py-2 ${
+                    templateId === 'blank'
+                      ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
+                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900'
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-semibold ${
+                      templateId === 'blank'
+                        ? 'text-white dark:text-zinc-900'
+                        : 'text-zinc-700 dark:text-zinc-300'
                     }`}
                   >
-                    <Text
-                      className={`text-xs font-semibold capitalize ${
-                        selected ? 'text-white dark:text-zinc-900' : 'text-zinc-600 dark:text-zinc-400'
+                    Blank
+                  </Text>
+                </Pressable>
+                {SPACE_TEMPLATE_CATALOG.map((tpl) => {
+                  const selected = templateId === tpl.id;
+                  return (
+                    <Pressable
+                      key={tpl.id}
+                      onPress={() => setTemplateId(tpl.id)}
+                      className={`rounded-xl border px-3 py-2 ${
+                        selected
+                          ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
+                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900'
                       }`}
                     >
-                      {vis}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+                      <Text
+                        className={`text-xs font-semibold ${
+                          selected
+                            ? 'text-white dark:text-zinc-900'
+                            : 'text-zinc-700 dark:text-zinc-300'
+                        }`}
+                      >
+                        {tpl.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
 
-            <Button
-              title={createMutation.isPending ? 'Creating...' : 'Create Space'}
-              disabled={!newName.trim() || createMutation.isPending}
-              onPress={() => createMutation.mutate()}
-            />
+              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                Space Name
+              </Text>
+              <TextInput
+                value={newName}
+                onChangeText={setNewName}
+                placeholder="e.g. Nebron Builders"
+                placeholderTextColor="#71717a"
+                className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-3"
+              />
+
+              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                Description (optional)
+              </Text>
+              <TextInput
+                value={newDescription}
+                onChangeText={setNewDescription}
+                placeholder="What is this community about?"
+                placeholderTextColor="#71717a"
+                multiline
+                className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-3 min-h-[72px]"
+              />
+
+              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                Visibility
+              </Text>
+              <View className="flex-row gap-2 mb-5">
+                {(['public', 'unlisted', 'private'] as SpaceVisibility[]).map((vis) => {
+                  const selected = newVisibility === vis;
+                  return (
+                    <Pressable
+                      key={vis}
+                      onPress={() => setNewVisibility(vis)}
+                      className={`flex-1 rounded-xl border py-2 items-center ${
+                        selected
+                          ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
+                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900'
+                      }`}
+                    >
+                      <Text
+                        className={`text-xs font-semibold capitalize ${
+                          selected
+                            ? 'text-white dark:text-zinc-900'
+                            : 'text-zinc-600 dark:text-zinc-400'
+                        }`}
+                      >
+                        {vis}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Button
+                title={createMutation.isPending ? 'Creating...' : 'Create Space'}
+                disabled={!newName.trim() || createMutation.isPending}
+                onPress={() => createMutation.mutate()}
+              />
+            </ScrollView>
           </View>
         </View>
       </Modal>
 
-      <Modal visible={showJoin} transparent animationType="slide" onRequestClose={() => setShowJoin(false)}>
-        <View className="flex-1 justify-end bg-black/50">
+      {/* Join Modal */}
+      <Modal
+        visible={showJoin}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowJoin(false)}
+      >
+        <View className="flex-1 justify-end bg-black/60">
           <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
             <View className="flex-row items-center justify-between mb-4">
-              <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Join with Invite</Text>
+              <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+                Join with Invite
+              </Text>
               <Pressable onPress={() => setShowJoin(false)} className="p-1">
                 <X size={20} color="#71717a" />
               </Pressable>
@@ -282,7 +368,7 @@ export default function SpacesTabScreen() {
             <TextInput
               value={inviteCode}
               onChangeText={setInviteCode}
-              placeholder="Paste invite code (e.g. aBc123)"
+              placeholder="Paste invite code or link (e.g. aBc123)"
               placeholderTextColor="#71717a"
               autoCapitalize="none"
               autoCorrect={false}

@@ -17,14 +17,27 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import {
   ArrowLeft,
+  BellOff,
+  Copy,
   Crown,
+  FolderPlus,
   Hash,
+  Heart,
   Info,
   Lock,
+  LogOut,
   Megaphone,
   Menu,
+  MessageSquare,
+  MessageSquareText,
+  Pencil,
   Pin,
+  Plus,
+  Reply,
+  Search,
   Send,
+  Settings,
+  Trash2,
   UserPlus,
   Users,
   Volume2,
@@ -32,14 +45,36 @@ import {
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
+import {
+  ActionSheetModal,
+  ConfirmModal,
+  type CustomSheetAction,
+} from '@/components/ui/CustomSheet';
 import { useToast } from '@/components/ui/Toast';
+import { SpaceAdminModal } from '@/components/spaces/SpaceAdminModal';
+import { ThreadChatModal } from '@/components/spaces/ThreadChatModal';
 import { chatApi } from '@/lib/chat-api';
+import {
+  canBanMembers,
+  canCreateInvites,
+  canKickMembers,
+  canManageChannels,
+  canManageMessages,
+  canManageSpace,
+  parsePermissions,
+} from '@/lib/permissions';
 import { groupChannelsByCategory, spacesApi } from '@/lib/spaces-api';
 import { useProfile } from '@/hooks/useProfile';
 import { getWsClient } from '@/hooks/useWs';
-import type { ChatMessage, SpaceChannel, SpaceMember } from '@/types';
-
-const REACTION_CHOICES = ['👍', '❤️', '😂', '🔥'];
+import type {
+  ChatMessage,
+  MuteDuration,
+  SpaceChannel,
+  SpaceChannelKind,
+  SpaceMember,
+  SpaceThread,
+} from '@/types';
 
 function isGroupedMessage(curr: ChatMessage, prev?: ChatMessage): boolean {
   if (!prev) return false;
@@ -60,11 +95,38 @@ export default function SpaceChannelScreen() {
   const [body, setBody] = React.useState('');
   const [replyTo, setReplyTo] = React.useState<ChatMessage | null>(null);
   const [editingMsg, setEditingMsg] = React.useState<ChatMessage | null>(null);
+
   const [showChannelsDrawer, setShowChannelsDrawer] = React.useState(false);
   const [showMembersDrawer, setShowMembersDrawer] = React.useState(false);
   const [showPinnedModal, setShowPinnedModal] = React.useState(false);
+  const [showThreadsModal, setShowThreadsModal] = React.useState(false);
   const [showEncryptionInfo, setShowEncryptionInfo] = React.useState(false);
+  const [showAdminModal, setShowAdminModal] = React.useState(false);
+  const [activeThread, setActiveThread] = React.useState<SpaceThread | null>(null);
   const [activeActionMsg, setActiveActionMsg] = React.useState<ChatMessage | null>(null);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = React.useState(false);
+  const [showMuteSheet, setShowMuteSheet] = React.useState(false);
+
+  // Create Channel / Category / Nickname / Forum modals
+  const [showCreateChannel, setShowCreateChannel] = React.useState(false);
+  const [newChName, setNewChName] = React.useState('');
+  const [newChKind, setNewChKind] = React.useState<SpaceChannelKind>('text');
+  const [newChTopic, setNewChTopic] = React.useState('');
+
+  const [showCreateCategory, setShowCreateCategory] = React.useState(false);
+  const [newCatName, setNewCatName] = React.useState('');
+
+  const [showNicknameModal, setShowNicknameModal] = React.useState(false);
+  const [nicknameInput, setNicknameInput] = React.useState('');
+
+  const [showNewForumPost, setShowNewForumPost] = React.useState(false);
+  const [forumTitle, setForumTitle] = React.useState('');
+  const [forumBody, setForumBody] = React.useState('');
+  const [forumTagsRaw, setForumTagsRaw] = React.useState('');
+  const [selectedForumTag, setSelectedForumTag] = React.useState<string | undefined>(undefined);
+
+  const [memberSearch, setMemberSearch] = React.useState('');
+  const [modMember, setModMember] = React.useState<SpaceMember | null>(null);
 
   const detailQuery = useQuery({
     queryKey: ['space', spaceId],
@@ -84,17 +146,52 @@ export default function SpaceChannelScreen() {
     enabled: Boolean(spaceId),
   });
 
+  const mutesQuery = useQuery({
+    queryKey: ['space-mutes', spaceId],
+    queryFn: () => spacesApi.getMutes(spaceId!),
+    enabled: Boolean(spaceId),
+  });
+
   const channel: SpaceChannel | undefined = React.useMemo(
     () => (detailQuery.data?.channels || []).find((c) => c.id === channelId),
     [detailQuery.data?.channels, channelId]
   );
 
   const conversationId = channel?.conversationId || null;
+  const isForumChannel = channel?.kind === 'forum';
+
+  const perms = React.useMemo(
+    () => parsePermissions(detailQuery.data?.myPermissions),
+    [detailQuery.data?.myPermissions]
+  );
+  const isOwner = Boolean(detailQuery.data?.isOwner);
+  const allowManageSpace = isOwner || canManageSpace(perms);
+  const allowManageChannels = isOwner || canManageChannels(perms);
+  const allowCreateInvites = isOwner || canCreateInvites(perms);
+  const allowManageMessages = isOwner || canManageMessages(perms);
+  const allowKick = isOwner || canKickMembers(perms);
+  const allowBan = isOwner || canBanMembers(perms);
 
   const messagesQuery = useQuery({
     queryKey: ['messages', conversationId],
     queryFn: () => chatApi.listMessages(conversationId!, { limit: 60 }),
-    enabled: Boolean(conversationId),
+    enabled: Boolean(conversationId && !isForumChannel),
+  });
+
+  const forumQuery = useQuery({
+    queryKey: ['forum-threads', conversationId, selectedForumTag || 'all'],
+    queryFn: () =>
+      chatApi.listForumThreads(conversationId!, {
+        tag: selectedForumTag,
+        limit: 30,
+      }),
+    enabled: Boolean(conversationId && isForumChannel),
+  });
+
+  const threadsQuery = useQuery({
+    queryKey: ['channel-threads', conversationId],
+    queryFn: () => chatApi.listChannelThreads(conversationId!),
+    enabled: Boolean(conversationId && showThreadsModal),
   });
 
   const pinnedQuery = useQuery({
@@ -123,13 +220,12 @@ export default function SpaceChannelScreen() {
 
   React.useEffect(() => {
     if (!conversationId) return;
-    const ws = getWsClient();
-    ws.subscribeChannel(conversationId);
+    getWsClient().subscribeChannel(conversationId);
     const lastId = messages[messages.length - 1]?.id;
     if (lastId) {
       chatApi.markRead(conversationId, lastId).catch(() => undefined);
     }
-  }, [conversationId, messages.length]);
+  }, [conversationId, messages]);
 
   const sendMutation = useMutation({
     mutationFn: async () => {
@@ -174,10 +270,91 @@ export default function SpaceChannelScreen() {
     },
   });
 
+  const createChannelMutation = useMutation({
+    mutationFn: () =>
+      spacesApi.createChannel(spaceId!, {
+        name: newChName.trim().toLowerCase().replace(/\s+/g, '-'),
+        kind: newChKind,
+        topic: newChTopic.trim() || null,
+      }),
+    onSuccess: (created) => {
+      setShowCreateChannel(false);
+      setNewChName('');
+      setNewChTopic('');
+      queryClient.invalidateQueries({ queryKey: ['space', spaceId] });
+      showToast('Channel created', `#${created.name}`, 'success');
+      if (created.conversationId) {
+        router.replace(`/spaces/${spaceId}/channels/${created.id}`);
+      }
+    },
+    onError: (err: Error) => {
+      showToast('Could not create channel', err.message || 'Permission denied.', 'error');
+    },
+  });
+
+  const createCategoryMutation = useMutation({
+    mutationFn: () => spacesApi.createCategory(spaceId!, { name: newCatName.trim() }),
+    onSuccess: () => {
+      setShowCreateCategory(false);
+      setNewCatName('');
+      queryClient.invalidateQueries({ queryKey: ['space', spaceId] });
+      showToast('Category created', undefined, 'success');
+    },
+    onError: (err: Error) => {
+      showToast('Could not create category', err.message || 'Permission denied.', 'error');
+    },
+  });
+
+  const createForumPostMutation = useMutation({
+    mutationFn: () => {
+      const tags = Array.from(
+        new Set(
+          forumTagsRaw
+            .split(',')
+            .map((t) => t.trim().toLowerCase())
+            .filter(Boolean)
+        )
+      );
+      return chatApi.createForumThread(conversationId!, {
+        title: forumTitle.trim(),
+        body: forumBody.trim(),
+        ...(tags.length > 0 ? { tags } : {}),
+      });
+    },
+    onSuccess: (res) => {
+      setShowNewForumPost(false);
+      setForumTitle('');
+      setForumBody('');
+      setForumTagsRaw('');
+      queryClient.invalidateQueries({ queryKey: ['forum-threads', conversationId] });
+      setActiveThread(res.thread);
+    },
+    onError: (err: Error) => {
+      showToast('Could not create post', err.message || 'Please try again.', 'error');
+    },
+  });
+
+  const handleOpenOrCreateThread = async (msg: ChatMessage) => {
+    if (!conversationId) return;
+    try {
+      if (msg.threadSummary?.threadConversationId) {
+        const res = await chatApi.getThreadByMessage(conversationId, msg.id);
+        setActiveThread(res.thread);
+      } else {
+        const title = msg.body.trim().slice(0, 60) || 'Thread';
+        const res = await chatApi.createThread(conversationId, msg.id, title);
+        queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+        setActiveThread(res.thread);
+      }
+    } catch (err) {
+      showToast('Thread unavailable', (err as Error).message || 'Could not open thread.', 'error');
+    }
+  };
+
   const handleSelectChannel = (ch: SpaceChannel) => {
     setShowChannelsDrawer(false);
     if (ch.kind === 'voice') {
-      showToast('Voice Channel', `#${ch.name} voice rooms use WebRTC on desktop web.`);
+      showToast('Voice Channel', `#${ch.name} live voice rooms use WebRTC on desktop web.`);
       return;
     }
     if (ch.id !== channelId) {
@@ -202,25 +379,153 @@ export default function SpaceChannelScreen() {
     [detailQuery.data?.categories, detailQuery.data?.channels]
   );
 
+  const filteredMembers = React.useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return members;
+    return members.filter((m) =>
+      (m.nickname || m.name || m.username || '').toLowerCase().includes(q)
+    );
+  }, [members, memberSearch]);
+
   const hasPresence = React.useMemo(
-    () => members.some((m) => typeof m.online === 'boolean'),
-    [members]
+    () => filteredMembers.some((m) => typeof m.online === 'boolean'),
+    [filteredMembers]
   );
   const onlineMembers = React.useMemo(
-    () => (hasPresence ? members.filter((m) => m.online) : members),
-    [hasPresence, members]
+    () => (hasPresence ? filteredMembers.filter((m) => m.online) : filteredMembers),
+    [hasPresence, filteredMembers]
   );
   const offlineMembers = React.useMemo(
-    () => (hasPresence ? members.filter((m) => !m.online) : []),
-    [hasPresence, members]
+    () => (hasPresence ? filteredMembers.filter((m) => !m.online) : []),
+    [hasPresence, filteredMembers]
   );
 
-  const encryptedCount = messages.filter((m) => m.encryptionStatus === 'encrypted' || m.encrypted).length;
+  const encryptedCount = messages.filter(
+    (m) => m.encryptionStatus === 'encrypted' || m.encrypted
+  ).length;
+
+  const messageSheetActions = React.useMemo<CustomSheetAction[]>(() => {
+    if (!activeActionMsg || !conversationId) return [];
+    const actions: CustomSheetAction[] = [
+      {
+        label: 'Reply',
+        icon: <Reply size={16} color="#71717a" />,
+        onPress: () => {
+          setReplyTo(activeActionMsg);
+          setEditingMsg(null);
+        },
+      },
+      {
+        label: 'React ❤️',
+        icon: <Heart size={16} color="#ef4444" />,
+        onPress: () => {
+          void chatApi
+            .addReaction(conversationId, activeActionMsg.id, '❤️')
+            .then(() => queryClient.invalidateQueries({ queryKey: ['messages', conversationId] }));
+        },
+      },
+      {
+        label: activeActionMsg.threadSummary ? 'Open Thread' : 'Start Thread',
+        icon: <MessageSquare size={16} color="#3b82f6" />,
+        onPress: () => {
+          void handleOpenOrCreateThread(activeActionMsg);
+        },
+      },
+      {
+        label: 'Share / Copy Text',
+        icon: <Copy size={16} color="#71717a" />,
+        onPress: () => {
+          void Share.share({ message: activeActionMsg.body });
+        },
+      },
+    ];
+
+    if (allowManageMessages) {
+      const pinned = Boolean(activeActionMsg.pinnedAt);
+      actions.push({
+        label: pinned ? 'Unpin Message' : 'Pin Message',
+        icon: <Pin size={16} color="#f59e0b" />,
+        onPress: () => {
+          const fn = pinned
+            ? chatApi.unpinMessage(conversationId, activeActionMsg.id)
+            : chatApi.pinMessage(conversationId, activeActionMsg.id);
+          void fn.then(() => {
+            queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+            showToast(pinned ? 'Message unpinned' : 'Message pinned', undefined, 'success');
+          });
+        },
+      });
+    }
+
+    if (activeActionMsg.senderId === profile?.userId || allowManageMessages) {
+      if (activeActionMsg.senderId === profile?.userId) {
+        actions.push({
+          label: 'Edit',
+          icon: <Pencil size={16} color="#71717a" />,
+          onPress: () => {
+            setEditingMsg(activeActionMsg);
+            setReplyTo(null);
+            setBody(activeActionMsg.body);
+          },
+        });
+      }
+      actions.push({
+        label: 'Delete',
+        destructive: true,
+        icon: <Trash2 size={16} color="#ef4444" />,
+        onPress: () => {
+          void chatApi
+            .deleteMessage(conversationId, activeActionMsg.id)
+            .then(() => queryClient.invalidateQueries({ queryKey: ['messages', conversationId] }));
+        },
+      });
+    }
+
+    return actions;
+  }, [activeActionMsg, allowManageMessages, conversationId, profile?.userId, queryClient]);
+
+  const muteSheetActions: CustomSheetAction[] = [
+    {
+      label: mutesQuery.data?.spaceMuted ? 'Unmute Space' : 'Mute for 1 hour',
+      onPress: () => {
+        const dur: MuteDuration = mutesQuery.data?.spaceMuted ? null : 'hour';
+        void spacesApi.muteSpace(spaceId!, dur).then(() => {
+          queryClient.invalidateQueries({ queryKey: ['space-mutes', spaceId] });
+          showToast(dur ? 'Space muted' : 'Space unmuted', undefined, 'success');
+        });
+      },
+    },
+    {
+      label: 'Mute for 8 hours',
+      onPress: () => {
+        void spacesApi.muteSpace(spaceId!, '8hours').then(() => {
+          queryClient.invalidateQueries({ queryKey: ['space-mutes', spaceId] });
+          showToast('Muted for 8 hours', undefined, 'success');
+        });
+      },
+    },
+    {
+      label: 'Mute for 1 week',
+      onPress: () => {
+        void spacesApi.muteSpace(spaceId!, 'week').then(() => {
+          queryClient.invalidateQueries({ queryKey: ['space-mutes', spaceId] });
+          showToast('Muted for 1 week', undefined, 'success');
+        });
+      },
+    },
+  ];
 
   const renderChannelRow = (ch: SpaceChannel) => {
     const active = ch.id === channelId;
     const unread = unreadByChannelId.get(ch.id) || 0;
-    const Icon = ch.kind === 'voice' ? Volume2 : ch.kind === 'announcement' ? Megaphone : Hash;
+    const Icon =
+      ch.kind === 'voice'
+        ? Volume2
+        : ch.kind === 'announcement'
+          ? Megaphone
+          : ch.kind === 'forum'
+            ? MessageSquareText
+            : Hash;
     return (
       <Pressable
         key={ch.id}
@@ -233,7 +538,11 @@ export default function SpaceChannelScreen() {
           <Icon size={16} color={active ? '#f4f4f5' : '#71717a'} />
           <Text
             className={`text-sm ${
-              active ? 'font-semibold text-white' : unread > 0 ? 'font-semibold text-zinc-200' : 'text-zinc-400'
+              active
+                ? 'font-semibold text-white'
+                : unread > 0
+                  ? 'font-semibold text-zinc-200'
+                  : 'text-zinc-400'
             }`}
             numberOfLines={1}
           >
@@ -252,12 +561,18 @@ export default function SpaceChannelScreen() {
   const renderMemberRow = (member: SpaceMember, offline = false) => {
     const displayName = member.nickname || member.name || member.username || 'Member';
     const roleColor = member.topRole?.color || undefined;
+    const canModerate =
+      (allowKick || allowBan) && !member.isOwner && member.userId !== profile?.userId;
+
     return (
       <Pressable
         key={member.userId}
         onPress={() => {
           setShowMembersDrawer(false);
           router.push(`/users/${member.userId}`);
+        }}
+        onLongPress={() => {
+          if (canModerate) setModMember(member);
         }}
         className={`flex-row items-center gap-3 px-4 py-2 ${offline ? 'opacity-55' : ''}`}
       >
@@ -339,9 +654,7 @@ export default function SpaceChannelScreen() {
           <View className="pl-[52px]">
             <Text
               className={`text-[14px] leading-5 ${
-                item.deleted
-                  ? 'italic text-zinc-500'
-                  : 'text-zinc-900 dark:text-zinc-100'
+                item.deleted ? 'italic text-zinc-500' : 'text-zinc-900 dark:text-zinc-100'
               }`}
             >
               {item.deleted ? 'Message deleted' : item.body}
@@ -369,12 +682,11 @@ export default function SpaceChannelScreen() {
                 <Text className="text-[11px] text-zinc-500">
                   {format(new Date(item.createdAt), 'HH:mm')}
                 </Text>
+                {item.pinnedAt ? <Pin size={11} color="#f59e0b" /> : null}
               </View>
               <Text
                 className={`mt-0.5 text-[14px] leading-5 ${
-                  item.deleted
-                    ? 'italic text-zinc-500'
-                    : 'text-zinc-900 dark:text-zinc-100'
+                  item.deleted ? 'italic text-zinc-500' : 'text-zinc-900 dark:text-zinc-100'
                 }`}
               >
                 {item.deleted ? 'Message deleted' : item.body}
@@ -385,6 +697,21 @@ export default function SpaceChannelScreen() {
             </View>
           </View>
         )}
+
+        {item.threadSummary ? (
+          <Pressable
+            onPress={() => {
+              void handleOpenOrCreateThread(item);
+            }}
+            className="ml-[52px] mt-1.5 flex-row items-center gap-1.5 self-start rounded-lg bg-zinc-200/70 dark:bg-zinc-800 px-2.5 py-1"
+          >
+            <MessageSquare size={12} color="#3b82f6" />
+            <Text className="text-[11px] font-semibold text-blue-500">
+              {item.threadSummary.messageCount}{' '}
+              {item.threadSummary.messageCount === 1 ? 'reply' : 'replies'}
+            </Text>
+          </Pressable>
+        ) : null}
 
         {item.reactions && item.reactions.length > 0 ? (
           <View className="ml-[52px] mt-1 flex-row flex-wrap gap-1.5">
@@ -443,7 +770,11 @@ export default function SpaceChannelScreen() {
           </Pressable>
           <View className="flex-1">
             <View className="flex-row items-center gap-1">
-              <Hash size={15} color="#71717a" />
+              {isForumChannel ? (
+                <MessageSquareText size={15} color="#71717a" />
+              ) : (
+                <Hash size={15} color="#71717a" />
+              )}
               <Text
                 className="text-base font-bold text-zinc-900 dark:text-zinc-100 shrink"
                 numberOfLines={1}
@@ -457,13 +788,23 @@ export default function SpaceChannelScreen() {
           </View>
         </View>
 
-        <View className="flex-row items-center gap-1.5">
-          <Pressable
-            onPress={() => setShowPinnedModal(true)}
-            className="p-2 rounded-lg active:bg-zinc-100 dark:active:bg-zinc-900"
-          >
-            <Pin size={18} color="#71717a" />
-          </Pressable>
+        <View className="flex-row items-center gap-1">
+          {!isForumChannel ? (
+            <>
+              <Pressable
+                onPress={() => setShowThreadsModal(true)}
+                className="p-2 rounded-lg active:bg-zinc-100 dark:active:bg-zinc-900"
+              >
+                <MessageSquare size={17} color="#71717a" />
+              </Pressable>
+              <Pressable
+                onPress={() => setShowPinnedModal(true)}
+                className="p-2 rounded-lg active:bg-zinc-100 dark:active:bg-zinc-900"
+              >
+                <Pin size={17} color="#71717a" />
+              </Pressable>
+            </>
+          ) : null}
           <Pressable
             onPress={() => setShowMembersDrawer(true)}
             className="p-2 rounded-lg active:bg-zinc-100 dark:active:bg-zinc-900"
@@ -473,82 +814,174 @@ export default function SpaceChannelScreen() {
         </View>
       </View>
 
-      <KeyboardAvoidingView
-        className="flex-1 bg-zinc-50 dark:bg-zinc-900"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        {detailQuery.isLoading || messagesQuery.isLoading ? (
-          <View className="flex-1 items-center justify-center">
-            <ActivityIndicator />
-          </View>
-        ) : !conversationId ? (
-          <View className="flex-1 items-center justify-center px-6">
-            <Text className="text-sm font-medium text-zinc-500 text-center">
-              This channel does not support text messages.
-            </Text>
-          </View>
-        ) : (
-          <FlatList
-            data={messages}
-            keyExtractor={(item) => item.id}
-            renderItem={renderMessage}
-            ListHeaderComponent={welcomeHeader}
-            contentContainerStyle={{ paddingBottom: 16 }}
-            onRefresh={() => messagesQuery.refetch()}
-            refreshing={messagesQuery.isRefetching}
-          />
-        )}
-
-        {/* Composer */}
-        <View className="bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 px-3 py-2.5">
-          {replyTo || editingMsg ? (
-            <View className="mb-2 flex-row items-center justify-between rounded-lg bg-zinc-100 dark:bg-zinc-900 px-3 py-1.5">
-              <Text className="text-xs text-zinc-600 dark:text-zinc-300 flex-1" numberOfLines={1}>
-                {editingMsg ? `Editing: ${editingMsg.body}` : `Replying to: ${replyTo?.body}`}
-              </Text>
+      {isForumChannel && conversationId ? (
+        <View className="flex-1 bg-zinc-50 dark:bg-zinc-900">
+          <View className="flex-row items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerClassName="gap-2 pr-3"
+            >
               <Pressable
-                onPress={() => {
-                  setReplyTo(null);
-                  setEditingMsg(null);
-                  setBody('');
-                }}
-                className="ml-2 p-0.5"
+                onPress={() => setSelectedForumTag(undefined)}
+                className={`rounded-full px-3 py-1 border ${
+                  !selectedForumTag
+                    ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
+                    : 'border-zinc-200 dark:border-zinc-800'
+                }`}
               >
-                <X size={14} color="#71717a" />
+                <Text
+                  className={`text-xs font-semibold ${
+                    !selectedForumTag ? 'text-white dark:text-zinc-900' : 'text-zinc-500'
+                  }`}
+                >
+                  All
+                </Text>
+              </Pressable>
+              {(forumQuery.data?.availableTags || []).map((tag) => {
+                const active = selectedForumTag === tag;
+                return (
+                  <Pressable
+                    key={tag}
+                    onPress={() => setSelectedForumTag(active ? undefined : tag)}
+                    className={`rounded-full px-3 py-1 border ${
+                      active
+                        ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
+                        : 'border-zinc-200 dark:border-zinc-800'
+                    }`}
+                  >
+                    <Text
+                      className={`text-xs font-semibold ${
+                        active ? 'text-white dark:text-zinc-900' : 'text-zinc-500'
+                      }`}
+                    >
+                      #{tag}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            <Button size="sm" title="New Post" onPress={() => setShowNewForumPost(true)} />
+          </View>
+
+          {forumQuery.isLoading ? (
+            <ActivityIndicator className="my-12" />
+          ) : (
+            <FlatList
+              data={forumQuery.data?.threads || []}
+              keyExtractor={(t) => t.threadConversationId}
+              contentContainerStyle={{ padding: 14, gap: 10 }}
+              renderItem={({ item }) => (
+                <Pressable
+                  onPress={() => setActiveThread(item)}
+                  className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4"
+                >
+                  <Text className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                    {item.title || 'Discussion'}
+                  </Text>
+                  {item.starterMessage?.body ? (
+                    <Text className="mt-1 text-xs text-zinc-500" numberOfLines={2}>
+                      {item.starterMessage.body}
+                    </Text>
+                  ) : null}
+                  <View className="mt-2.5 flex-row items-center justify-between">
+                    <Text className="text-[11px] text-zinc-500">
+                      @{item.author?.username || 'member'}
+                    </Text>
+                    <Text className="text-[11px] font-semibold text-blue-500">
+                      {item.messageCount} replies
+                    </Text>
+                  </View>
+                </Pressable>
+              )}
+              ListEmptyComponent={
+                <Text className="py-16 text-center text-xs text-zinc-500">
+                  No forum posts yet. Tap New Post to start one.
+                </Text>
+              }
+            />
+          )}
+        </View>
+      ) : (
+        <KeyboardAvoidingView
+          className="flex-1 bg-zinc-50 dark:bg-zinc-900"
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          {detailQuery.isLoading || messagesQuery.isLoading ? (
+            <View className="flex-1 items-center justify-center">
+              <ActivityIndicator />
+            </View>
+          ) : !conversationId ? (
+            <View className="flex-1 items-center justify-center px-6">
+              <Text className="text-sm font-medium text-zinc-500 text-center">
+                This channel does not support text messages.
+              </Text>
+            </View>
+          ) : (
+            <FlatList
+              data={messages}
+              keyExtractor={(item) => item.id}
+              renderItem={renderMessage}
+              ListHeaderComponent={welcomeHeader}
+              contentContainerStyle={{ paddingBottom: 16 }}
+              onRefresh={() => {
+                void messagesQuery.refetch();
+              }}
+              refreshing={messagesQuery.isRefetching}
+            />
+          )}
+
+          {/* Composer */}
+          <View className="bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 px-3 py-2.5">
+            {replyTo || editingMsg ? (
+              <View className="mb-2 flex-row items-center justify-between rounded-lg bg-zinc-100 dark:bg-zinc-900 px-3 py-1.5">
+                <Text className="text-xs text-zinc-600 dark:text-zinc-300 flex-1" numberOfLines={1}>
+                  {editingMsg ? `Editing: ${editingMsg.body}` : `Replying to: ${replyTo?.body}`}
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    setReplyTo(null);
+                    setEditingMsg(null);
+                    setBody('');
+                  }}
+                  className="ml-2 p-0.5"
+                >
+                  <X size={14} color="#71717a" />
+                </Pressable>
+              </View>
+            ) : null}
+
+            <View className="flex-row items-end gap-2">
+              <Pressable
+                onPress={() => setShowEncryptionInfo(true)}
+                className="mb-1.5 p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-900"
+              >
+                <Lock
+                  size={15}
+                  color={detailQuery.data?.space.encryptionEnabled ? '#10b981' : '#71717a'}
+                />
+              </Pressable>
+              <TextInput
+                value={body}
+                onChangeText={setBody}
+                placeholder={`Message #${channel?.name || 'channel'}`}
+                placeholderTextColor="#71717a"
+                multiline
+                className="flex-1 max-h-28 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2 text-sm text-zinc-900 dark:text-zinc-100"
+              />
+              <Pressable
+                disabled={!body.trim() || sendMutation.isPending || !conversationId}
+                onPress={() => sendMutation.mutate()}
+                className={`mb-0.5 h-9 w-9 items-center justify-center rounded-xl ${
+                  body.trim() ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-200 dark:bg-zinc-800'
+                }`}
+              >
+                <Send size={16} color={body.trim() ? '#3b82f6' : '#71717a'} />
               </Pressable>
             </View>
-          ) : null}
-
-          <View className="flex-row items-end gap-2">
-            <Pressable
-              onPress={() => setShowEncryptionInfo(true)}
-              className="mb-1.5 p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-900"
-            >
-              <Lock
-                size={15}
-                color={detailQuery.data?.space.encryptionEnabled ? '#10b981' : '#71717a'}
-              />
-            </Pressable>
-            <TextInput
-              value={body}
-              onChangeText={setBody}
-              placeholder={`Message #${channel?.name || 'channel'}`}
-              placeholderTextColor="#71717a"
-              multiline
-              className="flex-1 max-h-28 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2 text-sm text-zinc-900 dark:text-zinc-100"
-            />
-            <Pressable
-              disabled={!body.trim() || sendMutation.isPending || !conversationId}
-              onPress={() => sendMutation.mutate()}
-              className={`mb-0.5 h-9 w-9 items-center justify-center rounded-xl ${
-                body.trim() ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-200 dark:bg-zinc-800'
-              }`}
-            >
-              <Send size={16} color={body.trim() ? '#3b82f6' : '#71717a'} />
-            </Pressable>
           </View>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      )}
 
       {/* Channel Drawer Modal */}
       <Modal
@@ -568,17 +1001,87 @@ export default function SpaceChannelScreen() {
                   {detailQuery.data?.space.memberCount || members.length} members
                 </Text>
               </View>
-              <View className="flex-row items-center gap-1">
+              <Pressable onPress={() => setShowChannelsDrawer(false)} className="p-2">
+                <X size={18} color="#a1a1aa" />
+              </Pressable>
+            </View>
+
+            {/* Quick Space Toolbar */}
+            <View className="flex-row items-center gap-1.5 px-3 py-2.5 border-b border-zinc-800/80">
+              {allowCreateInvites ? (
                 <Pressable
                   onPress={() => inviteMutation.mutate()}
                   className="p-2 rounded-lg bg-zinc-900"
                 >
                   <UserPlus size={16} color="#a1a1aa" />
                 </Pressable>
-                <Pressable onPress={() => setShowChannelsDrawer(false)} className="p-2">
-                  <X size={18} color="#a1a1aa" />
+              ) : null}
+              <Pressable
+                onPress={() => {
+                  setShowChannelsDrawer(false);
+                  setShowMuteSheet(true);
+                }}
+                className="p-2 rounded-lg bg-zinc-900"
+              >
+                <BellOff
+                  size={16}
+                  color={mutesQuery.data?.spaceMuted ? '#f59e0b' : '#a1a1aa'}
+                />
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setShowChannelsDrawer(false);
+                  setNicknameInput(memberById.get(profile?.userId || '')?.nickname || '');
+                  setShowNicknameModal(true);
+                }}
+                className="p-2 rounded-lg bg-zinc-900"
+              >
+                <Pencil size={15} color="#a1a1aa" />
+              </Pressable>
+              {allowManageSpace || allowCreateInvites ? (
+                <Pressable
+                  onPress={() => {
+                    setShowChannelsDrawer(false);
+                    setShowAdminModal(true);
+                  }}
+                  className="p-2 rounded-lg bg-zinc-900"
+                >
+                  <Settings size={16} color="#a1a1aa" />
                 </Pressable>
-              </View>
+              ) : null}
+              {allowManageChannels ? (
+                <>
+                  <Pressable
+                    onPress={() => {
+                      setShowChannelsDrawer(false);
+                      setShowCreateChannel(true);
+                    }}
+                    className="p-2 rounded-lg bg-zinc-900"
+                  >
+                    <Plus size={16} color="#3b82f6" />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      setShowChannelsDrawer(false);
+                      setShowCreateCategory(true);
+                    }}
+                    className="p-2 rounded-lg bg-zinc-900"
+                  >
+                    <FolderPlus size={16} color="#a1a1aa" />
+                  </Pressable>
+                </>
+              ) : null}
+              {!isOwner ? (
+                <Pressable
+                  onPress={() => {
+                    setShowChannelsDrawer(false);
+                    setConfirmLeaveOpen(true);
+                  }}
+                  className="ml-auto p-2 rounded-lg bg-red-500/10"
+                >
+                  <LogOut size={15} color="#ef4444" />
+                </Pressable>
+              ) : null}
             </View>
 
             <ScrollView className="flex-1 pt-3">
@@ -614,6 +1117,19 @@ export default function SpaceChannelScreen() {
               </Pressable>
             </View>
 
+            <View className="px-3 py-2.5 border-b border-zinc-800">
+              <View className="flex-row items-center gap-2 rounded-lg bg-zinc-900 px-2.5 py-1.5">
+                <Search size={14} color="#71717a" />
+                <TextInput
+                  value={memberSearch}
+                  onChangeText={setMemberSearch}
+                  placeholder="Filter members..."
+                  placeholderTextColor="#71717a"
+                  className="flex-1 text-xs text-zinc-100"
+                />
+              </View>
+            </View>
+
             {membersQuery.isLoading ? (
               <View className="flex-1 items-center justify-center">
                 <ActivityIndicator />
@@ -621,7 +1137,9 @@ export default function SpaceChannelScreen() {
             ) : (
               <ScrollView className="flex-1 pt-3">
                 <Text className="px-4 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                  {hasPresence ? `Online — ${onlineMembers.length}` : `Members — ${onlineMembers.length}`}
+                  {hasPresence
+                    ? `Online — ${onlineMembers.length}`
+                    : `Members — ${onlineMembers.length}`}
                 </Text>
                 {onlineMembers.map((m) => renderMemberRow(m, false))}
 
@@ -634,6 +1152,57 @@ export default function SpaceChannelScreen() {
                   </View>
                 ) : null}
               </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Channel Threads List Modal */}
+      <Modal
+        visible={showThreadsModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowThreadsModal(false)}
+      >
+        <View className="flex-1 justify-end bg-black/55">
+          <View className="max-h-[70%] rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
+            <View className="flex-row items-center justify-between mb-3">
+              <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                Channel Threads
+              </Text>
+              <Pressable onPress={() => setShowThreadsModal(false)} className="p-1">
+                <X size={18} color="#71717a" />
+              </Pressable>
+            </View>
+            {threadsQuery.isLoading ? (
+              <ActivityIndicator className="my-8" />
+            ) : (
+              <FlatList
+                data={threadsQuery.data?.threads || []}
+                keyExtractor={(t) => t.threadConversationId}
+                renderItem={({ item }) => (
+                  <Pressable
+                    onPress={() => {
+                      setShowThreadsModal(false);
+                      setActiveThread(item);
+                    }}
+                    className="mb-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 p-3"
+                  >
+                    <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                      {item.title || 'Thread'}
+                    </Text>
+                    <Text className="mt-1 text-xs text-zinc-500">
+                      {item.messageCount} replies
+                    </Text>
+                  </Pressable>
+                )}
+                ListEmptyComponent={
+                  <Text className="py-8 text-center text-xs text-zinc-500">
+                    No threads in #{channel?.name || 'channel'} yet. Long-press a message to start
+                    one.
+                  </Text>
+                }
+              />
             )}
           </View>
         </View>
@@ -663,11 +1232,29 @@ export default function SpaceChannelScreen() {
                 data={pinnedQuery.data?.data || []}
                 keyExtractor={(m) => m.id}
                 renderItem={({ item }) => (
-                  <View className="mb-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 p-3">
-                    <Text className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                      {item.senderProfile?.name || item.senderProfile?.username || 'Member'}
-                    </Text>
-                    <Text className="mt-1 text-sm text-zinc-900 dark:text-zinc-100">{item.body}</Text>
+                  <View className="mb-2.5 flex-row items-start justify-between rounded-xl border border-zinc-200 dark:border-zinc-800 p-3">
+                    <View className="flex-1 mr-2">
+                      <Text className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                        {item.senderProfile?.name || item.senderProfile?.username || 'Member'}
+                      </Text>
+                      <Text className="mt-1 text-sm text-zinc-900 dark:text-zinc-100">
+                        {item.body}
+                      </Text>
+                    </View>
+                    {allowManageMessages && conversationId ? (
+                      <Pressable
+                        onPress={() => {
+                          void chatApi.unpinMessage(conversationId, item.id).then(() => {
+                            queryClient.invalidateQueries({
+                              queryKey: ['pinned-messages', conversationId],
+                            });
+                          });
+                        }}
+                        className="p-1"
+                      >
+                        <X size={15} color="#71717a" />
+                      </Pressable>
+                    ) : null}
                   </View>
                 )}
                 ListEmptyComponent={
@@ -681,106 +1268,287 @@ export default function SpaceChannelScreen() {
         </View>
       </Modal>
 
-      {/* Message Action Sheet */}
+      {/* Create Channel Modal */}
       <Modal
-        visible={Boolean(activeActionMsg)}
+        visible={showCreateChannel}
         transparent
-        animationType="fade"
-        onRequestClose={() => setActiveActionMsg(null)}
+        animationType="slide"
+        onRequestClose={() => setShowCreateChannel(false)}
       >
-        <Pressable
-          className="flex-1 justify-end bg-black/50"
-          onPress={() => setActiveActionMsg(null)}
-        >
+        <View className="flex-1 justify-end bg-black/60">
           <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
-            <View className="flex-row justify-around mb-4">
-              {REACTION_CHOICES.map((emoji) => (
-                <Pressable
-                  key={emoji}
-                  onPress={() => {
-                    const target = activeActionMsg;
-                    setActiveActionMsg(null);
-                    if (target && conversationId) {
-                      chatApi
-                        .addReaction(conversationId, target.id, emoji)
-                        .then(() =>
-                          queryClient.invalidateQueries({ queryKey: ['messages', conversationId] })
-                        );
-                    }
-                  }}
-                  className="h-11 w-11 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900"
-                >
-                  <Text className="text-xl">{emoji}</Text>
-                </Pressable>
-              ))}
+            <View className="flex-row items-center justify-between mb-4">
+              <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                Create Channel
+              </Text>
+              <Pressable onPress={() => setShowCreateChannel(false)} className="p-1">
+                <X size={20} color="#71717a" />
+              </Pressable>
             </View>
-            <Pressable
-              onPress={() => {
-                setReplyTo(activeActionMsg);
-                setEditingMsg(null);
-                setActiveActionMsg(null);
-              }}
-              className="py-3 border-t border-zinc-200 dark:border-zinc-800"
-            >
-              <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Reply</Text>
-            </Pressable>
-            {activeActionMsg?.senderId === profile?.userId ? (
-              <>
-                <Pressable
-                  onPress={() => {
-                    setEditingMsg(activeActionMsg);
-                    setReplyTo(null);
-                    setBody(activeActionMsg?.body || '');
-                    setActiveActionMsg(null);
-                  }}
-                  className="py-3 border-t border-zinc-200 dark:border-zinc-800"
-                >
-                  <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Edit</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    const target = activeActionMsg;
-                    setActiveActionMsg(null);
-                    if (target && conversationId) {
-                      chatApi
-                        .deleteMessage(conversationId, target.id)
-                        .then(() =>
-                          queryClient.invalidateQueries({ queryKey: ['messages', conversationId] })
-                        );
-                    }
-                  }}
-                  className="py-3 border-t border-zinc-200 dark:border-zinc-800"
-                >
-                  <Text className="text-sm font-medium text-red-500">Delete</Text>
-                </Pressable>
-              </>
-            ) : null}
+
+            <View className="flex-row gap-2 mb-3">
+              {(['text', 'announcement', 'forum', 'voice'] as SpaceChannelKind[]).map((k) => {
+                const selected = newChKind === k;
+                return (
+                  <Pressable
+                    key={k}
+                    onPress={() => setNewChKind(k)}
+                    className={`flex-1 rounded-xl border py-2 items-center ${
+                      selected
+                        ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
+                        : 'border-zinc-200 dark:border-zinc-800'
+                    }`}
+                  >
+                    <Text
+                      className={`text-[11px] font-semibold capitalize ${
+                        selected ? 'text-white dark:text-zinc-900' : 'text-zinc-500'
+                      }`}
+                    >
+                      {k}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <TextInput
+              value={newChName}
+              onChangeText={setNewChName}
+              placeholder="channel-name"
+              placeholderTextColor="#71717a"
+              autoCapitalize="none"
+              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-3"
+            />
+            <TextInput
+              value={newChTopic}
+              onChangeText={setNewChTopic}
+              placeholder="Topic (optional)"
+              placeholderTextColor="#71717a"
+              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-4"
+            />
+            <Button
+              title={createChannelMutation.isPending ? 'Creating...' : 'Create Channel'}
+              disabled={!newChName.trim() || createChannelMutation.isPending}
+              onPress={() => createChannelMutation.mutate()}
+            />
           </View>
-        </Pressable>
+        </View>
       </Modal>
 
-      {/* Encryption Info Modal */}
+      {/* Create Category Modal */}
       <Modal
-        visible={showEncryptionInfo}
+        visible={showCreateCategory}
         transparent
-        animationType="fade"
-        onRequestClose={() => setShowEncryptionInfo(false)}
+        animationType="slide"
+        onRequestClose={() => setShowCreateCategory(false)}
       >
-        <Pressable
-          className="flex-1 items-center justify-center bg-black/50 px-6"
-          onPress={() => setShowEncryptionInfo(false)}
-        >
-          <View className="w-full max-w-sm rounded-2xl bg-white dark:bg-zinc-950 p-5 border border-zinc-200 dark:border-zinc-800">
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              Channel Encryption
-            </Text>
-            <Text className="mt-2 text-xs leading-5 text-zinc-500">
-              Recent messages in #{channel?.name || 'channel'}: {encryptedCount} of {messages.length}{' '}
-              encrypted. Private Space text channels upgrade automatically when members publish device keys.
-            </Text>
+        <View className="flex-1 justify-end bg-black/60">
+          <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
+            <View className="flex-row items-center justify-between mb-4">
+              <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                Create Category
+              </Text>
+              <Pressable onPress={() => setShowCreateCategory(false)} className="p-1">
+                <X size={20} color="#71717a" />
+              </Pressable>
+            </View>
+            <TextInput
+              value={newCatName}
+              onChangeText={setNewCatName}
+              placeholder="Category name"
+              placeholderTextColor="#71717a"
+              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-4"
+            />
+            <Button
+              title={createCategoryMutation.isPending ? 'Creating...' : 'Create Category'}
+              disabled={!newCatName.trim() || createCategoryMutation.isPending}
+              onPress={() => createCategoryMutation.mutate()}
+            />
           </View>
-        </Pressable>
+        </View>
       </Modal>
+
+      {/* Edit Nickname Modal */}
+      <Modal
+        visible={showNicknameModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowNicknameModal(false)}
+      >
+        <View className="flex-1 justify-end bg-black/60">
+          <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
+            <View className="flex-row items-center justify-between mb-4">
+              <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                Server Nickname
+              </Text>
+              <Pressable onPress={() => setShowNicknameModal(false)} className="p-1">
+                <X size={20} color="#71717a" />
+              </Pressable>
+            </View>
+            <TextInput
+              value={nicknameInput}
+              onChangeText={setNicknameInput}
+              placeholder="Leave empty to reset"
+              placeholderTextColor="#71717a"
+              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-4"
+            />
+            <Button
+              title="Save Nickname"
+              onPress={() => {
+                void spacesApi
+                  .updateMyNickname(spaceId!, nicknameInput.trim() || null)
+                  .then(() => {
+                    queryClient.invalidateQueries({ queryKey: ['space-members', spaceId] });
+                    setShowNicknameModal(false);
+                    showToast('Nickname updated', undefined, 'success');
+                  })
+                  .catch((err: Error) => {
+                    showToast('Update failed', err.message || 'Could not update.', 'error');
+                  });
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
+
+      {/* New Forum Post Modal */}
+      <Modal
+        visible={showNewForumPost}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowNewForumPost(false)}
+      >
+        <View className="flex-1 justify-end bg-black/60">
+          <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
+            <View className="flex-row items-center justify-between mb-4">
+              <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                New Forum Post
+              </Text>
+              <Pressable onPress={() => setShowNewForumPost(false)} className="p-1">
+                <X size={20} color="#71717a" />
+              </Pressable>
+            </View>
+            <TextInput
+              value={forumTitle}
+              onChangeText={setForumTitle}
+              placeholder="Title"
+              placeholderTextColor="#71717a"
+              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-3"
+            />
+            <TextInput
+              value={forumBody}
+              onChangeText={setForumBody}
+              placeholder="Write your post..."
+              placeholderTextColor="#71717a"
+              multiline
+              className="min-h-[96px] rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-3"
+            />
+            <TextInput
+              value={forumTagsRaw}
+              onChangeText={setForumTagsRaw}
+              placeholder="Tags (comma-separated, optional)"
+              placeholderTextColor="#71717a"
+              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-4"
+            />
+            <Button
+              title={createForumPostMutation.isPending ? 'Posting...' : 'Publish Post'}
+              disabled={!forumTitle.trim() || !forumBody.trim() || createForumPostMutation.isPending}
+              onPress={() => createForumPostMutation.mutate()}
+            />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Custom Sheets & Modals */}
+      <ActionSheetModal
+        visible={Boolean(activeActionMsg)}
+        title="Message actions"
+        actions={messageSheetActions}
+        onClose={() => setActiveActionMsg(null)}
+      />
+
+      <ActionSheetModal
+        visible={showMuteSheet}
+        title="Mute Space"
+        actions={muteSheetActions}
+        onClose={() => setShowMuteSheet(false)}
+      />
+
+      <ActionSheetModal
+        visible={Boolean(modMember)}
+        title={modMember?.nickname || modMember?.name || modMember?.username || 'Member'}
+        actions={[
+          ...(allowKick && modMember
+            ? [
+                {
+                  label: 'Kick member',
+                  destructive: true,
+                  onPress: () => {
+                    void spacesApi.kickMember(spaceId!, modMember.userId).then(() => {
+                      queryClient.invalidateQueries({ queryKey: ['space-members', spaceId] });
+                      showToast('Member kicked', undefined, 'success');
+                    });
+                  },
+                },
+              ]
+            : []),
+          ...(allowBan && modMember
+            ? [
+                {
+                  label: 'Ban member',
+                  destructive: true,
+                  onPress: () => {
+                    void spacesApi.banMember(spaceId!, modMember.userId).then(() => {
+                      queryClient.invalidateQueries({ queryKey: ['space-members', spaceId] });
+                      showToast('Member banned', undefined, 'success');
+                    });
+                  },
+                },
+              ]
+            : []),
+        ]}
+        onClose={() => setModMember(null)}
+      />
+
+      <ConfirmModal
+        visible={confirmLeaveOpen}
+        title="Leave Space?"
+        message={`Leave ${detailQuery.data?.space.name || 'this Space'}? You'll need a new invite to rejoin if it's private.`}
+        confirmLabel="Leave"
+        destructive
+        onConfirm={() => {
+          if (!profile?.userId) return;
+          void spacesApi.kickMember(spaceId!, profile.userId).then(() => {
+            queryClient.invalidateQueries({ queryKey: ['spaces', 'mine'] });
+            router.replace('/(tabs)/spaces' as never);
+          });
+        }}
+        onClose={() => setConfirmLeaveOpen(false)}
+      />
+
+      <ConfirmModal
+        visible={showEncryptionInfo}
+        title="Channel Encryption"
+        message={`Recent messages in #${channel?.name || 'channel'}: ${encryptedCount} of ${messages.length} encrypted. Private Space text channels upgrade automatically when members publish device keys.`}
+        confirmLabel="Got it"
+        cancelLabel="Close"
+        onConfirm={() => undefined}
+        onClose={() => setShowEncryptionInfo(false)}
+      />
+
+      {detailQuery.data?.space ? (
+        <SpaceAdminModal
+          visible={showAdminModal}
+          space={detailQuery.data.space}
+          isOwner={isOwner}
+          canManageSpace={allowManageSpace}
+          canCreateInvites={allowCreateInvites}
+          onClose={() => setShowAdminModal(false)}
+          onDeleted={() => router.replace('/(tabs)/spaces' as never)}
+        />
+      ) : null}
+
+      <ThreadChatModal thread={activeThread} onClose={() => setActiveThread(null)} />
     </Screen>
   );
 }

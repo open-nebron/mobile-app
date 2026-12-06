@@ -1,5 +1,62 @@
 export type SpaceVisibility = 'public' | 'unlisted' | 'private';
 export type SpaceChannelKind = 'text' | 'voice' | 'announcement' | 'forum';
+export type SpaceTemplateId = 'gaming' | 'community' | 'study' | 'team';
+export type MuteDuration = 'hour' | '8hours' | 'week' | 'forever' | null;
+
+export interface SpaceTemplatePreview {
+  id: SpaceTemplateId;
+  label: string;
+  description: string;
+  channels: string[];
+}
+
+export const SPACE_TEMPLATE_CATALOG: SpaceTemplatePreview[] = [
+  {
+    id: 'gaming',
+    label: 'Gaming Squad',
+    description: 'Squad comms, highlights, announcements, and voice lobbies.',
+    channels: ['#general', '#announcements', '#clips', '#memes'],
+  },
+  {
+    id: 'community',
+    label: 'Community Hub',
+    description: 'Introductions, announcements, casual hangouts.',
+    channels: ['#general', '#introductions', '#announcements', '#random'],
+  },
+  {
+    id: 'study',
+    label: 'Study Group',
+    description: 'Resources, Q&A discussions, and study channels.',
+    channels: ['#general', '#resources', '#questions'],
+  },
+  {
+    id: 'team',
+    label: 'Project Team',
+    description: 'Releases, daily async standups, and team leads.',
+    channels: ['#general', '#announcements', '#standup'],
+  },
+];
+
+export interface SpaceMutesResponse {
+  spaceMutedUntil: string | null;
+  spaceMuted: boolean;
+  channelMutes: Array<{ channelId: string; mutedUntil: string | null }>;
+}
+
+export interface SpaceJoinRequest {
+  id: string;
+  spaceId: string;
+  userId: string;
+  user?: {
+    userId: string;
+    username: string | null;
+    name: string | null;
+    avatarUrl: string | null;
+    verified: boolean;
+  };
+  status: 'pending' | 'accepted' | 'rejected';
+  createdAt: string;
+}
 
 export interface SpaceCategory {
   id: string;

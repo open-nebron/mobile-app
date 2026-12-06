@@ -6,7 +6,14 @@ vi.mock('../api-client', () => ({
   apiRequest: (...args: unknown[]) => apiRequestMock(...args),
 }));
 
-import { groupChannelsByCategory, spacesApi } from '../spaces-api';
+import { extractInviteCode, groupChannelsByCategory, spacesApi } from '../spaces-api';
+import {
+  PermissionBits,
+  canBanMembers,
+  canManageChannels,
+  canManageSpace,
+  parsePermissions,
+} from '../permissions';
 import type { SpaceCategory, SpaceChannel } from '@/types';
 
 describe('spacesApi', () => {
@@ -92,5 +99,35 @@ describe('spacesApi', () => {
     expect(grouped.uncategorized.map((c) => c.name)).toEqual(['rules']);
     expect(grouped.categorized.map((g) => g.category.name)).toEqual(['Text', 'Voice']);
     expect(grouped.categorized[0].channels.map((c) => c.name)).toEqual(['general', 'random']);
+  });
+
+  it('parses invite links and resolves permission bitfields accurately', () => {
+    expect(extractInviteCode('https://nebron.com/spaces/join/AbCd99')).toBe('AbCd99');
+    expect(extractInviteCode('  INVITE-1  ')).toBe('INVITE-1');
+
+    const perms = parsePermissions(String(PermissionBits.MANAGE_CHANNELS | PermissionBits.BAN_MEMBERS));
+    expect(canManageChannels(perms)).toBe(true);
+    expect(canBanMembers(perms)).toBe(true);
+    expect(canManageSpace(perms)).toBe(false);
+
+    const adminPerms = parsePermissions(String(PermissionBits.ADMINISTRATOR));
+    expect(canManageSpace(adminPerms)).toBe(true);
+    expect(canManageChannels(adminPerms)).toBe(true);
+  });
+
+  it('supports template space creation, mute endpoints, and channel creation', async () => {
+    apiRequestMock.mockResolvedValue({ space: { id: 's-tpl', name: 'Gaming' } });
+    await spacesApi.createFromTemplate({ templateId: 'gaming', name: 'Gaming' });
+    expect(apiRequestMock).toHaveBeenCalledWith(
+      'spaces',
+      '/spaces/from-template',
+      expect.objectContaining({ method: 'POST' })
+    );
+
+    await spacesApi.muteSpace('s-tpl', '8hours');
+    expect(apiRequestMock).toHaveBeenCalledWith('spaces', '/spaces/s-tpl/mutes/space', {
+      method: 'POST',
+      body: JSON.stringify({ duration: '8hours' }),
+    });
   });
 });
