@@ -1,7 +1,6 @@
 import * as React from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   Text,
@@ -15,12 +14,14 @@ import { ArrowLeft, Camera } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { useToast } from '@/components/ui/Toast';
 import { profileApi } from '@/lib/profile-api';
 import { useProfile } from '@/hooks/useProfile';
 
 export default function EditProfileScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const { data: profile, isLoading } = useProfile();
 
   const [name, setName] = React.useState('');
@@ -53,9 +54,9 @@ export default function EditProfileScreen() {
         fileSize: asset.fileSize,
       });
       await queryClient.invalidateQueries({ queryKey: ['profile', 'me'] });
-      Alert.alert('Avatar Updated', 'Your profile photo has been saved.');
+      showToast('Avatar Updated', 'Your profile photo has been saved.', 'success');
     } catch (err) {
-      Alert.alert('Upload failed', (err as Error).message || 'Could not update avatar.');
+      showToast('Upload failed', (err as Error).message || 'Could not update avatar.', 'error');
     } finally {
       setUploadingAvatar(false);
     }
@@ -83,7 +84,7 @@ export default function EditProfileScreen() {
       router.back();
     },
     onError: (err: Error) => {
-      Alert.alert('Save failed', err.message || 'Could not update profile.');
+      showToast('Save failed', err.message || 'Could not update profile.', 'error');
     },
   });
 

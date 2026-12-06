@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -17,6 +17,8 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
+import { ConfirmModal } from '@/components/ui/CustomSheet';
+import { useToast } from '@/components/ui/Toast';
 import { ServerConfigModal } from '@/components/auth/ServerConfigModal';
 import { isCreatorStudioEligible } from '@/lib/analytics-api';
 import { authApi } from '@/lib/auth-api';
@@ -33,8 +35,11 @@ const THEMES: Array<{ key: UserTheme; label: string }> = [
 export default function SettingsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const { data: profile } = useProfile();
   const [serverModalOpen, setServerModalOpen] = React.useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = React.useState(false);
+  const [confirmLogoutOpen, setConfirmLogoutOpen] = React.useState(false);
 
   const themeMutation = useMutation({
     mutationFn: (theme: UserTheme) => profileApi.updateProfile({ theme }),
@@ -43,46 +48,24 @@ export default function SettingsScreen() {
     },
   });
 
-  const handleResetEncryption = () => {
-    Alert.alert(
-      'Reset Encryption Keys',
-      'Reset local end-to-end encryption keys on this device? New keys will be provisioned on your next private conversation.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Reset Keys',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const allKeys = await AsyncStorage.getAllKeys();
-              const e2eKeys = allKeys.filter(
-                (k) => k.startsWith('nebron_e2e_') || k.startsWith('nebron.e2e.')
-              );
-              if (e2eKeys.length > 0) {
-                await AsyncStorage.multiRemove(e2eKeys);
-              }
-              Alert.alert('Encryption Reset', 'Local encryption state has been cleared.');
-            } catch {
-              Alert.alert('Reset Failed', 'Could not clear local key storage.');
-            }
-          },
-        },
-      ]
-    );
+  const performResetEncryption = async () => {
+    try {
+      const allKeys = await AsyncStorage.getAllKeys();
+      const e2eKeys = allKeys.filter(
+        (k) => k.startsWith('nebron_e2e_') || k.startsWith('nebron.e2e.')
+      );
+      if (e2eKeys.length > 0) {
+        await AsyncStorage.multiRemove(e2eKeys);
+      }
+      showToast('Encryption Reset', 'Local encryption state has been cleared.', 'success');
+    } catch {
+      showToast('Reset Failed', 'Could not clear local key storage.', 'error');
+    }
   };
 
-  const handleLogout = () => {
-    Alert.alert('Log Out', 'Sign out of Nebron on this device?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Log Out',
-        style: 'destructive',
-        onPress: async () => {
-          await authApi.logout();
-          router.replace('/(auth)/login');
-        },
-      },
-    ]);
+  const performLogout = async () => {
+    await authApi.logout();
+    router.replace('/(auth)/login');
   };
 
   const creatorEligible = isCreatorStudioEligible(profile);
@@ -238,7 +221,7 @@ export default function SettingsScreen() {
           </Pressable>
 
           <Pressable
-            onPress={handleResetEncryption}
+            onPress={() => setConfirmResetOpen(true)}
             className="flex-row items-center justify-between p-3.5 border-t border-zinc-200 dark:border-zinc-800"
           >
             <View className="flex-row items-center gap-3">
@@ -269,7 +252,7 @@ export default function SettingsScreen() {
         </View>
 
         <Pressable
-          onPress={handleLogout}
+          onPress={() => setConfirmLogoutOpen(true)}
           className="flex-row items-center justify-center gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 py-3.5"
         >
           <LogOut size={17} color="#ef4444" />
@@ -278,6 +261,28 @@ export default function SettingsScreen() {
       </ScrollView>
 
       <ServerConfigModal visible={serverModalOpen} onClose={() => setServerModalOpen(false)} />
+      <ConfirmModal
+        visible={confirmResetOpen}
+        title="Reset Encryption Keys"
+        message="Reset local end-to-end encryption keys on this device? New keys will be provisioned on your next private conversation."
+        confirmLabel="Reset Keys"
+        destructive
+        onConfirm={() => {
+          void performResetEncryption();
+        }}
+        onClose={() => setConfirmResetOpen(false)}
+      />
+      <ConfirmModal
+        visible={confirmLogoutOpen}
+        title="Log Out"
+        message="Sign out of Nebron on this device?"
+        confirmLabel="Log Out"
+        destructive
+        onConfirm={() => {
+          void performLogout();
+        }}
+        onClose={() => setConfirmLogoutOpen(false)}
+      />
     </Screen>
   );
 }

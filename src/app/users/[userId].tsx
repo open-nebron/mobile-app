@@ -1,7 +1,6 @@
 import * as React from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   Pressable,
@@ -23,6 +22,8 @@ import {
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/CustomSheet';
+import { useToast } from '@/components/ui/Toast';
 import { PostCard } from '@/components/feed/PostCard';
 import { CommentsModal } from '@/components/feed/CommentsModal';
 import { ProfileQrModal } from '@/components/profile/ProfileQrModal';
@@ -37,10 +38,12 @@ export default function UserProfileScreen() {
   const { userId } = useLocalSearchParams<{ userId: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const { data: me } = useProfile();
 
   const [tab, setTab] = React.useState<'posts' | 'reels'>('posts');
   const [qrOpen, setQrOpen] = React.useState(false);
+  const [confirmBlock, setConfirmBlock] = React.useState(false);
   const [commentsPost, setCommentsPost] = React.useState<Post | null>(null);
 
   React.useEffect(() => {
@@ -83,7 +86,7 @@ export default function UserProfileScreen() {
       queryClient.invalidateQueries({ queryKey: ['user', userId] });
     },
     onError: (err: Error) => {
-      Alert.alert('Action failed', err.message || 'Could not update follow state.');
+      showToast('Action failed', err.message || 'Could not update follow state.', 'error');
     },
   });
 
@@ -95,23 +98,13 @@ export default function UserProfileScreen() {
       }
     },
     onError: (err: Error) => {
-      Alert.alert('Cannot message user', err.message || 'Message request restricted.');
+      showToast('Cannot message user', err.message || 'Message request restricted.', 'error');
     },
   });
 
   const handleBlock = () => {
     if (!user) return;
-    Alert.alert('Block User', `Block @${user.username}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Block',
-        style: 'destructive',
-        onPress: async () => {
-          await profileApi.blockUser(user.userId);
-          router.back();
-        },
-      },
-    ]);
+    setConfirmBlock(true);
   };
 
   if (userQuery.isLoading || !user) {
@@ -371,6 +364,19 @@ export default function UserProfileScreen() {
         onClose={() => setCommentsPost(null)}
       />
       <ProfileQrModal visible={qrOpen} onClose={() => setQrOpen(false)} profile={user} />
+      <ConfirmModal
+        visible={confirmBlock}
+        title="Block User"
+        message={`Block @${user.username}? You will no longer see their posts or messages.`}
+        confirmLabel="Block"
+        destructive
+        onConfirm={async () => {
+          await profileApi.blockUser(user.userId);
+          showToast('User Blocked', `@${user.username} was blocked.`);
+          router.back();
+        }}
+        onClose={() => setConfirmBlock(false)}
+      />
     </Screen>
   );
 }

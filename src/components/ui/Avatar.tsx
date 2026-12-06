@@ -32,6 +32,12 @@ export function Avatar({
   online,
   className = '',
 }: AvatarProps) {
+  const [imgFailed, setImgFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgFailed(false);
+  }, [uri]);
+
   const initial = (name?.trim()?.[0] || 'U').toUpperCase();
 
   return (
@@ -39,12 +45,13 @@ export function Avatar({
       <View
         className={`${SIZE_CLASSES[size]} rounded-full overflow-hidden bg-zinc-200 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 items-center justify-center`}
       >
-        {uri ? (
+        {uri && !imgFailed ? (
           <Image
             source={{ uri }}
             className="w-full h-full"
             resizeMode="cover"
             accessibilityLabel={name || 'User avatar'}
+            onError={() => setImgFailed(true)}
           />
         ) : (
           <Text

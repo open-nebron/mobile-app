@@ -1,7 +1,6 @@
 import * as React from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -13,10 +12,12 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { ArrowLeft, Lock, Send, X } from 'lucide-react-native';
+import { ArrowLeft, Heart, Lock, Pencil, Reply, Send, Trash2, X } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { ActionSheetModal, ConfirmModal, type CustomSheetAction } from '@/components/ui/CustomSheet';
+import { useToast } from '@/components/ui/Toast';
 import { chatApi } from '@/lib/chat-api';
 import { useProfile } from '@/hooks/useProfile';
 import { getWsClient } from '@/hooks/useWs';
@@ -26,11 +27,14 @@ export default function ChatRoomScreen() {
   const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const { data: profile } = useProfile();
   const [body, setBody] = React.useState('');
   const [replyTo, setReplyTo] = React.useState<ChatMessage | null>(null);
   const [editingMsg, setEditingMsg] = React.useState<ChatMessage | null>(null);
   const [typingUser, setTypingUser] = React.useState<string | null>(null);
+  const [actionMsg, setActionMsg] = React.useState<ChatMessage | null>(null);
+  const [encryptionOpen, setEncryptionOpen] = React.useState(false);
 
   const conversationsQuery = useQuery({
     queryKey: ['conversations', 'all'],
@@ -100,6 +104,9 @@ export default function ChatRoomScreen() {
       queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
     },
+    onError: (err: Error) => {
+      showToast('Could not send message', err.message || 'Please try again.', 'error');
+    },
   });
 
   const title =
@@ -115,42 +122,50 @@ export default function ChatRoomScreen() {
     conversation?.request_state === 'pending';
 
   const handleLongPressMessage = (msg: ChatMessage) => {
-    const isSelf = msg.senderId === profile?.userId;
-    const options: Array<{ text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }> = [
+    setActionMsg(msg);
+  };
+
+  const sheetActions = React.useMemo<CustomSheetAction[]>(() => {
+    if (!actionMsg) return [];
+    const isSelf = actionMsg.senderId === profile?.userId;
+    const actions: CustomSheetAction[] = [
       {
-        text: 'Reply',
-        onPress: () => setReplyTo(msg),
+        label: 'Reply',
+        icon: <Reply size={16} color="#71717a" />,
+        onPress: () => setReplyTo(actionMsg),
       },
       {
-        text: 'React ❤️',
+        label: 'React ❤️',
+        icon: <Heart size={16} color="#ef4444" />,
         onPress: () => {
-          chatApi.addReaction(conversationId!, msg.id, '❤️').then(() => {
+          chatApi.addReaction(conversationId!, actionMsg.id, '❤️').then(() => {
             queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
           });
         },
       },
     ];
-    if (isSelf && !msg.deleted) {
-      options.push({
-        text: 'Edit',
+    if (isSelf && !actionMsg.deleted) {
+      actions.push({
+        label: 'Edit',
+        icon: <Pencil size={16} color="#71717a" />,
         onPress: () => {
-          setEditingMsg(msg);
-          setBody(msg.body);
+          setEditingMsg(actionMsg);
+          setBody(actionMsg.body);
         },
       });
-      options.push({
-        text: 'Delete',
-        style: 'destructive',
+      actions.push({
+        label: 'Delete',
+        destructive: true,
+        icon: <Trash2 size={16} color="#ef4444" />,
         onPress: () => {
-          chatApi.deleteMessage(conversationId!, msg.id).then(() => {
+          chatApi.deleteMessage(conversationId!, actionMsg.id).then(() => {
             queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
           });
         },
       });
     }
-    options.push({ text: 'Cancel', style: 'cancel' });
-    Alert.alert('Message actions', undefined, options);
-  };
+    return actions;
+  }, [actionMsg, conversationId, profile?.userId, queryClient]);
 
   return (
     <Screen edges={['top', 'bottom', 'left', 'right']}>
@@ -183,12 +198,7 @@ export default function ChatRoomScreen() {
           </View>
 
           <Pressable
-            onPress={() =>
-              Alert.alert(
-                'Encryption',
-                'Private conversations automatically upgrade to End-to-End Encryption when all participants have published keys.'
-              )
-            }
+            onPress={() => setEncryptionOpen(true)}
             className="p-2"
           >
             <Lock size={16} color="#10b981" />
@@ -323,6 +333,23 @@ export default function ChatRoomScreen() {
           </View>
         </View>
       </KeyboardAvoidingView>
+
+      <ActionSheetModal
+        visible={Boolean(actionMsg)}
+        title="Message actions"
+        actions={sheetActions}
+        onClose={() => setActionMsg(null)}
+      />
+
+      <ConfirmModal
+        visible={encryptionOpen}
+        title="End-to-End Encryption"
+        message="Private conversations automatically upgrade to End-to-End Encryption when all participants have published keys."
+        confirmLabel="Got it"
+        cancelLabel="Close"
+        onConfirm={() => undefined}
+        onClose={() => setEncryptionOpen(false)}
+      />
     </Screen>
   );
 }

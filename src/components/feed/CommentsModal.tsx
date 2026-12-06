@@ -56,15 +56,27 @@ export function CommentsModal({
   });
 
   const toggleCommentLike = async (comment: Comment) => {
+    const key = ['post-comments', post?.id, post?.contentType];
+    const nextLiked = !comment.likedByViewer;
+    queryClient.setQueryData<Comment[]>(key, (prev = []) =>
+      prev.map((c) =>
+        c.id === comment.id
+          ? {
+              ...c,
+              likedByViewer: nextLiked,
+              likeCount: Math.max(0, (c.likeCount ?? 0) + (nextLiked ? 1 : -1)),
+            }
+          : c
+      )
+    );
     try {
       if (comment.likedByViewer) {
         await socialApi.unlikeComment(comment.id);
       } else {
         await socialApi.likeComment(comment.id);
       }
-      queryClient.invalidateQueries({ queryKey: ['post-comments', post?.id] });
     } catch {
-      // Ignore error
+      queryClient.invalidateQueries({ queryKey: key });
     }
   };
 

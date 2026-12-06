@@ -1,7 +1,6 @@
 import * as React from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -33,6 +32,7 @@ import {
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
+import { useToast } from '@/components/ui/Toast';
 import { chatApi } from '@/lib/chat-api';
 import { groupChannelsByCategory, spacesApi } from '@/lib/spaces-api';
 import { useProfile } from '@/hooks/useProfile';
@@ -54,6 +54,7 @@ export default function SpaceChannelScreen() {
   const { spaceId, channelId } = useLocalSearchParams<{ spaceId: string; channelId: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const { data: profile } = useProfile();
 
   const [body, setBody] = React.useState('');
@@ -153,7 +154,7 @@ export default function SpaceChannelScreen() {
       }
     },
     onError: (err: Error) => {
-      Alert.alert('Message failed', err.message || 'Could not send message.');
+      showToast('Message failed', err.message || 'Could not send message.', 'error');
     },
   });
 
@@ -165,21 +166,18 @@ export default function SpaceChannelScreen() {
           message: `Join ${detailQuery.data?.space.name || 'this Space'} on Nebron with invite code: ${invite.code}`,
         });
       } catch {
-        Alert.alert('Invite Created', `Share code: ${invite.code}`);
+        showToast('Invite Created', `Share code: ${invite.code}`, 'success');
       }
     },
     onError: (err: Error) => {
-      Alert.alert('Could not create invite', err.message || 'Permission denied.');
+      showToast('Could not create invite', err.message || 'Permission denied.', 'error');
     },
   });
 
   const handleSelectChannel = (ch: SpaceChannel) => {
     setShowChannelsDrawer(false);
     if (ch.kind === 'voice') {
-      Alert.alert(
-        'Voice Channel',
-        `#${ch.name} voice rooms use WebRTC on desktop web. Text channels are active here.`
-      );
+      showToast('Voice Channel', `#${ch.name} voice rooms use WebRTC on desktop web.`);
       return;
     }
     if (ch.id !== channelId) {

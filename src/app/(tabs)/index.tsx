@@ -68,7 +68,29 @@ export default function HomeTabScreen() {
     [activeQuery.data]
   );
 
+  const patchPostInFeedCache = (postId: string, updater: (p: Post) => Post) => {
+    queryClient.setQueriesData<{ pages?: Array<{ data?: Post[] }> }>(
+      { queryKey: ['feed'] },
+      (old) => {
+        if (!old?.pages) return old;
+        return {
+          ...old,
+          pages: old.pages.map((page) => ({
+            ...page,
+            data: (page.data || []).map((p) => (p.id === postId ? updater(p) : p)),
+          })),
+        };
+      }
+    );
+  };
+
   const handleToggleLike = async (post: Post) => {
+    const nextLiked = !post.likedByViewer;
+    patchPostInFeedCache(post.id, (p) => ({
+      ...p,
+      likedByViewer: nextLiked,
+      likeCount: Math.max(0, (p.likeCount ?? 0) + (nextLiked ? 1 : -1)),
+    }));
     try {
       if (post.contentType === 'reel') {
         if (post.likedByViewer) await reelsApi.unlikeReel(post.id);
@@ -77,13 +99,17 @@ export default function HomeTabScreen() {
         if (post.likedByViewer) await socialApi.unlikePost(post.id);
         else await socialApi.likePost(post.id);
       }
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
     } catch {
-      // Ignore transient error
+      patchPostInFeedCache(post.id, () => post);
     }
   };
 
   const handleToggleSave = async (post: Post) => {
+    const nextSaved = !post.savedByViewer;
+    patchPostInFeedCache(post.id, (p) => ({
+      ...p,
+      savedByViewer: nextSaved,
+    }));
     try {
       if (post.contentType === 'reel') {
         if (post.savedByViewer) await reelsApi.unsaveReel(post.id);
@@ -92,9 +118,8 @@ export default function HomeTabScreen() {
         if (post.savedByViewer) await socialApi.unsavePost(post.id);
         else await socialApi.savePost(post.id);
       }
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
     } catch {
-      // Ignore transient error
+      patchPostInFeedCache(post.id, () => post);
     }
   };
 

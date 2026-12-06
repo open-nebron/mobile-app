@@ -1,7 +1,6 @@
 import * as React from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Pressable,
   Text,
@@ -13,11 +12,13 @@ import { formatDistanceToNowStrict } from 'date-fns';
 import { ArrowLeft, Smartphone, Trash2 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Button } from '@/components/ui/Button';
+import { useToast } from '@/components/ui/Toast';
 import { authApi } from '@/lib/auth-api';
 
 export default function SessionsSettingsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
 
   const sessionsQuery = useQuery({
     queryKey: ['auth-sessions'],
@@ -35,7 +36,7 @@ export default function SessionsSettingsScreen() {
     mutationFn: () => authApi.revokeOtherSessions(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['auth-sessions'] });
-      Alert.alert('Signed Out', 'All other active sessions were revoked.');
+      showToast('Signed Out', 'All other active sessions were revoked.', 'success');
     },
   });
 

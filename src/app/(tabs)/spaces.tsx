@@ -1,7 +1,6 @@
 import * as React from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Modal,
   Pressable,
@@ -25,12 +24,14 @@ import {
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { useToast } from '@/components/ui/Toast';
 import { spacesApi } from '@/lib/spaces-api';
 import type { Space, SpaceVisibility } from '@/types';
 
 export default function SpacesTabScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const [showCreate, setShowCreate] = React.useState(false);
   const [showJoin, setShowJoin] = React.useState(false);
 
@@ -60,7 +61,7 @@ export default function SpacesTabScreen() {
       router.push(`/spaces/${created.space.id}`);
     },
     onError: (err: Error) => {
-      Alert.alert('Could not create space', err.message || 'Please try again.');
+      showToast('Could not create space', err.message || 'Please try again.', 'error');
     },
   });
 
@@ -76,7 +77,7 @@ export default function SpacesTabScreen() {
       router.push(`/spaces/${res.space.id}`);
     },
     onError: (err: Error) => {
-      Alert.alert('Invalid invite', err.message || 'Could not join space.');
+      showToast('Invalid invite', err.message || 'Could not join space.', 'error');
     },
   });
 

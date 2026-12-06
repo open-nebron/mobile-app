@@ -1,10 +1,8 @@
 import * as React from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
-  Switch,
   Text,
   View,
 } from 'react-native';
@@ -14,6 +12,9 @@ import { ArrowLeft } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/CustomSheet';
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
+import { useToast } from '@/components/ui/Toast';
 import { profileApi } from '@/lib/profile-api';
 import { useProfile } from '@/hooks/useProfile';
 import type { MessageRequestPolicy, PrivacyVisibility } from '@/types';
@@ -29,7 +30,9 @@ const VISIBILITY: PrivacyVisibility[] = ['everyone', 'contacts', 'nobody'];
 export default function PrivacySettingsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const { data: profile } = useProfile();
+  const [confirmPrivateOpen, setConfirmPrivateOpen] = React.useState(false);
 
   const privacyQuery = useQuery({
     queryKey: ['privacy', 'me'],
@@ -48,7 +51,7 @@ export default function PrivacySettingsScreen() {
       queryClient.invalidateQueries({ queryKey: ['profile', 'me'] });
     },
     onError: (err: Error) => {
-      Alert.alert('Update failed', err.message || 'Could not save privacy setting.');
+      showToast('Update failed', err.message || 'Could not save privacy setting.', 'error');
     },
   });
 
@@ -68,17 +71,7 @@ export default function PrivacySettingsScreen() {
 
   const handleTogglePrivate = (nextVal: boolean) => {
     if (nextVal && profile?.enableCreatorStudio) {
-      Alert.alert(
-        'Switch to Private Account?',
-        'Making your account private automatically disables Creator Studio and pauses new impression analytics.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Make Private',
-            onPress: () => updateProfileMutation.mutate({ isPrivate: true }),
-          },
-        ]
-      );
+      setConfirmPrivateOpen(true);
       return;
     }
     updateProfileMutation.mutate({ isPrivate: nextVal });
@@ -107,7 +100,7 @@ export default function PrivacySettingsScreen() {
               Only approved followers can see your posts. Creator Studio stays disabled while private.
             </Text>
           </View>
-          <Switch
+          <ToggleSwitch
             value={Boolean(profile?.isPrivate)}
             onValueChange={handleTogglePrivate}
             disabled={updateProfileMutation.isPending}
@@ -182,7 +175,7 @@ export default function PrivacySettingsScreen() {
 
             <View className="flex-row items-center justify-between pt-2 border-t border-zinc-200 dark:border-zinc-800">
               <Text className="text-sm text-zinc-900 dark:text-zinc-100">Send Read Receipts</Text>
-              <Switch
+              <ToggleSwitch
                 value={privacy.sendReadReceipts}
                 onValueChange={(val) => updatePrivacyMutation.mutate({ sendReadReceipts: val })}
               />
@@ -225,6 +218,15 @@ export default function PrivacySettingsScreen() {
           )}
         </View>
       </ScrollView>
+
+      <ConfirmModal
+        visible={confirmPrivateOpen}
+        title="Switch to Private Account?"
+        message="Making your account private automatically disables Creator Studio and pauses new impression analytics."
+        confirmLabel="Make Private"
+        onConfirm={() => updateProfileMutation.mutate({ isPrivate: true })}
+        onClose={() => setConfirmPrivateOpen(false)}
+      />
     </Screen>
   );
 }

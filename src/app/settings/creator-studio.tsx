@@ -1,10 +1,13 @@
 import * as React from 'react';
-import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, BarChart3, Lock } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/CustomSheet';
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
+import { useToast } from '@/components/ui/Toast';
 import { isCreatorStudioEligible } from '@/lib/analytics-api';
 import { profileApi } from '@/lib/profile-api';
 import { useProfile } from '@/hooks/useProfile';
@@ -12,7 +15,9 @@ import { useProfile } from '@/hooks/useProfile';
 export default function CreatorStudioSettingsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const { data: profile } = useProfile();
+  const [confirmDisableOpen, setConfirmDisableOpen] = React.useState(false);
 
   const toggleMutation = useMutation({
     mutationFn: (enabled: boolean) => profileApi.updateProfile({ enableCreatorStudio: enabled }),
@@ -21,31 +26,21 @@ export default function CreatorStudioSettingsScreen() {
       queryClient.invalidateQueries({ queryKey: ['analytics'] });
     },
     onError: (err: Error) => {
-      Alert.alert('Update failed', err.message || 'Could not update Creator Studio.');
+      showToast('Update failed', err.message || 'Could not update Creator Studio.', 'error');
     },
   });
 
   const handleToggle = (nextVal: boolean) => {
     if (profile?.isPrivate) {
-      Alert.alert(
+      showToast(
         'Private Account',
-        'Creator Studio is unavailable while your account is set to private.'
+        'Creator Studio is unavailable while your account is set to private.',
+        'error'
       );
       return;
     }
     if (!nextVal) {
-      Alert.alert(
-        'Disable Creator Studio?',
-        'Your Creator Studio dashboard will be hidden. Existing public impression history stays preserved if you re-enable later.',
-        [
-          { text: 'Keep Enabled', style: 'cancel' },
-          {
-            text: 'Disable',
-            style: 'destructive',
-            onPress: () => toggleMutation.mutate(false),
-          },
-        ]
-      );
+      setConfirmDisableOpen(true);
       return;
     }
     toggleMutation.mutate(true);
@@ -101,7 +96,7 @@ export default function CreatorStudioSettingsScreen() {
               </Text>
             </View>
           </View>
-          <Switch
+          <ToggleSwitch
             value={eligible}
             onValueChange={handleToggle}
             disabled={isPrivate || toggleMutation.isPending}
@@ -116,6 +111,17 @@ export default function CreatorStudioSettingsScreen() {
           />
         ) : null}
       </ScrollView>
+
+      <ConfirmModal
+        visible={confirmDisableOpen}
+        title="Disable Creator Studio?"
+        message="Your Creator Studio dashboard will be hidden. Existing public impression history stays preserved if you re-enable later."
+        confirmLabel="Disable"
+        cancelLabel="Keep Enabled"
+        destructive
+        onConfirm={() => toggleMutation.mutate(false)}
+        onClose={() => setConfirmDisableOpen(false)}
+      />
     </Screen>
   );
 }

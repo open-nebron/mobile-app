@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Alert, Image, Pressable, Share, Text, View } from 'react-native';
+import { Image, Pressable, Share, Text, View } from 'react-native';
 import { formatDistanceToNowStrict } from 'date-fns';
 import {
   BadgeCheck,
@@ -8,8 +8,11 @@ import {
   MessageCircle,
   MoreHorizontal,
   Share2,
+  Trash2,
+  VolumeX,
 } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
+import { ActionSheetModal, type CustomSheetAction } from '@/components/ui/CustomSheet';
 import { Badge } from '@/components/ui/Card';
 import type { Post } from '@/types';
 
@@ -34,27 +37,52 @@ export function PostCard({
   onDeletePost,
   onMuteAuthor,
 }: PostCardProps) {
+  const [optionsOpen, setOptionsOpen] = React.useState(false);
+  const [liked, setLiked] = React.useState(Boolean(post.likedByViewer));
+  const [likeCount, setLikeCount] = React.useState(post.likeCount ?? 0);
+  const [saved, setSaved] = React.useState(Boolean(post.savedByViewer));
+
+  React.useEffect(() => {
+    setLiked(Boolean(post.likedByViewer));
+    setLikeCount(post.likeCount ?? 0);
+    setSaved(Boolean(post.savedByViewer));
+  }, [post.id, post.likedByViewer, post.likeCount, post.savedByViewer]);
+
   const authorName = post.author?.name || post.author?.username || 'Nebron User';
   const timeAgo = post.createdAt
     ? formatDistanceToNowStrict(new Date(post.createdAt), { addSuffix: true })
     : '';
 
-  const handleMore = () => {
-    const actions: Array<{ text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }> = [];
+  const sheetActions = React.useMemo<CustomSheetAction[]>(() => {
+    const actions: CustomSheetAction[] = [];
     if (isOwnPost && onDeletePost) {
       actions.push({
-        text: 'Delete post',
-        style: 'destructive',
+        label: 'Delete post',
+        destructive: true,
+        icon: <Trash2 size={16} color="#ef4444" />,
         onPress: () => onDeletePost(post.id),
       });
     } else if (onMuteAuthor && post.author?.userId) {
       actions.push({
-        text: `Mute @${post.author.username}`,
+        label: `Mute @${post.author.username}`,
+        icon: <VolumeX size={16} color="#71717a" />,
         onPress: () => onMuteAuthor(post.author.userId),
       });
     }
-    actions.push({ text: 'Cancel', style: 'cancel' });
-    Alert.alert('Post options', undefined, actions);
+    return actions;
+  }, [isOwnPost, onDeletePost, onMuteAuthor, post.author?.userId, post.author?.username, post.id]);
+
+  const handlePressLike = () => {
+    const nextLiked = !liked;
+    setLiked(nextLiked);
+    setLikeCount((c) => Math.max(0, c + (nextLiked ? 1 : -1)));
+    onToggleLike({ ...post, likedByViewer: liked, likeCount });
+  };
+
+  const handlePressSave = () => {
+    const nextSaved = !saved;
+    setSaved(nextSaved);
+    onToggleSave({ ...post, savedByViewer: saved });
   };
 
   const handleShare = async () => {
@@ -96,9 +124,11 @@ export function PostCard({
 
         <View className="flex-row items-center gap-2">
           {post.reasonLabel && <Badge label={post.reasonLabel} />}
-          <Pressable onPress={handleMore} className="p-1.5 rounded-full">
-            <MoreHorizontal size={18} color="#71717a" />
-          </Pressable>
+          {sheetActions.length > 0 ? (
+            <Pressable onPress={() => setOptionsOpen(true)} className="p-1.5 rounded-full">
+              <MoreHorizontal size={18} color="#71717a" />
+            </Pressable>
+          ) : null}
         </View>
       </View>
 
@@ -129,22 +159,20 @@ export function PostCard({
       <View className="flex-row items-center justify-between pt-1">
         <View className="flex-row items-center gap-5">
           <Pressable
-            onPress={() => onToggleLike(post)}
+            onPress={handlePressLike}
             className="flex-row items-center gap-1.5 py-1"
           >
             <Heart
               size={19}
-              color={post.likedByViewer ? '#ef4444' : '#71717a'}
-              fill={post.likedByViewer ? '#ef4444' : 'transparent'}
+              color={liked ? '#ef4444' : '#71717a'}
+              fill={liked ? '#ef4444' : 'transparent'}
             />
             <Text
               className={`text-xs font-medium ${
-                post.likedByViewer
-                  ? 'text-red-500'
-                  : 'text-zinc-600 dark:text-zinc-400'
+                liked ? 'text-red-500' : 'text-zinc-600 dark:text-zinc-400'
               }`}
             >
-              {post.likeCount}
+              {likeCount}
             </Text>
           </Pressable>
 
@@ -168,14 +196,22 @@ export function PostCard({
           </Pressable>
         </View>
 
-        <Pressable onPress={() => onToggleSave(post)} className="p-1.5">
+        <Pressable onPress={handlePressSave} className="p-1.5">
           <Bookmark
             size={19}
-            color={post.savedByViewer ? '#18181b' : '#71717a'}
-            fill={post.savedByViewer ? '#71717a' : 'transparent'}
+            color={saved ? '#3b82f6' : '#71717a'}
+            fill={saved ? '#3b82f6' : 'transparent'}
           />
         </Pressable>
       </View>
+
+      <ActionSheetModal
+        visible={optionsOpen}
+        title="Post options"
+        subtitle={`@${post.author?.username || 'user'}`}
+        actions={sheetActions}
+        onClose={() => setOptionsOpen(false)}
+      />
     </View>
   );
 }
