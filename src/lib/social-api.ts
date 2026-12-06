@@ -1,0 +1,227 @@
+import type {
+  Comment,
+  Post,
+  PostImageUploadUrlResponseLike,
+  RecommendedFeedResponse,
+  TrendingHashtag,
+  UserFollowItem,
+} from './social-types-aux';
+import { apiRequest } from './api-client';
+import { normalizeAssetMime, uploadPresignedAsset, type MobileFileAsset } from './upload-helper';
+import { useServerStore } from '@/stores/server-store';
+
+export const socialApi = {
+  async getFeed(
+    params: { limit?: number; before?: string } = {}
+  ): Promise<{ data: Post[]; hasMore: boolean }> {
+    const sp = new URLSearchParams();
+    if (params.limit) sp.set('limit', String(params.limit));
+    if (params.before) sp.set('before', params.before);
+    const q = sp.toString() ? `?${sp.toString()}` : '';
+    return apiRequest<{ data: Post[]; hasMore: boolean }>('core', `/feed${q}`);
+  },
+
+  async getRecommendedFeed(
+    cursor?: string,
+    limit: number = 20
+  ): Promise<RecommendedFeedResponse> {
+    const sp = new URLSearchParams();
+    sp.set('limit', String(limit));
+    if (cursor) sp.set('before', cursor);
+    return apiRequest<RecommendedFeedResponse>(
+      'recommendation',
+      `/recommendations/feed?${sp.toString()}`
+    );
+  },
+
+  async getPopularPosts(limit: number = 20): Promise<Post[]> {
+    return apiRequest<Post[]>('core', `/posts/popular?limit=${limit}`);
+  },
+
+  async createPost(payload: { body: string; imageKey?: string | null }): Promise<Post> {
+    return apiRequest<Post>('core', '/posts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deletePost(id: string): Promise<void> {
+    return apiRequest<void>('core', `/posts/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async likePost(id: string): Promise<void> {
+    return apiRequest<void>('core', `/posts/${encodeURIComponent(id)}/like`, {
+      method: 'POST',
+    });
+  },
+
+  async unlikePost(id: string): Promise<void> {
+    return apiRequest<void>('core', `/posts/${encodeURIComponent(id)}/like`, {
+      method: 'DELETE',
+    });
+  },
+
+  async savePost(id: string): Promise<void> {
+    return apiRequest<void>('core', `/posts/${encodeURIComponent(id)}/save`, {
+      method: 'POST',
+    });
+  },
+
+  async unsavePost(id: string): Promise<void> {
+    return apiRequest<void>('core', `/posts/${encodeURIComponent(id)}/save`, {
+      method: 'DELETE',
+    });
+  },
+
+  async sharePost(id: string): Promise<{ url: string; shareCount: number }> {
+    return apiRequest<{ url: string; shareCount: number }>(
+      'core',
+      `/posts/${encodeURIComponent(id)}/share`,
+      { method: 'POST' }
+    );
+  },
+
+  async getComments(
+    postId: string,
+    params: { limit?: number; before?: string; sort?: 'top' | 'new' } = {}
+  ): Promise<Comment[]> {
+    const sp = new URLSearchParams();
+    if (params.limit) sp.set('limit', String(params.limit));
+    if (params.before) sp.set('before', params.before);
+    if (params.sort) sp.set('sort', params.sort);
+    const q = sp.toString() ? `?${sp.toString()}` : '';
+    return apiRequest<Comment[]>(
+      'core',
+      `/posts/${encodeURIComponent(postId)}/comments${q}`
+    );
+  },
+
+  async createComment(
+    postId: string,
+    body: string,
+    parentCommentId?: string | null
+  ): Promise<Comment> {
+    return apiRequest<Comment>('core', `/posts/${encodeURIComponent(postId)}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(
+        parentCommentId ? { body, parentCommentId } : { body }
+      ),
+    });
+  },
+
+  async likeComment(commentId: string): Promise<void> {
+    return apiRequest<void>('core', `/comments/${encodeURIComponent(commentId)}/like`, {
+      method: 'POST',
+    });
+  },
+
+  async unlikeComment(commentId: string): Promise<void> {
+    return apiRequest<void>('core', `/comments/${encodeURIComponent(commentId)}/like`, {
+      method: 'DELETE',
+    });
+  },
+
+  async deleteComment(commentId: string): Promise<void> {
+    return apiRequest<void>('core', `/comments/${encodeURIComponent(commentId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async getPostImageUploadUrl(
+    contentType: string,
+    contentLength: number
+  ): Promise<PostImageUploadUrlResponseLike> {
+    return apiRequest<PostImageUploadUrlResponseLike>('core', '/posts/image/upload-url', {
+      method: 'POST',
+      body: JSON.stringify({ contentType, contentLength }),
+    });
+  },
+
+  async confirmPostImage(
+    objectKey: string
+  ): Promise<{ verified: boolean; objectKey: string; url: string }> {
+    return apiRequest('core', '/posts/image/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ objectKey }),
+    });
+  },
+
+  async uploadPostImageAsset(
+    asset: MobileFileAsset
+  ): Promise<{ objectKey: string; url: string }> {
+    const contentType = normalizeAssetMime(asset);
+    const contentLength = asset.fileSize && asset.fileSize > 0 ? asset.fileSize : 1024;
+    const slot = await this.getPostImageUploadUrl(contentType, contentLength);
+    await uploadPresignedAsset(slot, asset, useServerStore.getState().config);
+    const confirmed = await this.confirmPostImage(slot.objectKey);
+    return { objectKey: slot.objectKey, url: confirmed.url };
+  },
+
+  async submitFeedFeedback(payload: {
+    targetType: 'post' | 'reel' | 'author';
+    targetId: string;
+    reason: 'not_interested' | 'show_fewer_like_this' | 'mute_author';
+  }): Promise<void> {
+    return apiRequest<void>('recommendation', '/recommendations/feedback', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async searchUsers(q: string, limit: number = 15): Promise<UserFollowItem[]> {
+    const trimmed = q.trim();
+    if (!trimmed) return [];
+    const res = await apiRequest<{ users?: UserFollowItem[] } | UserFollowItem[]>(
+      'core',
+      `/users/search?q=${encodeURIComponent(trimmed)}&limit=${limit}`
+    );
+    return Array.isArray(res) ? res : res?.users || [];
+  },
+
+  async getTrendingHashtags(limit: number = 12): Promise<TrendingHashtag[]> {
+    return apiRequest<TrendingHashtag[]>('core', `/hashtags/trending?limit=${limit}`);
+  },
+
+  async getHashtagPosts(
+    tag: string,
+    params: { limit?: number; tab?: 'top' | 'recent' | 'media' } = {}
+  ): Promise<{ tag: string; postCount: number; data: Post[]; hasMore: boolean }> {
+    const normalized = tag.replace(/^#/, '').trim().toLowerCase();
+    const sp = new URLSearchParams();
+    if (params.limit) sp.set('limit', String(params.limit));
+    if (params.tab) sp.set('tab', params.tab);
+    const q = sp.toString() ? `?${sp.toString()}` : '';
+    return apiRequest('core', `/hashtags/${encodeURIComponent(normalized)}/posts${q}`);
+  },
+
+  async getUserPosts(userId: string, limit: number = 20): Promise<Post[]> {
+    return apiRequest<Post[]>('core', `/users/${encodeURIComponent(userId)}/posts?limit=${limit}`);
+  },
+
+  async getSavedPosts(limit: number = 20): Promise<Post[]> {
+    return apiRequest<Post[]>('core', `/users/me/saved/posts?limit=${limit}`);
+  },
+
+  async followUser(userId: string, source = 'profile'): Promise<void> {
+    await apiRequest('core', `/users/${encodeURIComponent(userId)}/follow`, {
+      method: 'POST',
+      headers: { 'X-Follow-Source': source },
+    });
+  },
+
+  async unfollowUser(userId: string): Promise<void> {
+    await apiRequest('core', `/users/${encodeURIComponent(userId)}/follow`, {
+      method: 'DELETE',
+    });
+  },
+
+  async getFollowers(userId: string, limit: number = 30): Promise<UserFollowItem[]> {
+    return apiRequest<UserFollowItem[]>('core', `/users/${encodeURIComponent(userId)}/followers?limit=${limit}`);
+  },
+
+  async getFollowing(userId: string, limit: number = 30): Promise<UserFollowItem[]> {
+    return apiRequest<UserFollowItem[]>('core', `/users/${encodeURIComponent(userId)}/following?limit=${limit}`);
+  },
+};

@@ -180,3 +180,42 @@ export interface ApiErrorPayload {
   message?: string;
   code?: string;
 }
+
+export type StoryMediaType = 'image' | 'video';
+
+export interface StoryItem {
+  id: string;
+  authorId: string;
+  mediaUrl: string;
+  mediaType: StoryMediaType;
+  thumbnailUrl?: string | null;
+  duration: number;
+  caption: string | null;
+  viewedByMe: boolean;
+  viewerCount?: number;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface StoryGroup {
+  userId: string;
+  username: string;
+  name: string | null;
+  avatarUrl: string | null;
+  verified?: boolean;
+  isMine: boolean;
+  stories: StoryItem[];
+  hasUnviewed: boolean;
+}
+
+export interface StoriesFeedResponse {
+  groups: StoryGroup[];
+}
+
+export interface RecommendedFeedResponse {
+  data: Post[];
+  hasMore: boolean;
+  cursor: string | null;
+  isColdStart: boolean;
+}
+
