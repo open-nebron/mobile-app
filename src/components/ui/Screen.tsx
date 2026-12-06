@@ -1,6 +1,7 @@
 import * as React from 'react';
-import { KeyboardAvoidingView, Platform, View, type ViewProps } from 'react-native';
+import { View, type ViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardShiftView } from './KeyboardShiftView';
 
 export interface ScreenProps extends ViewProps {
   children: React.ReactNode;
@@ -28,12 +29,7 @@ export function Screen({
       className="flex-1 bg-zinc-50 dark:bg-zinc-950"
     >
       {keyboardAvoiding ? (
-        <KeyboardAvoidingView
-          className="flex-1"
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
-          {content}
-        </KeyboardAvoidingView>
+        <KeyboardShiftView mode="screen">{content}</KeyboardShiftView>
       ) : (
         content
       )}

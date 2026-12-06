@@ -2,8 +2,6 @@ import * as React from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   Text,
   TextInput,
@@ -15,6 +13,7 @@ import { formatDistanceToNowStrict } from 'date-fns';
 import { ArrowLeft, Heart, Send } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
+import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { PostCard } from '@/components/feed/PostCard';
 import { useProfile } from '@/hooks/useProfile';
 import { socialApi } from '@/lib/social-api';
@@ -105,10 +104,7 @@ export default function PostDetailScreen() {
         <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Post</Text>
       </View>
 
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardShiftView mode="screen">
         {postQuery.isLoading ? (
           <View className="flex-1 items-center justify-center">
             <ActivityIndicator />
@@ -121,6 +117,8 @@ export default function PostDetailScreen() {
           <FlatList
             data={commentsQuery.data || []}
             keyExtractor={(c) => c.id}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             ListHeaderComponent={
               <PostCard
                 post={post}
@@ -223,7 +221,7 @@ export default function PostDetailScreen() {
             </Pressable>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardShiftView>
     </Screen>
   );
 }

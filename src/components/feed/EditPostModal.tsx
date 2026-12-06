@@ -3,6 +3,7 @@ import { Image, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react-native';
 import { Button } from '@/components/ui/Button';
+import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { useToast } from '@/components/ui/Toast';
 import { socialApi } from '@/lib/social-api';
 import type { Post } from '@/types';
@@ -58,7 +59,7 @@ export function EditPostModal({
 
   return (
     <Modal visible={Boolean(post)} transparent animationType="slide" onRequestClose={onClose}>
-      <View className="flex-1 justify-end bg-black/60">
+      <KeyboardShiftView mode="modal" className="justify-end bg-black/60">
         <View className="rounded-t-3xl border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 pb-8">
           <View className="flex-row items-center justify-between mb-4">
             <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">Edit post</Text>
@@ -100,7 +101,7 @@ export function EditPostModal({
             />
           </View>
         </View>
-      </View>
+      </KeyboardShiftView>
     </Modal>
   );
 }

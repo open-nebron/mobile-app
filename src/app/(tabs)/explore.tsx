@@ -369,6 +369,8 @@ export default function ExploreTabScreen() {
         <FlatList
           data={searchPosts}
           keyExtractor={(item) => item.id}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           renderItem={renderPostItem}
           refreshControl={
             <RefreshControl
@@ -459,6 +461,8 @@ export default function ExploreTabScreen() {
         <FlatList
           data={suggestions}
           keyExtractor={(item) => item.userId}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           contentContainerStyle={{ paddingTop: 12, paddingBottom: 32 }}
           refreshControl={
             <RefreshControl
@@ -533,6 +537,8 @@ export default function ExploreTabScreen() {
         <FlatList
           data={tags}
           keyExtractor={(item) => item.tag}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           contentContainerStyle={{ paddingTop: 12, paddingBottom: 32 }}
           refreshControl={
             <RefreshControl
@@ -593,6 +599,8 @@ export default function ExploreTabScreen() {
         <FlatList
           data={list}
           keyExtractor={(item) => item.id}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           contentContainerStyle={{ paddingTop: 12, paddingBottom: 32 }}
           refreshControl={
             <RefreshControl
@@ -683,6 +691,8 @@ export default function ExploreTabScreen() {
               data={reels}
               keyExtractor={(r) => r.id}
               numColumns={2}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               columnWrapperStyle={{ gap: 12, paddingHorizontal: 16 }}
               contentContainerStyle={{ paddingTop: 12, paddingBottom: 32, gap: 12 }}
               refreshControl={
@@ -725,6 +735,8 @@ export default function ExploreTabScreen() {
           <FlatList
             data={posts}
             keyExtractor={(item) => item.id}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             renderItem={renderPostItem}
             viewabilityConfig={viewabilityConfig}
             onViewableItemsChanged={onViewableItemsChanged}
@@ -761,6 +773,10 @@ export default function ExploreTabScreen() {
       <FlatList
         data={forYouPosts}
         keyExtractor={(item) => item.id}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        windowSize={5}
+        maxToRenderPerBatch={4}
         renderItem={renderPostItem}
         viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={onViewableItemsChanged}

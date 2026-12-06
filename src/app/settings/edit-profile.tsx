@@ -97,7 +97,7 @@ export default function EditProfileScreen() {
   }
 
   return (
-    <Screen edges={['top', 'bottom']}>
+    <Screen keyboardAvoiding edges={['top', 'bottom']}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
         <View className="flex-row items-center gap-3">
           <Pressable onPress={() => router.back()} className="p-1">
@@ -113,7 +113,12 @@ export default function EditProfileScreen() {
         />
       </View>
 
-      <ScrollView className="flex-1 px-4 pt-6" contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView
+        className="flex-1 px-4 pt-6"
+        contentContainerStyle={{ paddingBottom: 40 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         <View className="items-center mb-6">
           <Pressable
             onPress={() => {

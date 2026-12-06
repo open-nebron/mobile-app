@@ -13,6 +13,7 @@ import { Check, Search, Users, X } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/CustomSheet';
+import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { useToast } from '@/components/ui/Toast';
 import { chatApi } from '@/lib/chat-api';
 import { ApiError } from '@/lib/api-client';
@@ -125,7 +126,7 @@ export function ForwardMessageModal({ message, onClose }: ForwardMessageModalPro
 
   return (
     <Modal visible={Boolean(message)} transparent animationType="slide" onRequestClose={onClose}>
-      <View className="flex-1 justify-end bg-black/60">
+      <KeyboardShiftView mode="modal" className="justify-end bg-black/60">
         <View className="h-[80%] rounded-t-3xl border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 pb-6 gap-3">
           <View className="flex-row items-center justify-between">
             <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -171,6 +172,8 @@ export function ForwardMessageModal({ message, onClose }: ForwardMessageModalPro
             <FlatList
               data={filtered}
               keyExtractor={(c: Conversation) => c.id}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               className="flex-1"
               renderItem={({ item }) => (
                 <ForwardRow
@@ -189,7 +192,7 @@ export function ForwardMessageModal({ message, onClose }: ForwardMessageModalPro
             onPress={() => void performForward()}
           />
         </View>
-      </View>
+      </KeyboardShiftView>
 
       <ConfirmModal
         visible={encryptConfirmVisible}

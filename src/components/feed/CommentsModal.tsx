@@ -2,9 +2,7 @@ import * as React from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   Text,
   TextInput,
@@ -14,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { Heart, Send, X } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
+import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { reelsApi } from '@/lib/reels-api';
 import { socialApi } from '@/lib/social-api';
 import type { Comment, Post } from '@/types';
@@ -82,9 +81,9 @@ export function CommentsModal({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        className="flex-1 bg-zinc-50 dark:bg-zinc-950"
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      <KeyboardShiftView
+        mode="modal"
+        className="bg-zinc-50 dark:bg-zinc-950"
       >
         <View className="pt-12 pb-3 px-4 border-b border-zinc-200 dark:border-zinc-800 flex-row items-center justify-between bg-white dark:bg-zinc-950">
           <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -103,6 +102,8 @@ export function CommentsModal({
           <FlatList
             data={comments}
             keyExtractor={(item) => item.id}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             contentContainerClassName="p-4 gap-4"
             ListEmptyComponent={
               <Text className="text-center text-sm text-zinc-500 py-10">
@@ -191,7 +192,7 @@ export function CommentsModal({
             </Pressable>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardShiftView>
     </Modal>
   );
 }

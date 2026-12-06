@@ -14,6 +14,7 @@ import { Check, Plus, Share2, Trash2, X } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/CustomSheet';
+import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { useToast } from '@/components/ui/Toast';
 import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
 import { spacesApi } from '@/lib/spaces-api';
@@ -104,7 +105,7 @@ export function SpaceAdminModal({
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View className="flex-1 justify-end bg-black/65">
+      <KeyboardShiftView mode="modal" className="justify-end bg-black/65">
         <View className="h-[82%] rounded-t-3xl border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
           <View className="flex-row items-center justify-between px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
             <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -140,7 +141,12 @@ export function SpaceAdminModal({
               })}
           </View>
 
-          <ScrollView className="flex-1 px-5 pt-4" contentContainerStyle={{ paddingBottom: 32 }}>
+          <ScrollView
+            className="flex-1 px-5 pt-4"
+            contentContainerStyle={{ paddingBottom: 32 }}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+          >
             {tab === 'overview' ? (
               <View>
                 <View className="flex-row items-center gap-3 mb-4">
@@ -366,7 +372,7 @@ export function SpaceAdminModal({
             ) : null}
           </ScrollView>
         </View>
-      </View>
+      </KeyboardShiftView>
 
       <ConfirmModal
         visible={confirmDeleteOpen}

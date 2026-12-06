@@ -2,9 +2,7 @@ import * as React from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   Text,
   TextInput,
@@ -14,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { MessageSquare, Send, X } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
+import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { useToast } from '@/components/ui/Toast';
 import { chatApi } from '@/lib/chat-api';
 import { getWsClient } from '@/hooks/useWs';
@@ -29,6 +28,7 @@ export function ThreadChatModal({
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [body, setBody] = React.useState('');
+  const listRef = React.useRef<FlatList<ChatMessage>>(null);
 
   const convId = thread?.threadConversationId || null;
 
@@ -66,9 +66,10 @@ export function ThreadChatModal({
 
   return (
     <Modal visible={Boolean(thread)} animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        className="flex-1 bg-zinc-50 dark:bg-zinc-950"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <KeyboardShiftView
+        mode="modal"
+        className="bg-zinc-50 dark:bg-zinc-950"
+        onKeyboardShow={() => listRef.current?.scrollToEnd({ animated: true })}
       >
         <View className="pt-12 pb-3 px-4 border-b border-zinc-200 dark:border-zinc-800 flex-row items-center justify-between bg-white dark:bg-zinc-950">
           <View className="flex-row items-center gap-2 flex-1 mr-2">
@@ -98,8 +99,11 @@ export function ThreadChatModal({
           </View>
         ) : (
           <FlatList
+            ref={listRef}
             data={messages}
             keyExtractor={(m: ChatMessage) => m.id}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             contentContainerStyle={{ padding: 16, gap: 14 }}
             ListHeaderComponent={
               thread?.starterMessage && !messages.some((m) => m.id === thread.starterMessage?.id) ? (
@@ -161,7 +165,7 @@ export function ThreadChatModal({
             <Send size={15} color="#3b82f6" />
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardShiftView>
     </Modal>
   );
 }

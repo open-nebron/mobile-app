@@ -1,8 +1,9 @@
 import * as React from 'react';
-import { Image, Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { ImagePlus, X } from 'lucide-react-native';
 import { Button } from '@/components/ui/Button';
+import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { socialApi } from '@/lib/social-api';
 import type { MobileFileAsset } from '@/lib/upload-helper';
 
@@ -66,7 +67,7 @@ export function CreatePostModal({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
+      <KeyboardShiftView mode="modal" className="bg-zinc-50 dark:bg-zinc-950">
         <View className="pt-12 pb-3 px-4 border-b border-zinc-200 dark:border-zinc-800 flex-row items-center justify-between bg-white dark:bg-zinc-950">
           <Pressable onPress={onClose} className="p-1">
             <X size={20} color="#71717a" />
@@ -82,7 +83,12 @@ export function CreatePostModal({
           />
         </View>
 
-        <View className="p-4 gap-4 flex-1">
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="p-4 gap-4"
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
           {error && (
             <View className="rounded-xl bg-red-500/10 border border-red-500/30 p-3">
               <Text className="text-xs text-red-500">{error}</Text>
@@ -125,8 +131,8 @@ export function CreatePostModal({
               Add Photo
             </Text>
           </Pressable>
-        </View>
-      </View>
+        </ScrollView>
+      </KeyboardShiftView>
     </Modal>
   );
 }

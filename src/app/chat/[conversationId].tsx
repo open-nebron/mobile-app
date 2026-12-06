@@ -3,9 +3,7 @@ import {
   ActivityIndicator,
   FlatList,
   Image,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   Share,
   Text,
@@ -55,6 +53,7 @@ import {
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import {
   ActionSheetModal,
   ConfirmModal,
@@ -779,9 +778,9 @@ export default function ChatRoomScreen() {
 
   return (
     <Screen edges={['top', 'bottom', 'left', 'right']}>
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      <KeyboardShiftView
+        mode="screen"
+        onKeyboardShow={() => listRef.current?.scrollToEnd({ animated: true })}
       >
         {/* Header matching Web ConversationHeader */}
         <View className="h-14 px-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between gap-2">
@@ -977,6 +976,8 @@ export default function ChatRoomScreen() {
               ref={listRef}
               data={messages}
               keyExtractor={(m) => m.id || m.clientId || String(Math.random())}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               contentContainerClassName="px-3 py-3"
               onScrollToIndexFailed={() => undefined}
               onScroll={(e) => {
@@ -1411,7 +1412,7 @@ export default function ChatRoomScreen() {
             </Pressable>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardShiftView>
 
       <ActionSheetModal
         visible={Boolean(actionMsg)}
@@ -1500,6 +1501,8 @@ export default function ChatRoomScreen() {
             <FlatList
               data={pinnedQuery.data?.data || []}
               keyExtractor={(m) => m.id}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               ListEmptyComponent={
                 <View className="py-16 items-center px-6">
                   <Text className="text-xs text-zinc-500">

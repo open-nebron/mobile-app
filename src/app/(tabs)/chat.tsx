@@ -33,6 +33,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ActionSheetModal, type CustomSheetAction } from '@/components/ui/CustomSheet';
+import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { useToast } from '@/components/ui/Toast';
 import { chatApi } from '@/lib/chat-api';
 import {
@@ -511,6 +512,10 @@ export default function ChatTabScreen() {
       <FlatList
         data={listData}
         keyExtractor={(item) => item.id}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        windowSize={7}
+        maxToRenderPerBatch={8}
         refreshControl={
           <RefreshControl
             refreshing={conversationsQuery.isRefetching || requestsQuery.isRefetching}
@@ -564,7 +569,7 @@ export default function ChatTabScreen() {
         animationType="slide"
         onRequestClose={() => setNewChatOpen(false)}
       >
-        <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
+        <KeyboardShiftView mode="modal" className="bg-zinc-50 dark:bg-zinc-950">
           <View className="pt-12 pb-3 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
             <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
               New Conversation
@@ -641,6 +646,8 @@ export default function ChatTabScreen() {
                 <FlatList
                   data={(userSearchQuery.data || []).filter((u) => u.userId !== profile?.userId)}
                   keyExtractor={(u) => u.userId}
+                  keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode="on-drag"
                   renderItem={({ item }) => {
                     const isSelected = selectedPeers.some((p) => p.userId === item.userId);
                     return (
@@ -685,7 +692,7 @@ export default function ChatTabScreen() {
               </>
             )}
           </View>
-        </View>
+        </KeyboardShiftView>
       </Modal>
 
       {/* Global Message Search Modal */}
@@ -694,7 +701,7 @@ export default function ChatTabScreen() {
         animationType="slide"
         onRequestClose={() => setGlobalSearchOpen(false)}
       >
-        <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
+        <KeyboardShiftView mode="modal" className="bg-zinc-50 dark:bg-zinc-950">
           <View className="pt-12 pb-3 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center gap-2">
             <View className="flex-1 flex-row items-center gap-2 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 px-3 py-2">
               <Search size={15} color="#71717a" />
@@ -720,6 +727,8 @@ export default function ChatTabScreen() {
             <FlatList
               data={globalSearchQuery.data || []}
               keyExtractor={(r: SearchMessageResult) => `${r.conversationId}-${r.id}`}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               ListEmptyComponent={
                 <View className="py-16 px-6 items-center">
                   <Text className="text-xs text-zinc-500 text-center">
@@ -751,7 +760,7 @@ export default function ChatTabScreen() {
               )}
             />
           )}
-        </View>
+        </KeyboardShiftView>
       </Modal>
 
       <ActionSheetModal

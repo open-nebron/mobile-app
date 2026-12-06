@@ -23,6 +23,7 @@ import {
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import {
   ActionSheetModal,
   ConfirmModal,
@@ -193,7 +194,7 @@ export function GroupSettingsModal({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View className="flex-1 bg-zinc-50 dark:bg-zinc-950">
+      <KeyboardShiftView mode="modal" className="bg-zinc-50 dark:bg-zinc-950">
         <View className="pt-12 pb-3 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
           <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
             Group Settings
@@ -266,6 +267,8 @@ export function GroupSettingsModal({
               <FlatList
                 data={members}
                 keyExtractor={(m) => m.userId}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
                 contentContainerClassName="p-4 gap-2"
                 renderItem={({ item }) => {
                   const name = item.profile?.name || item.profile?.username || 'Member';
@@ -422,7 +425,7 @@ export function GroupSettingsModal({
             onPress={() => setLeaveConfirm(true)}
           />
         </View>
-      </View>
+      </KeyboardShiftView>
 
       <ActionSheetModal
         visible={Boolean(actionMember)}

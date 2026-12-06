@@ -2,9 +2,7 @@ import * as React from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -12,6 +10,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
@@ -46,6 +46,7 @@ import {
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import {
   ActionSheetModal,
   ConfirmModal,
@@ -100,6 +101,21 @@ export default function SpaceChannelScreen() {
 
   const [showChannelsDrawer, setShowChannelsDrawer] = React.useState(false);
   const [showMembersDrawer, setShowMembersDrawer] = React.useState(false);
+  const messagesListRef = React.useRef<FlatList<ChatMessage>>(null);
+  const drawerSwipeGesture = React.useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetX([28, 160])
+        .failOffsetY([-18, 18])
+        .onEnd((e) => {
+          if (e.translationX > 65 || (e.velocityX > 550 && e.translationX > 24)) {
+            void Haptics.selectionAsync().catch(() => {});
+            setShowChannelsDrawer(true);
+          }
+        }),
+    [],
+  );
   const [showPinnedModal, setShowPinnedModal] = React.useState(false);
   const [showThreadsModal, setShowThreadsModal] = React.useState(false);
   const [showEncryptionInfo, setShowEncryptionInfo] = React.useState(false);
@@ -754,6 +770,8 @@ export default function SpaceChannelScreen() {
 
   return (
     <Screen edges={['top', 'bottom']}>
+      <GestureDetector gesture={drawerSwipeGesture}>
+      <View className="flex-1">
       {/* Top Channel Header */}
       <View className="flex-row items-center justify-between px-3 py-2.5 bg-white dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800">
         <View className="flex-row items-center gap-2 flex-1 mr-2">
@@ -906,9 +924,10 @@ export default function SpaceChannelScreen() {
           )}
         </View>
       ) : (
-        <KeyboardAvoidingView
-          className="flex-1 bg-zinc-50 dark:bg-zinc-900"
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        <KeyboardShiftView
+          mode="screen"
+          className="bg-zinc-50 dark:bg-zinc-900"
+          onKeyboardShow={() => messagesListRef.current?.scrollToEnd({ animated: true })}
         >
           {detailQuery.isLoading || messagesQuery.isLoading ? (
             <View className="flex-1 items-center justify-center">
@@ -922,9 +941,12 @@ export default function SpaceChannelScreen() {
             </View>
           ) : (
             <FlatList
+              ref={messagesListRef}
               data={messages}
               keyExtractor={(item) => item.id}
               renderItem={renderMessage}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               ListHeaderComponent={welcomeHeader}
               contentContainerStyle={{ paddingBottom: 16 }}
               onRefresh={() => {
@@ -983,8 +1005,10 @@ export default function SpaceChannelScreen() {
               </Pressable>
             </View>
           </View>
-        </KeyboardAvoidingView>
+        </KeyboardShiftView>
       )}
+      </View>
+      </GestureDetector>
 
       {/* Channel Drawer Modal */}
       <Modal
@@ -1321,7 +1345,7 @@ export default function SpaceChannelScreen() {
         animationType="slide"
         onRequestClose={() => setShowCreateChannel(false)}
       >
-        <View className="flex-1 justify-end bg-black/60">
+        <KeyboardShiftView mode="modal" className="justify-end bg-black/60">
           <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
             <View className="flex-row items-center justify-between mb-4">
               <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -1378,7 +1402,7 @@ export default function SpaceChannelScreen() {
               onPress={() => createChannelMutation.mutate()}
             />
           </View>
-        </View>
+        </KeyboardShiftView>
       </Modal>
 
       {/* Create Category Modal */}
@@ -1388,7 +1412,7 @@ export default function SpaceChannelScreen() {
         animationType="slide"
         onRequestClose={() => setShowCreateCategory(false)}
       >
-        <View className="flex-1 justify-end bg-black/60">
+        <KeyboardShiftView mode="modal" className="justify-end bg-black/60">
           <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
             <View className="flex-row items-center justify-between mb-4">
               <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -1411,7 +1435,7 @@ export default function SpaceChannelScreen() {
               onPress={() => createCategoryMutation.mutate()}
             />
           </View>
-        </View>
+        </KeyboardShiftView>
       </Modal>
 
       {/* Edit Nickname Modal */}
@@ -1421,7 +1445,7 @@ export default function SpaceChannelScreen() {
         animationType="slide"
         onRequestClose={() => setShowNicknameModal(false)}
       >
-        <View className="flex-1 justify-end bg-black/60">
+        <KeyboardShiftView mode="modal" className="justify-end bg-black/60">
           <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
             <View className="flex-row items-center justify-between mb-4">
               <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -1454,7 +1478,7 @@ export default function SpaceChannelScreen() {
               }}
             />
           </View>
-        </View>
+        </KeyboardShiftView>
       </Modal>
 
       {/* New Forum Post Modal */}
@@ -1464,7 +1488,7 @@ export default function SpaceChannelScreen() {
         animationType="slide"
         onRequestClose={() => setShowNewForumPost(false)}
       >
-        <View className="flex-1 justify-end bg-black/60">
+        <KeyboardShiftView mode="modal" className="justify-end bg-black/60">
           <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
             <View className="flex-row items-center justify-between mb-4">
               <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -1502,7 +1526,7 @@ export default function SpaceChannelScreen() {
               onPress={() => createForumPostMutation.mutate()}
             />
           </View>
-        </View>
+        </KeyboardShiftView>
       </Modal>
 
       {/* Custom Sheets & Modals */}

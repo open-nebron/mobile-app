@@ -1,31 +1,109 @@
-import { Tabs } from 'expo-router';
-import { useColorScheme } from 'react-native';
+import { useEffect, useMemo, useRef } from 'react';
+import { Tabs, usePathname, useRouter } from 'expo-router';
+import { Animated, useColorScheme } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import * as Haptics from 'expo-haptics';
 import { Compass, Film, Home, Layers, MessageSquare } from 'lucide-react-native';
 import { useWsConnection } from '@/hooks/useWs';
+
+const TAB_ROUTES = ['/', '/explore', '/reels', '/spaces', '/chat'] as const;
+
+function resolveTabIndex(pathname: string): number {
+  const normalized = pathname === '' || pathname === '/index' ? '/' : pathname;
+  const idx = TAB_ROUTES.indexOf(normalized as (typeof TAB_ROUTES)[number]);
+  return idx >= 0 ? idx : 0;
+}
 
 export default function TabsLayout() {
   useWsConnection();
   const isDark = useColorScheme() === 'dark';
+  const pathname = usePathname();
+  const router = useRouter();
+  const translateX = useRef(new Animated.Value(0)).current;
+  const currentIndex = resolveTabIndex(pathname);
+  const currentIndexRef = useRef(currentIndex);
+
+  useEffect(() => {
+    currentIndexRef.current = currentIndex;
+  }, [currentIndex]);
+
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetX([-38, 38])
+        .failOffsetY([-18, 18])
+        .onUpdate((e) => {
+          const idx = currentIndexRef.current;
+          const atLeftEdge = idx <= 0 && e.translationX > 0;
+          const atRightEdge = idx >= TAB_ROUTES.length - 1 && e.translationX < 0;
+          const factor = atLeftEdge || atRightEdge ? 0.1 : 0.26;
+          const clamped = Math.max(-72, Math.min(72, e.translationX * factor));
+          translateX.setValue(clamped);
+        })
+        .onEnd((e) => {
+          const idx = currentIndexRef.current;
+          const swipedNext =
+            e.translationX < -65 || (e.velocityX < -550 && e.translationX < -24);
+          const swipedPrev =
+            e.translationX > 65 || (e.velocityX > 550 && e.translationX > 24);
+
+          if (swipedNext && idx < TAB_ROUTES.length - 1) {
+            void Haptics.selectionAsync().catch(() => {});
+            router.navigate(TAB_ROUTES[idx + 1]);
+          } else if (swipedPrev && idx > 0) {
+            void Haptics.selectionAsync().catch(() => {});
+            router.navigate(TAB_ROUTES[idx - 1]);
+          }
+
+          Animated.spring(translateX, {
+            toValue: 0,
+            useNativeDriver: true,
+            damping: 20,
+            stiffness: 260,
+            mass: 0.8,
+          }).start();
+        })
+        .onFinalize(() => {
+          Animated.spring(translateX, {
+            toValue: 0,
+            useNativeDriver: true,
+            damping: 20,
+            stiffness: 260,
+            mass: 0.8,
+          }).start();
+        }),
+    [router, translateX],
+  );
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: isDark ? '#f4f4f5' : '#18181b',
-        tabBarInactiveTintColor: isDark ? '#71717a' : '#71717a',
-        tabBarStyle: {
-          backgroundColor: isDark ? '#09090b' : '#ffffff',
-          borderTopColor: isDark ? '#27272a' : '#e4e4e7',
-          height: 60,
-          paddingBottom: 6,
-          paddingTop: 6,
-        },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '600',
-        },
-      }}
-    >
+    <GestureDetector gesture={panGesture}>
+      <Animated.View style={{ flex: 1, transform: [{ translateX }] }}>
+        <Tabs
+          screenListeners={{
+            tabPress: () => {
+              void Haptics.selectionAsync().catch(() => {});
+            },
+          }}
+          screenOptions={{
+            headerShown: false,
+            animation: 'shift',
+            tabBarHideOnKeyboard: true,
+            tabBarActiveTintColor: isDark ? '#f4f4f5' : '#18181b',
+            tabBarInactiveTintColor: isDark ? '#71717a' : '#71717a',
+            tabBarStyle: {
+              backgroundColor: isDark ? '#09090b' : '#ffffff',
+              borderTopColor: isDark ? '#27272a' : '#e4e4e7',
+              height: 60,
+              paddingBottom: 6,
+              paddingTop: 6,
+            },
+            tabBarLabelStyle: {
+              fontSize: 11,
+              fontWeight: '600',
+            },
+          }}
+        >
       <Tabs.Screen
         name="index"
         options={{
@@ -54,13 +132,15 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size }) => <Layers size={size} color={color} />,
         }}
       />
-      <Tabs.Screen
-        name="chat"
-        options={{
-          title: 'Messages',
-          tabBarIcon: ({ color, size }) => <MessageSquare size={size} color={color} />,
-        }}
-      />
-    </Tabs>
+          <Tabs.Screen
+            name="chat"
+            options={{
+              title: 'Messages',
+              tabBarIcon: ({ color, size }) => <MessageSquare size={size} color={color} />,
+            }}
+          />
+        </Tabs>
+      </Animated.View>
+    </GestureDetector>
   );
 }

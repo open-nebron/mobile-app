@@ -5,6 +5,7 @@ import {
   Dimensions,
   FlatList,
   Modal,
+  Platform,
   Pressable,
   Share,
   Text,
@@ -12,6 +13,7 @@ import {
   View,
   type GestureResponderEvent,
 } from 'react-native';
+import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import * as ImagePicker from 'expo-image-picker';
@@ -756,6 +758,10 @@ export default function ReelsTabScreen() {
           showsVerticalScrollIndicator={false}
           snapToInterval={slideHeight}
           decelerationRate="fast"
+          windowSize={3}
+          maxToRenderPerBatch={2}
+          initialNumToRender={1}
+          removeClippedSubviews={Platform.OS === 'android'}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
           onEndReached={() => {
@@ -828,7 +834,7 @@ export default function ReelsTabScreen() {
           if (!uploading) setUploadModalOpen(false);
         }}
       >
-        <View className="flex-1 justify-end bg-black/70">
+        <KeyboardShiftView mode="modal" className="justify-end bg-black/70">
           <View className="rounded-t-3xl border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 pb-8">
             <View className="flex-row items-center justify-between mb-4">
               <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -881,7 +887,7 @@ export default function ReelsTabScreen() {
               }}
             />
           </View>
-        </View>
+        </KeyboardShiftView>
       </Modal>
     </View>
   );

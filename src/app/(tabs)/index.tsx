@@ -290,6 +290,11 @@ export default function HomeTabScreen() {
           ref={listRef}
           data={posts}
           keyExtractor={(item) => item.id}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          windowSize={5}
+          maxToRenderPerBatch={4}
+          initialNumToRender={4}
           onScroll={(e) => {
             scrollYRef.current = e.nativeEvent.contentOffset.y;
           }}

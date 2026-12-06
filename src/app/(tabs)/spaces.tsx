@@ -24,6 +24,7 @@ import {
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Button } from '@/components/ui/Button';
+import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { useToast } from '@/components/ui/Toast';
 import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
 import { spacesApi } from '@/lib/spaces-api';
@@ -217,7 +218,7 @@ export default function SpacesTabScreen() {
         animationType="slide"
         onRequestClose={() => setShowCreate(false)}
       >
-        <View className="flex-1 justify-end bg-black/60">
+        <KeyboardShiftView mode="modal" className="justify-end bg-black/60">
           <View className="max-h-[88%] rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
             <View className="flex-row items-center justify-between mb-4">
               <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
@@ -228,7 +229,11 @@ export default function SpacesTabScreen() {
               </Pressable>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
               <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-2">
                 Template
               </Text>
@@ -341,7 +346,7 @@ export default function SpacesTabScreen() {
               />
             </ScrollView>
           </View>
-        </View>
+        </KeyboardShiftView>
       </Modal>
 
       {/* Join Modal */}
@@ -351,7 +356,7 @@ export default function SpacesTabScreen() {
         animationType="slide"
         onRequestClose={() => setShowJoin(false)}
       >
-        <View className="flex-1 justify-end bg-black/60">
+        <KeyboardShiftView mode="modal" className="justify-end bg-black/60">
           <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
             <View className="flex-row items-center justify-between mb-4">
               <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
@@ -381,7 +386,7 @@ export default function SpacesTabScreen() {
               onPress={() => joinMutation.mutate()}
             />
           </View>
-        </View>
+        </KeyboardShiftView>
       </Modal>
     </Screen>
   );
