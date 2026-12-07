@@ -153,4 +153,28 @@ describe('spacesApi', () => {
     ).toBe('https://demo.trycloudflare.com/nebron-media/x.png');
     expect(resolveSpaceIconUri({ name: 'A', iconKey: null, iconUrl: null }, gatewayCfg)).toBeNull();
   });
+
+  it('calls Space Web-parity admin, roles, bans, and channel edit endpoints', async () => {
+    apiRequestMock.mockResolvedValue({ space: { id: 's1', encrypted: true } });
+    await spacesApi.setSpaceEncryption('s1', true);
+    expect(apiRequestMock).toHaveBeenCalledWith('spaces', '/spaces/s1/encryption', {
+      method: 'POST',
+      body: JSON.stringify({ enabled: true }),
+    });
+
+    apiRequestMock.mockResolvedValue({ roles: [] });
+    await spacesApi.listRoles('s1');
+    expect(apiRequestMock).toHaveBeenCalledWith('spaces', '/spaces/s1/roles');
+
+    apiRequestMock.mockResolvedValue({ bans: [] });
+    await spacesApi.listBans('s1');
+    expect(apiRequestMock).toHaveBeenCalledWith('spaces', '/spaces/s1/bans');
+
+    apiRequestMock.mockResolvedValue({ channel: { id: 'ch1', name: 'mods' } });
+    await spacesApi.editChannel('s1', 'ch1', { name: 'mods', slowModeSeconds: 15 });
+    expect(apiRequestMock).toHaveBeenCalledWith('spaces', '/spaces/s1/channels/ch1', {
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'mods', slowModeSeconds: 15 }),
+    });
+  });
 });

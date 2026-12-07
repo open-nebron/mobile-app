@@ -142,6 +142,17 @@ export default function SpaceChannelScreen() {
   const [nicknameInput, setNicknameInput] = React.useState('');
 
   const [showNewForumPost, setShowNewForumPost] = React.useState(false);
+  const [editingChannel, setEditingChannel] = React.useState<SpaceChannel | null>(null);
+  const [editChName, setEditChName] = React.useState('');
+  const [editChTopic, setEditChTopic] = React.useState('');
+  const [editChSlowMode, setEditChSlowMode] = React.useState<number>(0);
+
+  const openEditChannelModal = (ch: SpaceChannel) => {
+    setEditingChannel(ch);
+    setEditChName(ch.name);
+    setEditChTopic(ch.topic || '');
+    setEditChSlowMode(ch.slowModeSeconds || 0);
+  };
   const [forumTitle, setForumTitle] = React.useState('');
   const [forumBody, setForumBody] = React.useState('');
   const [forumTagsRaw, setForumTagsRaw] = React.useState('');
@@ -558,6 +569,12 @@ export default function SpaceChannelScreen() {
       <Pressable
         key={ch.id}
         onPress={() => handleSelectChannel(ch)}
+        onLongPress={() => {
+          if (allowManageChannels) {
+            setShowChannelsDrawer(false);
+            openEditChannelModal(ch);
+          }
+        }}
         className={`mx-2 mb-0.5 flex-row items-center justify-between rounded-lg px-2.5 py-2 ${
           active ? 'bg-zinc-800' : 'active:bg-zinc-900'
         }`}
@@ -1570,6 +1587,7 @@ export default function SpaceChannelScreen() {
                   onPress: () => {
                     void spacesApi.banMember(spaceId!, modMember.userId).then(() => {
                       queryClient.invalidateQueries({ queryKey: ['space-members', spaceId] });
+                      queryClient.invalidateQueries({ queryKey: ['space-bans', spaceId] });
                       showToast('Member banned', undefined, 'success');
                     });
                   },
@@ -1619,6 +1637,121 @@ export default function SpaceChannelScreen() {
       ) : null}
 
       <ThreadChatModal thread={activeThread} onClose={() => setActiveThread(null)} />
+
+      {/* Edit Channel Modal */}
+      <Modal
+        visible={Boolean(editingChannel)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setEditingChannel(null)}
+      >
+        <KeyboardShiftView mode="modal" className="justify-end bg-black/60">
+          <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 gap-3">
+            <View className="flex-row items-center justify-between">
+              <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                Channel Settings
+              </Text>
+              <Pressable onPress={() => setEditingChannel(null)} className="p-1">
+                <X size={20} color="#71717a" />
+              </Pressable>
+            </View>
+
+            <View>
+              <Text className="text-xs font-medium text-zinc-500 mb-1">Channel Name</Text>
+              <TextInput
+                value={editChName}
+                onChangeText={setEditChName}
+                placeholder="channel-name"
+                placeholderTextColor="#71717a"
+                className="rounded-xl bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
+              />
+            </View>
+
+            <View>
+              <Text className="text-xs font-medium text-zinc-500 mb-1">Topic (optional)</Text>
+              <TextInput
+                value={editChTopic}
+                onChangeText={setEditChTopic}
+                placeholder="Channel topic..."
+                placeholderTextColor="#71717a"
+                className="rounded-xl bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
+              />
+            </View>
+
+            <View>
+              <Text className="text-xs font-medium text-zinc-500 mb-1.5">Slowmode</Text>
+              <View className="flex-row gap-2">
+                {[0, 5, 15, 30, 60].map((sec) => {
+                  const active = editChSlowMode === sec;
+                  return (
+                    <Pressable
+                      key={sec}
+                      onPress={() => setEditChSlowMode(sec)}
+                      className={`flex-1 rounded-xl py-2 items-center ${
+                        active ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-100 dark:bg-zinc-900'
+                      }`}
+                    >
+                      <Text
+                        className={`text-xs font-semibold ${
+                          active ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
+                        }`}
+                      >
+                        {sec === 0 ? 'Off' : `${sec}s`}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View className="flex-row gap-2.5 pt-2">
+              <Button
+                className="flex-1"
+                title="Save"
+                disabled={!editChName.trim()}
+                onPress={() => {
+                  if (!editingChannel || !spaceId) return;
+                  void spacesApi
+                    .editChannel(spaceId, editingChannel.id, {
+                      name: editChName.trim(),
+                      topic: editChTopic.trim() || null,
+                      slowModeSeconds: editChSlowMode,
+                    })
+                    .then(() => {
+                      void queryClient.invalidateQueries({ queryKey: ['space', spaceId] });
+                      setEditingChannel(null);
+                      showToast('Channel updated', undefined, 'success');
+                    })
+                    .catch((err: Error) => {
+                      showToast('Update failed', err.message || 'Permission denied.', 'error');
+                    });
+                }}
+              />
+              <Button
+                variant="destructive"
+                title="Delete"
+                onPress={() => {
+                  if (!editingChannel || !spaceId) return;
+                  const targetId = editingChannel.id;
+                  void spacesApi
+                    .deleteChannel(spaceId, targetId)
+                    .then(() => {
+                      void queryClient.invalidateQueries({ queryKey: ['space', spaceId] });
+                      setEditingChannel(null);
+                      showToast('Channel deleted', undefined, 'success');
+                      if (targetId === channelId) {
+                        router.replace(`/spaces/${spaceId}` as never);
+                      }
+                    })
+                    .catch((err: Error) => {
+                      showToast('Delete failed', err.message || 'Permission denied.', 'error');
+                    });
+                }}
+              />
+            </View>
+          </View>
+        </KeyboardShiftView>
+      </Modal>
     </Screen>
   );
 }

@@ -2,10 +2,14 @@ import type {
   DiscoverSpaceItem,
   MuteDuration,
   Space,
+  SpaceAnalyticsResponse,
+  SpaceAuditLogEntry,
+  SpaceBan,
   SpaceCategory,
   SpaceChannel,
   SpaceChannelKind,
   SpaceCreateResponse,
+  SpaceCustomEmoji,
   SpaceDetailResponse,
   SpaceInvite,
   SpaceJoinRequest,
@@ -13,6 +17,7 @@ import type {
   SpaceMembersResponse,
   SpaceMutesResponse,
   SpacePermissionsResponse,
+  SpaceRole,
   SpaceTemplateId,
   SpaceUnreadResponse,
   SpaceVisibility,
@@ -366,5 +371,183 @@ export const spacesApi = {
     return apiRequest('spaces', `/spaces/${encodeURIComponent(spaceId)}/request-join`, {
       method: 'POST',
     });
+  },
+
+  async setSpaceEncryption(spaceId: string, enabled: boolean): Promise<Space> {
+    const res = await apiRequest<{ space: Space }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/encryption`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ enabled }),
+      }
+    );
+    return res.space;
+  },
+
+  async listBans(spaceId: string): Promise<SpaceBan[]> {
+    const res = await apiRequest<{ bans: SpaceBan[] }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/bans`
+    );
+    return res.bans || [];
+  },
+
+  async unbanMember(spaceId: string, userId: string): Promise<void> {
+    await apiRequest<void>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/bans/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async listRoles(spaceId: string): Promise<SpaceRole[]> {
+    const res = await apiRequest<{ roles: SpaceRole[] }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/roles`
+    );
+    return res.roles || [];
+  },
+
+  async createRole(
+    spaceId: string,
+    input: { name: string; color?: string | null; permissions?: string; position?: number }
+  ): Promise<SpaceRole> {
+    const res = await apiRequest<{ role: SpaceRole }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/roles`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    );
+    return res.role;
+  },
+
+  async editRole(
+    spaceId: string,
+    roleId: string,
+    input: { name?: string; color?: string | null; permissions?: string; position?: number }
+  ): Promise<SpaceRole> {
+    const res = await apiRequest<{ role: SpaceRole }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/roles/${encodeURIComponent(roleId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }
+    );
+    return res.role;
+  },
+
+  async deleteRole(spaceId: string, roleId: string): Promise<void> {
+    await apiRequest<void>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/roles/${encodeURIComponent(roleId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async assignMemberRoles(
+    spaceId: string,
+    userId: string,
+    roleIds: string[]
+  ): Promise<SpaceMember> {
+    const res = await apiRequest<{ member: SpaceMember }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/members/${encodeURIComponent(userId)}/roles`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ roleIds }),
+      }
+    );
+    return res.member;
+  },
+
+  async editCategory(
+    spaceId: string,
+    catId: string,
+    input: { name?: string; position?: number }
+  ): Promise<SpaceCategory> {
+    const res = await apiRequest<{ category: SpaceCategory }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/categories/${encodeURIComponent(catId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }
+    );
+    return res.category;
+  },
+
+  async deleteCategory(spaceId: string, catId: string): Promise<void> {
+    await apiRequest<void>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/categories/${encodeURIComponent(catId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async editChannel(
+    spaceId: string,
+    chId: string,
+    input: {
+      name?: string;
+      topic?: string | null;
+      categoryId?: string | null;
+      position?: number;
+      slowModeSeconds?: number;
+    }
+  ): Promise<SpaceChannel> {
+    const res = await apiRequest<{ channel: SpaceChannel }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/channels/${encodeURIComponent(chId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }
+    );
+    return res.channel;
+  },
+
+  async getAuditLog(
+    spaceId: string,
+    params?: { limit?: number; before?: string; action?: string }
+  ): Promise<{ data: SpaceAuditLogEntry[]; hasMore: boolean; nextCursor: string | null }> {
+    const qs = new URLSearchParams();
+    if (params?.limit) qs.set('limit', String(params.limit));
+    if (params?.before) qs.set('before', params.before);
+    if (params?.action && params.action !== 'all') qs.set('action', params.action);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/audit-log${suffix}`
+    );
+  },
+
+  async getAnalytics(
+    spaceId: string,
+    period: '7d' | '30d' | '90d' = '30d'
+  ): Promise<SpaceAnalyticsResponse> {
+    return apiRequest<SpaceAnalyticsResponse>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/analytics?period=${encodeURIComponent(period)}`
+    );
+  },
+
+  async listEmojis(spaceId: string): Promise<SpaceCustomEmoji[]> {
+    const res = await apiRequest<{ emojis: SpaceCustomEmoji[] }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/emojis`
+    );
+    return res.emojis || [];
+  },
+
+  async deleteEmoji(spaceId: string, emojiId: string): Promise<void> {
+    await apiRequest<void>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/emojis/${encodeURIComponent(emojiId)}`,
+      { method: 'DELETE' }
+    );
   },
 };

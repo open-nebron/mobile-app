@@ -218,3 +218,48 @@ export interface SpaceUnreadResponse {
   spaceUnreadCount: number;
   spaceHasMention: boolean;
 }
+
+export interface SpaceBan {
+  spaceId: string;
+  userId: string;
+  bannedBy: string;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface SpaceAuditLogEntry {
+  id: string;
+  actor: {
+    userId: string;
+    username: string | null;
+    name: string | null;
+    avatarUrl: string | null;
+    verified: boolean;
+  };
+  action: string;
+  target: string;
+  createdAt: string;
+}
+
+export interface SpaceAnalyticsResponse {
+  memberGrowth: Array<{ date: string; total: number; joined: number; left: number }>;
+  messageActivity: Array<{ date: string; count: number }>;
+  channelBreakdown: Array<{
+    channelId: string;
+    name: string;
+    messageCount: number;
+    uniqueAuthors: number;
+  }>;
+  voiceMinutes: Array<{ date: string; minutes: number }>;
+  peakHours: Array<{ hour: number; avgActive: number }>;
+}
+
+export interface SpaceCustomEmoji {
+  id: string;
+  spaceId: string;
+  name: string;
+  imageKey: string;
+  imageUrl: string;
+  uploadedBy: string;
+  createdAt: string;
+}
