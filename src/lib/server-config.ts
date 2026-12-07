@@ -113,6 +113,31 @@ export function resolveChatWsUrl(config: ServerConfig): string {
 }
 
 /**
+ * Resolves the LiveKit signaling URL (`ws://` or `wss://`) for calls and Space VCs.
+ */
+export function resolveLivekitWsUrl(
+  config: ServerConfig,
+  backendUrl?: string | null
+): string {
+  if (config.mode === 'gateway') {
+    const base = trimTrailingSlash(config.gatewayUrl);
+    if (base.startsWith('https://')) {
+      return base.replace(/^https:\/\//, 'wss://');
+    }
+    if (base.startsWith('http://')) {
+      return base.replace(/^http:\/\//, 'ws://');
+    }
+    return `wss://${base}`;
+  }
+
+  const host = config.directHost.trim() || 'localhost';
+  if (backendUrl && !/localhost|127\.0\.0\.1/i.test(backendUrl)) {
+    return trimTrailingSlash(backendUrl);
+  }
+  return `ws://${host}:7880`;
+}
+
+/**
  * Normalizes storage/media URLs (e.g., `http://localhost:9000/nebron-media/...` or
  * stale tunnel hosts) so avatars, post images, and reels load on mobile devices.
  */

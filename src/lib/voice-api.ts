@@ -58,6 +58,39 @@ export const voiceApi = {
     return { call: normalizeCallRecord(rawCall) };
   },
 
+  async acceptCall(callId: string): Promise<{
+    call: CallRecord;
+    callerToken: string;
+    calleeToken: string;
+    livekitUrl: string;
+  }> {
+    const res = await apiRequest<{
+      call: RawCallRecord;
+      callerToken: string;
+      calleeToken: string;
+      livekitUrl: string;
+    }>('voice', `/calls/${encodeURIComponent(callId)}/accept`, {
+      method: 'POST',
+    });
+    return {
+      ...res,
+      call: normalizeCallRecord(res.call),
+    };
+  },
+
+  async rejectCall(callId: string, reason = 'reject'): Promise<{ call: CallRecord }> {
+    const res = await apiRequest<{ call?: RawCallRecord } & RawCallRecord>(
+      'voice',
+      `/calls/${encodeURIComponent(callId)}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }
+    );
+    const rawCall = res?.call ?? res;
+    return { call: normalizeCallRecord(rawCall) };
+  },
+
   async endCall(callId: string): Promise<{ call: CallRecord }> {
     const res = await apiRequest<{ call?: RawCallRecord } & RawCallRecord>(
       'voice',
@@ -66,6 +99,102 @@ export const voiceApi = {
     );
     const rawCall = res?.call ?? res;
     return { call: normalizeCallRecord(rawCall) };
+  },
+
+  async startGroupCall(
+    conversationId: string,
+    firstInviteeId?: string,
+    mode: CallMode = 'audio'
+  ): Promise<{ call: CallRecord; token: string; livekitUrl: string }> {
+    const res = await apiRequest<{ call: RawCallRecord; token: string; livekitUrl: string }>(
+      'voice',
+      `/conversations/${encodeURIComponent(conversationId)}/calls`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ firstInviteeId, mode }),
+      }
+    );
+    return {
+      ...res,
+      call: normalizeCallRecord(res.call),
+    };
+  },
+
+  async joinGroupCall(
+    callId: string
+  ): Promise<{ call: CallRecord; token: string; livekitUrl: string }> {
+    const res = await apiRequest<{ call: RawCallRecord; token: string; livekitUrl: string }>(
+      'voice',
+      `/calls/${encodeURIComponent(callId)}/join`,
+      { method: 'POST' }
+    );
+    return {
+      ...res,
+      call: normalizeCallRecord(res.call),
+    };
+  },
+
+  async leaveGroupCall(callId: string): Promise<{ ok: boolean; remainingCount: number }> {
+    return apiRequest<{ ok: boolean; remainingCount: number }>(
+      'voice',
+      `/calls/${encodeURIComponent(callId)}/leave`,
+      { method: 'POST' }
+    );
+  },
+
+  async endGroupCall(callId: string): Promise<{ call: CallRecord }> {
+    const res = await apiRequest<{ call?: RawCallRecord } & RawCallRecord>(
+      'voice',
+      `/calls/${encodeURIComponent(callId)}`,
+      { method: 'DELETE' }
+    );
+    const rawCall = res?.call ?? res;
+    return { call: normalizeCallRecord(rawCall) };
+  },
+
+  async getConversationCall(
+    conversationId: string,
+    state?: string
+  ): Promise<{ call: CallRecord } | null> {
+    const query = new URLSearchParams();
+    query.set('conversationId', conversationId);
+    if (state) query.set('state', state);
+    const res = await apiRequest<({ call?: RawCallRecord } & RawCallRecord) | null>(
+      'voice',
+      `/calls?${query.toString()}`
+    );
+    if (!res) return null;
+    const rawCall = res?.call ?? res;
+    return rawCall?.id ? { call: normalizeCallRecord(rawCall) } : null;
+  },
+
+  async refreshTokens(callId: string): Promise<{
+    callerToken: string;
+    calleeToken: string;
+    livekitUrl: string;
+  }> {
+    return apiRequest('voice', `/calls/${encodeURIComponent(callId)}/tokens`, {
+      method: 'POST',
+    });
+  },
+
+  async updateCallMode(
+    callId: string,
+    mode: CallMode
+  ): Promise<{ callerToken: string; calleeToken: string; livekitUrl: string; call: CallRecord }> {
+    const res = await apiRequest<{
+      callerToken: string;
+      calleeToken: string;
+      livekitUrl: string;
+      call: RawCallRecord;
+    }>('voice', `/calls/${encodeURIComponent(callId)}/mode`, {
+      method: 'POST',
+      body: JSON.stringify({ mode }),
+    });
+    return {
+      ...res,
+      call: normalizeCallRecord(res.call),
+    };
   },
 
   async getActiveCall(): Promise<{ call: CallRecord } | null> {

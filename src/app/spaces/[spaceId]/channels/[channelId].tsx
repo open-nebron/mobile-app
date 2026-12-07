@@ -71,6 +71,7 @@ import {
 import { groupChannelsByCategory, spacesApi } from '@/lib/spaces-api';
 import { useProfile } from '@/hooks/useProfile';
 import { getWsClient } from '@/hooks/useWs';
+import { useCallStore } from '@/stores/call-store';
 import type {
   ChatMessage,
   MuteDuration,
@@ -393,7 +394,18 @@ export default function SpaceChannelScreen() {
   const handleSelectChannel = (ch: SpaceChannel) => {
     setShowChannelsDrawer(false);
     if (ch.kind === 'voice') {
-      showToast('Voice Channel', `#${ch.name} live voice rooms use WebRTC on desktop web.`);
+      const spaceName = detailQuery.data?.space?.name || 'Space';
+      void useCallStore
+        .getState()
+        .joinSpaceVoice({
+          spaceId,
+          spaceName,
+          channelId: ch.id,
+          channelName: ch.name,
+        })
+        .catch((err: Error) => {
+          showToast('Voice Unavailable', err.message || 'Could not join voice channel.', 'error');
+        });
       return;
     }
     if (ch.id !== channelId) {

@@ -32,6 +32,7 @@ import {
   Navigation,
   Paperclip,
   Pencil,
+  Phone,
   Pin,
   PinOff,
   Reply,
@@ -47,6 +48,7 @@ import {
   Trash2,
   User as UserIcon,
   Users,
+  Video,
   VolumeX,
   X,
 } from 'lucide-react-native';
@@ -76,6 +78,7 @@ import { useProfile } from '@/hooks/useProfile';
 import { useConversationDisplay } from '@/hooks/useUser';
 import { getWsClient } from '@/hooks/useWs';
 import { useChatPrefsStore } from '@/stores/chat-store';
+import { useCallStore } from '@/stores/call-store';
 import { useServerStore } from '@/stores/server-store';
 import type { ChatMessage, StickerItem } from '@/types/chat';
 
@@ -837,6 +840,42 @@ export default function ChatRoomScreen() {
           </View>
 
           <View className="flex-row items-center">
+            <Pressable
+              onPress={() => {
+                const start = async () => {
+                  if (isDirect && peerUserId) {
+                    await useCallStore.getState().startDirectCall(peerUserId, 'audio');
+                  } else if (isGroup && conversationId) {
+                    await useCallStore.getState().startGroupCall(conversationId, 'audio');
+                  }
+                };
+                void start().catch((err: Error) => {
+                  showToast('Call Failed', err.message || 'Could not start voice call.', 'error');
+                });
+              }}
+              className="p-2"
+              accessibilityLabel="Voice call"
+            >
+              <Phone size={17} color="#71717a" />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                const start = async () => {
+                  if (isDirect && peerUserId) {
+                    await useCallStore.getState().startDirectCall(peerUserId, 'video');
+                  } else if (isGroup && conversationId) {
+                    await useCallStore.getState().startGroupCall(conversationId, 'video');
+                  }
+                };
+                void start().catch((err: Error) => {
+                  showToast('Video Call Failed', err.message || 'Could not start video call.', 'error');
+                });
+              }}
+              className="p-2"
+              accessibilityLabel="Video call"
+            >
+              <Video size={18} color="#71717a" />
+            </Pressable>
             <Pressable
               onPress={() => {
                 setThreadSearchOpen((v) => !v);

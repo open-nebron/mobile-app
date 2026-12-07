@@ -550,4 +550,59 @@ export const spacesApi = {
       { method: 'DELETE' }
     );
   },
+
+  async joinVoiceChannel(
+    spaceId: string,
+    chId: string
+  ): Promise<{
+    roomName: string;
+    token: string;
+    livekitUrl: string;
+    canPublish?: boolean;
+    participants?: Array<{
+      userId: string;
+      username?: string;
+      name?: string;
+      avatarUrl?: string;
+      muted?: boolean;
+      deafened?: boolean;
+      serverMuted?: boolean;
+      serverDeafened?: boolean;
+    }>;
+  }> {
+    return apiRequest(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/channels/${encodeURIComponent(chId)}/voice/join`,
+      { method: 'POST' }
+    );
+  },
+
+  async leaveVoiceChannel(spaceId: string, chId: string): Promise<void> {
+    await apiRequest<void>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/channels/${encodeURIComponent(chId)}/voice/leave`,
+      { method: 'POST' }
+    );
+  },
+
+  async getVoiceState(
+    spaceId: string,
+    chId: string
+  ): Promise<{
+    participants: Array<{
+      userId: string;
+      username?: string;
+      name?: string;
+      avatarUrl?: string;
+      muted?: boolean;
+      deafened?: boolean;
+      serverMuted?: boolean;
+      serverDeafened?: boolean;
+    }>;
+  }> {
+    return apiRequest(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/channels/${encodeURIComponent(chId)}/voice-state`
+    );
+  },
 };

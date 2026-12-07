@@ -1,7 +1,9 @@
 import * as React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { MobileWsClient, type WsStatus } from '@/lib/ws-client';
+import { resolveLivekitWsUrl } from '@/lib/server-config';
 import { useAuthStore } from '@/stores/auth-store';
+import { useCallStore } from '@/stores/call-store';
 import { useServerStore } from '@/stores/server-store';
 import { useChatPrefsStore } from '@/stores/chat-store';
 
@@ -91,6 +93,69 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
       }
     );
 
+    const offCallRinging = client.on('call.ringing', (payload: any) => {
+      if (!payload?.callId || !payload?.callerId) return;
+      const store = useCallStore.getState();
+      if (store.callState.kind !== 'idle') return;
+      store.setCallState({
+        kind: 'incoming',
+        callId: payload.callId,
+        callerId: payload.callerId,
+        roomName: payload.roomName || `call-${payload.callId}`,
+        mode: payload.mode === 'video' ? 'video' : 'audio',
+        isGroup: Boolean(payload.isGroup),
+        conversationId: payload.conversationId,
+        startedAt: payload.startedAt || new Date().toISOString(),
+      });
+    });
+
+    const offCallAccepted = client.on('call.accepted', (payload: any) => {
+      if (!payload?.callId || !payload?.callerToken) return;
+      const store = useCallStore.getState();
+      const st = store.callState;
+      if (st.kind === 'active' && st.callId === payload.callId) return;
+      const lkUrl = resolveLivekitWsUrl(useServerStore.getState().config, payload.livekitUrl);
+      store.setCallState({
+        kind: 'active',
+        callId: payload.callId,
+        roomName: payload.roomName || (st.kind !== 'idle' ? st.roomName : `call-${payload.callId}`),
+        livekitUrl: lkUrl,
+        token: payload.callerToken,
+        peerId: st.kind === 'outgoing' ? st.calleeId : undefined,
+        mode: payload.mode === 'video' ? 'video' : st.kind !== 'idle' ? st.mode : 'audio',
+        isGroup: typeof payload.isGroup === 'boolean' ? payload.isGroup : false,
+        conversationId: payload.conversationId,
+        startedAt: st.kind !== 'idle' ? st.startedAt : new Date().toISOString(),
+      });
+    });
+
+    const handleCallTerminated = (payload: any) => {
+      const store = useCallStore.getState();
+      const st = store.callState;
+      if (st.kind !== 'idle' && (!payload?.callId || st.callId === payload.callId)) {
+        store.resetCall();
+      }
+      queryClient.invalidateQueries({ queryKey: ['call-history'] });
+    };
+
+    const offCallRejected = client.on('call.rejected', handleCallTerminated);
+    const offCallEnded = client.on('call.ended', handleCallTerminated);
+    const offCallCancelled = client.on('call.cancelled', handleCallTerminated);
+    const offCallTimedOut = client.on('call.timed_out', handleCallTerminated);
+    const offCallMissed = client.on('call.missed', handleCallTerminated);
+
+    const offCallMode = client.on('call.mode_updated', (payload: any) => {
+      if (!payload?.callId || !payload?.mode) return;
+      const store = useCallStore.getState();
+      const st = store.callState;
+      if (st.kind === 'active' && st.callId === payload.callId) {
+        store.setCallState({
+          ...st,
+          mode: payload.mode === 'video' ? 'video' : 'audio',
+        });
+      }
+    });
+
     return () => {
       offStatus();
       offNew();
@@ -105,6 +170,14 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
       offUnstarred();
       offConvUpdated();
       offPresence();
+      offCallRinging();
+      offCallAccepted();
+      offCallRejected();
+      offCallEnded();
+      offCallCancelled();
+      offCallTimedOut();
+      offCallMissed();
+      offCallMode();
     };
   }, [client, currentUserId, queryClient]);
 

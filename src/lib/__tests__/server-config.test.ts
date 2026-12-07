@@ -4,6 +4,7 @@ import {
   normalizeMediaUrl,
   normalizeMediaUrlsDeep,
   resolveChatWsUrl,
+  resolveLivekitWsUrl,
   resolveServiceUrl,
   type ServerConfig,
 } from '../server-config';
@@ -57,6 +58,12 @@ describe('server-config', () => {
   it('resolves WebSocket endpoint for both gateway wss and direct ws', () => {
     expect(resolveChatWsUrl(gatewayConfig)).toBe('wss://my-tunnel.trycloudflare.com/ws');
     expect(resolveChatWsUrl(directAndroidConfig)).toBe('ws://10.0.2.2:4003/ws');
+    expect(resolveLivekitWsUrl(gatewayConfig, 'ws://localhost:7880')).toBe(
+      'wss://my-tunnel.trycloudflare.com'
+    );
+    expect(resolveLivekitWsUrl(directAndroidConfig, 'ws://localhost:7880')).toBe(
+      'ws://10.0.2.2:7880'
+    );
   });
 
   it('normalizes localhost:9000 and stale trycloudflare media URLs cleanly', () => {

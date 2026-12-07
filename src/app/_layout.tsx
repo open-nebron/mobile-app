@@ -4,9 +4,17 @@ import { useColorScheme } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
+import { registerGlobals } from '@livekit/react-native';
+import { CallOverlayModal } from '@/components/call/CallOverlayModal';
 import { AppProviders } from '@/providers/AppProviders';
 import { bindMobileApiClient, useAuthStore } from '@/stores/auth-store';
 import { useServerStore } from '@/stores/server-store';
+
+try {
+  registerGlobals();
+} catch {
+  // Ignore in non-native/test environments
+}
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 bindMobileApiClient();
@@ -66,6 +74,7 @@ export default function RootLayout() {
             navigationBarColor: bg,
           }}
         />
+        <CallOverlayModal />
       </AuthNavigationGate>
     </AppProviders>
   );

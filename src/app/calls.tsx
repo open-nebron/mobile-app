@@ -33,6 +33,7 @@ import {
   type CallRecord,
 } from '@/lib/voice-api';
 import { useAuthStore } from '@/stores/auth-store';
+import { useCallStore } from '@/stores/call-store';
 
 type CallListItem =
   | { type: 'header'; id: string; label: string }
@@ -101,8 +102,9 @@ function CallHistoryRow({
 
   const handleCallBack = async () => {
     try {
-      await voiceApi.startCall(peerId, call.mode === 'video' ? 'video' : 'audio');
-      showToast('Call Ringing', `Calling ${displayName}...`, 'default');
+      await useCallStore
+        .getState()
+        .startDirectCall(peerId, call.mode === 'video' ? 'video' : 'audio');
     } catch (err) {
       showToast(
         'Call Unavailable',
