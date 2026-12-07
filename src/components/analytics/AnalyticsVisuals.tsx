@@ -85,13 +85,13 @@ export function DailyBarChart({
         <>
           <View className="h-28 flex-row items-end gap-1.5 pt-2">
             {points.map((pt, idx) => {
-              const h1 = Math.max(4, Math.round((pt.value / maxVal) * 86));
+              const h1 = Math.max(4, Math.round((pt.value / maxVal) * 90));
               const hasSec = pt.secondaryValue !== undefined;
               const h2 = hasSec
-                ? Math.max(4, Math.round(((pt.secondaryValue || 0) / maxVal) * 86))
+                ? Math.max(4, Math.round(((pt.secondaryValue || 0) / maxVal) * 90))
                 : 0;
               return (
-                <View key={`${pt.label}-${idx}`} className="flex-1 items-center justify-end gap-1">
+                <View key={`${pt.label}-${idx}`} className="flex-1 items-center justify-end">
                   <View className="w-full flex-row items-end justify-center gap-0.5">
                     <View
                       style={{ height: h1, backgroundColor: primaryColor }}
@@ -104,16 +104,20 @@ export function DailyBarChart({
                       />
                     ) : null}
                   </View>
-                  {idx === 0 || idx === points.length - 1 || idx === Math.floor(points.length / 2) ? (
-                    <Text className="text-[9px] text-zinc-500" numberOfLines={1}>
-                      {pt.label}
-                    </Text>
-                  ) : (
-                    <Text className="text-[9px] text-transparent">.</Text>
-                  )}
                 </View>
               );
             })}
+          </View>
+          <View className="flex-row items-center justify-between pt-1">
+            <Text className="text-[10px] text-zinc-500">{points[0]?.label}</Text>
+            {points.length > 2 ? (
+              <Text className="text-[10px] text-zinc-500">
+                {points[Math.floor(points.length / 2)]?.label}
+              </Text>
+            ) : null}
+            <Text className="text-[10px] text-zinc-500">
+              {points[points.length - 1]?.label}
+            </Text>
           </View>
 
           {legendPrimary || legendSecondary ? (
@@ -216,7 +220,7 @@ export function ActivityHeatmapGrid({
           ))}
           <View className="flex-row items-center gap-1 pl-8 pt-0.5">
             {[0, 6, 12, 18].map((h) => (
-              <Text key={h} style={{ width: 6 * 16 }} className="text-[9px] text-zinc-500">
+              <Text key={h} style={{ width: 6 * 15 }} className="text-[9px] text-zinc-500">
                 {String(h).padStart(2, '0')}h
               </Text>
             ))}

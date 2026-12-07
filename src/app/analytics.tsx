@@ -112,7 +112,9 @@ function SpotlightCard({
         <View className="flex-1 min-w-0 gap-1">
           <View className="flex-row items-center gap-1.5">
             {icon}
-            <Text className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">{label}</Text>
+            <Text className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 flex-1">
+              {label}
+            </Text>
           </View>
           <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100" numberOfLines={2}>
             {item.preview || `${item.contentType} #${item.contentId.slice(-6)}`}
