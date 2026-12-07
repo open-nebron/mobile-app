@@ -57,12 +57,13 @@ interface SettingsEntry {
   title: string;
   subtitle?: string;
   keywords?: string;
-  iconBg: string;
   icon: React.ReactNode;
   badge?: number;
-  pill?: { text: string; tone: 'blue' | 'emerald' | 'zinc' };
+  pillText?: string;
   onPress: () => void;
 }
+
+const ICON_COLOR = '#a1a1aa';
 
 function SettingsRow({
   entry,
@@ -84,7 +85,7 @@ function SettingsRow({
         className="flex-row items-center justify-between px-3.5 py-3 active:opacity-70"
       >
         <View className="flex-row items-center gap-3 flex-1 mr-2">
-          <View className={`w-9 h-9 rounded-xl items-center justify-center ${entry.iconBg}`}>
+          <View className="w-9 h-9 rounded-xl items-center justify-center bg-zinc-100 dark:bg-zinc-800/80">
             {entry.icon}
           </View>
           <View className="flex-1">
@@ -101,36 +102,22 @@ function SettingsRow({
 
         <View className="flex-row items-center gap-2">
           {entry.badge && entry.badge > 0 ? (
-            <View className="rounded-full bg-blue-500 px-2 py-0.5 min-w-[22px] items-center">
-              <Text className="text-[10px] font-bold text-white">{entry.badge}</Text>
-            </View>
-          ) : null}
-
-          {entry.pill ? (
-            <View
-              className={`rounded-full px-2 py-0.5 ${
-                entry.pill.tone === 'emerald'
-                  ? 'bg-emerald-500/15'
-                  : entry.pill.tone === 'blue'
-                    ? 'bg-blue-500/15'
-                    : 'bg-zinc-200 dark:bg-zinc-800'
-              }`}
-            >
-              <Text
-                className={`text-[10px] font-semibold ${
-                  entry.pill.tone === 'emerald'
-                    ? 'text-emerald-500'
-                    : entry.pill.tone === 'blue'
-                      ? 'text-blue-500'
-                      : 'text-zinc-500 dark:text-zinc-400'
-                }`}
-              >
-                {entry.pill.text}
+            <View className="rounded-full bg-zinc-900 dark:bg-zinc-100 px-2 py-0.5 min-w-[22px] items-center">
+              <Text className="text-[10px] font-bold text-white dark:text-zinc-950">
+                {entry.badge}
               </Text>
             </View>
           ) : null}
 
-          <ChevronRight size={16} color="#71717a" />
+          {entry.pillText ? (
+            <View className="rounded-full px-2.5 py-0.5 bg-zinc-100 dark:bg-zinc-800">
+              <Text className="text-[10px] font-medium text-zinc-600 dark:text-zinc-300">
+                {entry.pillText}
+              </Text>
+            </View>
+          ) : null}
+
+          <ChevronRight size={16} color="#52525b" />
         </View>
       </Pressable>
     </View>
@@ -205,8 +192,7 @@ export default function SettingsScreen() {
             title: 'Profile & Handle',
             subtitle: 'Avatar, banner, bio, about & website',
             keywords: 'avatar banner bio name username link',
-            iconBg: 'bg-sky-500/15',
-            icon: <UserCog size={18} color="#38bdf8" />,
+            icon: <UserCog size={18} color={ICON_COLOR} />,
             onPress: () => router.push('/settings/edit-profile' as never),
           },
           {
@@ -214,8 +200,7 @@ export default function SettingsScreen() {
             title: 'Account & Email',
             subtitle: 'Credentials, password status & session',
             keywords: 'email password signout logout',
-            iconBg: 'bg-zinc-500/15',
-            icon: <Lock size={18} color="#a1a1aa" />,
+            icon: <Lock size={18} color={ICON_COLOR} />,
             onPress: () => router.push('/settings/account' as never),
           },
           {
@@ -223,9 +208,8 @@ export default function SettingsScreen() {
             title: 'Verification',
             subtitle: profile?.verified ? 'Verified identity badge active' : 'Apply for verified badge',
             keywords: 'badge check blue tick',
-            iconBg: 'bg-blue-500/15',
-            icon: <BadgeCheck size={18} color="#3b82f6" />,
-            pill: profile?.verified ? { text: 'Verified', tone: 'blue' } : undefined,
+            icon: <BadgeCheck size={18} color={ICON_COLOR} />,
+            pillText: profile?.verified ? 'Verified' : undefined,
             onPress: () => router.push('/settings/verification' as never),
           },
           {
@@ -233,8 +217,7 @@ export default function SettingsScreen() {
             title: 'Saved Posts & Comments',
             subtitle: 'Your bookmarked library',
             keywords: 'bookmark saved posts comments',
-            iconBg: 'bg-amber-500/15',
-            icon: <Bookmark size={18} color="#f59e0b" />,
+            icon: <Bookmark size={18} color={ICON_COLOR} />,
             onPress: () => router.push('/saved' as never),
           },
         ],
@@ -247,9 +230,8 @@ export default function SettingsScreen() {
             title: 'Language & Translation',
             subtitle: 'Interface language & auto-translate',
             keywords: 'translate localization locale',
-            iconBg: 'bg-indigo-500/15',
-            icon: <Globe size={18} color="#818cf8" />,
-            pill: { text: (profile?.language || 'en').toUpperCase(), tone: 'zinc' },
+            icon: <Globe size={18} color={ICON_COLOR} />,
+            pillText: (profile?.language || 'en').toUpperCase(),
             onPress: () => router.push('/settings/language' as never),
           },
           {
@@ -257,8 +239,7 @@ export default function SettingsScreen() {
             title: 'Notifications',
             subtitle: 'Alerts, ringtones & chat preferences',
             keywords: 'sound alerts push ringtone',
-            iconBg: 'bg-pink-500/15',
-            icon: <Bell size={18} color="#ec4899" />,
+            icon: <Bell size={18} color={ICON_COLOR} />,
             onPress: () => router.push('/settings/notifications' as never),
           },
         ],
@@ -271,12 +252,8 @@ export default function SettingsScreen() {
             title: 'Privacy & Activity',
             subtitle: 'Account lock, DMs, online status & receipts',
             keywords: 'private dm requests online last seen receipts',
-            iconBg: 'bg-emerald-500/15',
-            icon: <Shield size={18} color="#10b981" />,
-            pill: {
-              text: profile?.isPrivate ? 'Private' : 'Public',
-              tone: profile?.isPrivate ? 'zinc' : 'emerald',
-            },
+            icon: <Shield size={18} color={ICON_COLOR} />,
+            pillText: profile?.isPrivate ? 'Private' : 'Public',
             onPress: () => router.push('/settings/privacy' as never),
           },
           {
@@ -284,8 +261,7 @@ export default function SettingsScreen() {
             title: 'Follow Requests',
             subtitle: 'Incoming & sent follow requests',
             keywords: 'followers approve pending',
-            iconBg: 'bg-blue-500/15',
-            icon: <UserPlus size={18} color="#3b82f6" />,
+            icon: <UserPlus size={18} color={ICON_COLOR} />,
             badge: pendingReqCount,
             onPress: () => router.push('/settings/follow-requests' as never),
           },
@@ -294,8 +270,7 @@ export default function SettingsScreen() {
             title: 'Blocked Users',
             subtitle: 'Manage restricted contacts',
             keywords: 'block unblock mute',
-            iconBg: 'bg-rose-500/15',
-            icon: <UserX size={18} color="#f43f5e" />,
+            icon: <UserX size={18} color={ICON_COLOR} />,
             badge: blockedCount,
             onPress: () => router.push('/settings/blocked' as never),
           },
@@ -304,8 +279,7 @@ export default function SettingsScreen() {
             title: 'Followed Hashtags',
             subtitle: 'Topics in your Following tags feed',
             keywords: 'tags hashtags topics',
-            iconBg: 'bg-violet-500/15',
-            icon: <Hash size={18} color="#a855f7" />,
+            icon: <Hash size={18} color={ICON_COLOR} />,
             onPress: () => router.push('/settings/followed-hashtags' as never),
           },
         ],
@@ -320,9 +294,8 @@ export default function SettingsScreen() {
               ? 'Disabled while account is private'
               : 'Opt-in to post, reel & audience insights',
             keywords: 'analytics studio creator',
-            iconBg: 'bg-blue-500/15',
-            icon: <BarChart3 size={18} color="#3b82f6" />,
-            pill: creatorEligible ? { text: 'Active', tone: 'emerald' } : undefined,
+            icon: <BarChart3 size={18} color={ICON_COLOR} />,
+            pillText: creatorEligible ? 'Active' : undefined,
             onPress: () => router.push('/settings/creator-studio' as never),
           },
           {
@@ -330,8 +303,7 @@ export default function SettingsScreen() {
             title: 'Scheduled Reports',
             subtitle: 'Weekly & monthly analytics emails',
             keywords: 'email csv pdf export schedule',
-            iconBg: 'bg-teal-500/15',
-            icon: <CalendarClock size={18} color="#14b8a6" />,
+            icon: <CalendarClock size={18} color={ICON_COLOR} />,
             onPress: () => router.push('/settings/reports' as never),
           },
           ...(creatorEligible
@@ -341,8 +313,7 @@ export default function SettingsScreen() {
                   title: 'Analytics Overview',
                   subtitle: 'Views, reach & engagement dashboard',
                   keywords: 'insights dashboard stats',
-                  iconBg: 'bg-emerald-500/15',
-                  icon: <BarChart3 size={18} color="#10b981" />,
+                  icon: <BarChart3 size={18} color={ICON_COLOR} />,
                   onPress: () => router.push('/analytics' as never),
                 },
               ]
@@ -357,8 +328,7 @@ export default function SettingsScreen() {
             title: 'Active Sessions',
             subtitle: 'Review & revoke signed-in devices',
             keywords: 'devices tokens signout',
-            iconBg: 'bg-zinc-500/15',
-            icon: <Smartphone size={18} color="#a1a1aa" />,
+            icon: <Smartphone size={18} color={ICON_COLOR} />,
             onPress: () => router.push('/settings/sessions' as never),
           },
           {
@@ -366,8 +336,7 @@ export default function SettingsScreen() {
             title: 'Reset Encryption Keys',
             subtitle: 'Re-provision local E2E identity keys',
             keywords: 'e2ee signal crypto',
-            iconBg: 'bg-amber-500/15',
-            icon: <KeyRound size={18} color="#f59e0b" />,
+            icon: <KeyRound size={18} color={ICON_COLOR} />,
             onPress: () => setConfirmResetOpen(true),
           },
           {
@@ -378,8 +347,7 @@ export default function SettingsScreen() {
                 ? serverConfig.gatewayUrl
                 : `${serverConfig.directHost} (Direct)`,
             keywords: 'tunnel host gateway url',
-            iconBg: 'bg-sky-500/15',
-            icon: <Server size={18} color="#38bdf8" />,
+            icon: <Server size={18} color={ICON_COLOR} />,
             onPress: () => setServerModalOpen(true),
           },
         ],
@@ -457,7 +425,7 @@ export default function SettingsScreen() {
             onPress={() => router.push('/settings/edit-profile' as never)}
             className="mb-5 flex-row items-center gap-3.5 rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 active:opacity-80"
           >
-            <View className="p-0.5 rounded-full border-2 border-blue-500/40">
+            <View className="rounded-full border border-zinc-200 dark:border-zinc-700">
               <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="lg" />
             </View>
             <View className="flex-1 min-w-0">
@@ -468,12 +436,12 @@ export default function SettingsScreen() {
                 >
                   {profile.name || profile.username}
                 </Text>
-                {profile.verified ? <BadgeCheck size={15} color="#3b82f6" /> : null}
+                {profile.verified ? <BadgeCheck size={15} color="#a1a1aa" /> : null}
               </View>
               <Text className="text-xs text-zinc-500 mt-0.5" numberOfLines={1}>
                 @{profile.username}
               </Text>
-              <Text className="text-[11px] font-medium text-blue-500 mt-1">
+              <Text className="text-[11px] font-medium text-zinc-400 mt-1">
                 Manage profile details
               </Text>
             </View>
@@ -492,7 +460,7 @@ export default function SettingsScreen() {
             <View className="flex-row gap-2.5">
               {THEMES.map((item) => {
                 const selected = (profile?.theme || 'system') === item.key;
-                const iconColor = selected ? '#3b82f6' : '#71717a';
+                const iconColor = selected ? '#f4f4f5' : '#71717a';
                 return (
                   <Pressable
                     key={item.key}
@@ -502,20 +470,20 @@ export default function SettingsScreen() {
                     }}
                     className={`flex-1 rounded-2xl border p-3 items-center gap-2 ${
                       selected
-                        ? 'border-blue-500 bg-blue-500/10'
+                        ? 'border-zinc-400 dark:border-zinc-400 bg-zinc-200 dark:bg-zinc-800'
                         : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'
                     }`}
                   >
                     <View
                       className={`w-9 h-9 rounded-full items-center justify-center ${
-                        selected ? 'bg-blue-500/20' : 'bg-zinc-100 dark:bg-zinc-800'
+                        selected ? 'bg-zinc-900 dark:bg-zinc-700' : 'bg-zinc-100 dark:bg-zinc-800/80'
                       }`}
                     >
                       {item.renderIcon(iconColor)}
                     </View>
                     <Text
                       className={`text-xs font-semibold ${
-                        selected ? 'text-blue-500' : 'text-zinc-700 dark:text-zinc-300'
+                        selected ? 'text-zinc-900 dark:text-zinc-100' : 'text-zinc-500 dark:text-zinc-400'
                       }`}
                     >
                       {item.label}
@@ -555,7 +523,7 @@ export default function SettingsScreen() {
         {/* Log Out Button */}
         <Pressable
           onPress={() => setConfirmLogoutOpen(true)}
-          className="mt-1 flex-row items-center justify-center gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 py-3.5 active:opacity-80"
+          className="mt-1 flex-row items-center justify-center gap-2 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 py-3.5 active:opacity-80"
         >
           <LogOut size={17} color="#ef4444" />
           <Text className="text-sm font-semibold text-red-500">Log Out</Text>
