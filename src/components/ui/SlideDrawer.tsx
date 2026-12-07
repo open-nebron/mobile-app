@@ -85,7 +85,7 @@ export function SlideDrawer({
     () =>
       Gesture.Pan()
         .runOnJS(true)
-        .activeOffsetX(side === 'left' ? [-14, -8] : [8, 14])
+        .activeOffsetX([-12, 12])
         .failOffsetY([-18, 18])
         .onUpdate((e) => {
           const clamped =
