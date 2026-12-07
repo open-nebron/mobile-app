@@ -1,7 +1,8 @@
 import * as React from 'react';
-import { Appearance, Pressable, ScrollView, Text, View } from 'react-native';
+import { Appearance, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as Haptics from 'expo-haptics';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -15,13 +16,17 @@ import {
   KeyRound,
   Lock,
   LogOut,
-  Palette,
+  Monitor,
+  Moon,
+  Search,
   Server,
   Shield,
   Smartphone,
+  Sun,
   UserCog,
   UserPlus,
   UserX,
+  X,
 } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Screen } from '@/components/ui/Screen';
@@ -34,52 +39,101 @@ import { authApi } from '@/lib/auth-api';
 import { exploreApi } from '@/lib/explore-api';
 import { profileApi } from '@/lib/profile-api';
 import { useProfile } from '@/hooks/useProfile';
+import { useServerStore } from '@/stores/server-store';
 import type { UserTheme } from '@/types';
 
-const THEMES: Array<{ key: UserTheme; label: string }> = [
-  { key: 'system', label: 'System' },
-  { key: 'dark', label: 'Dark' },
-  { key: 'light', label: 'Light' },
+const THEMES: Array<{
+  key: UserTheme;
+  label: string;
+  renderIcon: (color: string) => React.ReactNode;
+}> = [
+  { key: 'system', label: 'System', renderIcon: (c) => <Monitor size={17} color={c} /> },
+  { key: 'dark', label: 'Dark', renderIcon: (c) => <Moon size={17} color={c} /> },
+  { key: 'light', label: 'Light', renderIcon: (c) => <Sun size={17} color={c} /> },
 ];
 
-function SettingsRow({
-  icon,
-  title,
-  subtitle,
-  badge,
-  topBorder = false,
-  onPress,
-}: {
-  icon: React.ReactNode;
+interface SettingsEntry {
+  id: string;
   title: string;
   subtitle?: string;
+  keywords?: string;
+  iconBg: string;
+  icon: React.ReactNode;
   badge?: number;
-  topBorder?: boolean;
+  pill?: { text: string; tone: 'blue' | 'emerald' | 'zinc' };
   onPress: () => void;
+}
+
+function SettingsRow({
+  entry,
+  showDivider,
+}: {
+  entry: SettingsEntry;
+  showDivider: boolean;
 }) {
   return (
-    <Pressable
-      onPress={onPress}
-      className={`flex-row items-center justify-between p-3.5 ${
-        topBorder ? 'border-t border-zinc-200 dark:border-zinc-800' : ''
-      }`}
-    >
-      <View className="flex-row items-center gap-3 flex-1 mr-2">
-        {icon}
-        <View className="flex-1">
-          <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{title}</Text>
-          {subtitle ? <Text className="text-[11px] text-zinc-500">{subtitle}</Text> : null}
-        </View>
-      </View>
-      <View className="flex-row items-center gap-2">
-        {badge && badge > 0 ? (
-          <View className="rounded-full bg-blue-500 px-2 py-0.5 min-w-[20px] items-center">
-            <Text className="text-[10px] font-bold text-white">{badge}</Text>
+    <View>
+      {showDivider ? (
+        <View className="h-[1px] bg-zinc-100 dark:bg-zinc-800/80 ml-[60px]" />
+      ) : null}
+      <Pressable
+        onPress={() => {
+          void Haptics.selectionAsync().catch(() => undefined);
+          entry.onPress();
+        }}
+        className="flex-row items-center justify-between px-3.5 py-3 active:opacity-70"
+      >
+        <View className="flex-row items-center gap-3 flex-1 mr-2">
+          <View className={`w-9 h-9 rounded-xl items-center justify-center ${entry.iconBg}`}>
+            {entry.icon}
           </View>
-        ) : null}
-        <ChevronRight size={17} color="#71717a" />
-      </View>
-    </Pressable>
+          <View className="flex-1">
+            <Text className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">
+              {entry.title}
+            </Text>
+            {entry.subtitle ? (
+              <Text className="text-[11px] text-zinc-500 mt-0.5" numberOfLines={1}>
+                {entry.subtitle}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+
+        <View className="flex-row items-center gap-2">
+          {entry.badge && entry.badge > 0 ? (
+            <View className="rounded-full bg-blue-500 px-2 py-0.5 min-w-[22px] items-center">
+              <Text className="text-[10px] font-bold text-white">{entry.badge}</Text>
+            </View>
+          ) : null}
+
+          {entry.pill ? (
+            <View
+              className={`rounded-full px-2 py-0.5 ${
+                entry.pill.tone === 'emerald'
+                  ? 'bg-emerald-500/15'
+                  : entry.pill.tone === 'blue'
+                    ? 'bg-blue-500/15'
+                    : 'bg-zinc-200 dark:bg-zinc-800'
+              }`}
+            >
+              <Text
+                className={`text-[10px] font-semibold ${
+                  entry.pill.tone === 'emerald'
+                    ? 'text-emerald-500'
+                    : entry.pill.tone === 'blue'
+                      ? 'text-blue-500'
+                      : 'text-zinc-500 dark:text-zinc-400'
+                }`}
+              >
+                {entry.pill.text}
+              </Text>
+            </View>
+          ) : null}
+
+          <ChevronRight size={16} color="#71717a" />
+        </View>
+      </Pressable>
+    </View>
   );
 }
 
@@ -88,7 +142,9 @@ export default function SettingsScreen() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const { data: profile } = useProfile();
+  const serverConfig = useServerStore((s) => s.config);
 
+  const [query, setQuery] = React.useState('');
   const [serverModalOpen, setServerModalOpen] = React.useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = React.useState(false);
   const [confirmLogoutOpen, setConfirmLogoutOpen] = React.useState(false);
@@ -139,224 +195,376 @@ export default function SettingsScreen() {
   const blockedCount = blockedQuery.data?.length ?? 0;
   const pendingReqCount = requestsQuery.data?.data?.length ?? 0;
 
+  const sections = React.useMemo<Array<{ title: string; items: SettingsEntry[] }>>(
+    () => [
+      {
+        title: 'Account',
+        items: [
+          {
+            id: 'edit-profile',
+            title: 'Profile & Handle',
+            subtitle: 'Avatar, banner, bio, about & website',
+            keywords: 'avatar banner bio name username link',
+            iconBg: 'bg-sky-500/15',
+            icon: <UserCog size={18} color="#38bdf8" />,
+            onPress: () => router.push('/settings/edit-profile' as never),
+          },
+          {
+            id: 'account',
+            title: 'Account & Email',
+            subtitle: 'Credentials, password status & session',
+            keywords: 'email password signout logout',
+            iconBg: 'bg-zinc-500/15',
+            icon: <Lock size={18} color="#a1a1aa" />,
+            onPress: () => router.push('/settings/account' as never),
+          },
+          {
+            id: 'verification',
+            title: 'Verification',
+            subtitle: profile?.verified ? 'Verified identity badge active' : 'Apply for verified badge',
+            keywords: 'badge check blue tick',
+            iconBg: 'bg-blue-500/15',
+            icon: <BadgeCheck size={18} color="#3b82f6" />,
+            pill: profile?.verified ? { text: 'Verified', tone: 'blue' } : undefined,
+            onPress: () => router.push('/settings/verification' as never),
+          },
+          {
+            id: 'saved',
+            title: 'Saved Posts & Comments',
+            subtitle: 'Your bookmarked library',
+            keywords: 'bookmark saved posts comments',
+            iconBg: 'bg-amber-500/15',
+            icon: <Bookmark size={18} color="#f59e0b" />,
+            onPress: () => router.push('/saved' as never),
+          },
+        ],
+      },
+      {
+        title: 'Preferences',
+        items: [
+          {
+            id: 'language',
+            title: 'Language & Translation',
+            subtitle: 'Interface language & auto-translate',
+            keywords: 'translate localization locale',
+            iconBg: 'bg-indigo-500/15',
+            icon: <Globe size={18} color="#818cf8" />,
+            pill: { text: (profile?.language || 'en').toUpperCase(), tone: 'zinc' },
+            onPress: () => router.push('/settings/language' as never),
+          },
+          {
+            id: 'notifications',
+            title: 'Notifications',
+            subtitle: 'Alerts, ringtones & chat preferences',
+            keywords: 'sound alerts push ringtone',
+            iconBg: 'bg-pink-500/15',
+            icon: <Bell size={18} color="#ec4899" />,
+            onPress: () => router.push('/settings/notifications' as never),
+          },
+        ],
+      },
+      {
+        title: 'Privacy & Social',
+        items: [
+          {
+            id: 'privacy',
+            title: 'Privacy & Activity',
+            subtitle: 'Account lock, DMs, online status & receipts',
+            keywords: 'private dm requests online last seen receipts',
+            iconBg: 'bg-emerald-500/15',
+            icon: <Shield size={18} color="#10b981" />,
+            pill: {
+              text: profile?.isPrivate ? 'Private' : 'Public',
+              tone: profile?.isPrivate ? 'zinc' : 'emerald',
+            },
+            onPress: () => router.push('/settings/privacy' as never),
+          },
+          {
+            id: 'follow-requests',
+            title: 'Follow Requests',
+            subtitle: 'Incoming & sent follow requests',
+            keywords: 'followers approve pending',
+            iconBg: 'bg-blue-500/15',
+            icon: <UserPlus size={18} color="#3b82f6" />,
+            badge: pendingReqCount,
+            onPress: () => router.push('/settings/follow-requests' as never),
+          },
+          {
+            id: 'blocked',
+            title: 'Blocked Users',
+            subtitle: 'Manage restricted contacts',
+            keywords: 'block unblock mute',
+            iconBg: 'bg-rose-500/15',
+            icon: <UserX size={18} color="#f43f5e" />,
+            badge: blockedCount,
+            onPress: () => router.push('/settings/blocked' as never),
+          },
+          {
+            id: 'followed-hashtags',
+            title: 'Followed Hashtags',
+            subtitle: 'Topics in your Following tags feed',
+            keywords: 'tags hashtags topics',
+            iconBg: 'bg-violet-500/15',
+            icon: <Hash size={18} color="#a855f7" />,
+            onPress: () => router.push('/settings/followed-hashtags' as never),
+          },
+        ],
+      },
+      {
+        title: 'Creator Tools',
+        items: [
+          {
+            id: 'creator-studio',
+            title: 'Creator Studio',
+            subtitle: profile?.isPrivate
+              ? 'Disabled while account is private'
+              : 'Opt-in to post, reel & audience insights',
+            keywords: 'analytics studio creator',
+            iconBg: 'bg-blue-500/15',
+            icon: <BarChart3 size={18} color="#3b82f6" />,
+            pill: creatorEligible ? { text: 'Active', tone: 'emerald' } : undefined,
+            onPress: () => router.push('/settings/creator-studio' as never),
+          },
+          {
+            id: 'reports',
+            title: 'Scheduled Reports',
+            subtitle: 'Weekly & monthly analytics emails',
+            keywords: 'email csv pdf export schedule',
+            iconBg: 'bg-teal-500/15',
+            icon: <CalendarClock size={18} color="#14b8a6" />,
+            onPress: () => router.push('/settings/reports' as never),
+          },
+          ...(creatorEligible
+            ? [
+                {
+                  id: 'analytics',
+                  title: 'Analytics Overview',
+                  subtitle: 'Views, reach & engagement dashboard',
+                  keywords: 'insights dashboard stats',
+                  iconBg: 'bg-emerald-500/15',
+                  icon: <BarChart3 size={18} color="#10b981" />,
+                  onPress: () => router.push('/analytics' as never),
+                },
+              ]
+            : []),
+        ],
+      },
+      {
+        title: 'Security & Connection',
+        items: [
+          {
+            id: 'sessions',
+            title: 'Active Sessions',
+            subtitle: 'Review & revoke signed-in devices',
+            keywords: 'devices tokens signout',
+            iconBg: 'bg-zinc-500/15',
+            icon: <Smartphone size={18} color="#a1a1aa" />,
+            onPress: () => router.push('/settings/sessions' as never),
+          },
+          {
+            id: 'reset-keys',
+            title: 'Reset Encryption Keys',
+            subtitle: 'Re-provision local E2E identity keys',
+            keywords: 'e2ee signal crypto',
+            iconBg: 'bg-amber-500/15',
+            icon: <KeyRound size={18} color="#f59e0b" />,
+            onPress: () => setConfirmResetOpen(true),
+          },
+          {
+            id: 'server',
+            title: 'Backend Server Connection',
+            subtitle:
+              serverConfig.mode === 'gateway'
+                ? serverConfig.gatewayUrl
+                : `${serverConfig.directHost} (Direct)`,
+            keywords: 'tunnel host gateway url',
+            iconBg: 'bg-sky-500/15',
+            icon: <Server size={18} color="#38bdf8" />,
+            onPress: () => setServerModalOpen(true),
+          },
+        ],
+      },
+    ],
+    [
+      blockedCount,
+      creatorEligible,
+      pendingReqCount,
+      profile?.isPrivate,
+      profile?.language,
+      profile?.verified,
+      router,
+      serverConfig.directHost,
+      serverConfig.gatewayUrl,
+      serverConfig.mode,
+    ]
+  );
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredSections = React.useMemo(() => {
+    if (!normalizedQuery) return sections;
+    return sections
+      .map((sec) => ({
+        ...sec,
+        items: sec.items.filter(
+          (item) =>
+            item.title.toLowerCase().includes(normalizedQuery) ||
+            (item.subtitle || '').toLowerCase().includes(normalizedQuery) ||
+            (item.keywords || '').toLowerCase().includes(normalizedQuery)
+        ),
+      }))
+      .filter((sec) => sec.items.length > 0);
+  }, [normalizedQuery, sections]);
+
   return (
     <Screen edges={['top', 'bottom']}>
+      {/* Clean Header */}
       <View className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
-        <Pressable onPress={() => router.back()} className="p-1">
+        <Pressable onPress={() => router.back()} className="p-1.5 rounded-full">
           <ArrowLeft size={20} color="#71717a" />
         </Pressable>
-        <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Settings</Text>
+        <View>
+          <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Settings</Text>
+          <Text className="text-[11px] text-zinc-500">Account, privacy & preferences</Text>
+        </View>
       </View>
 
-      <ScrollView className="flex-1 px-4 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
-        {profile ? (
-          <Pressable
-            onPress={() => router.push('/settings/edit-profile' as never)}
-            className="mb-5 flex-row items-center gap-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5"
-          >
-            <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="md" />
-            <View className="flex-1">
-              <View className="flex-row items-center gap-1">
-                <Text className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                  {profile.name || profile.username}
-                </Text>
-                {profile.verified ? <BadgeCheck size={14} color="#3b82f6" /> : null}
-              </View>
-              <Text className="text-xs text-zinc-500">@{profile.username} · Edit profile</Text>
-            </View>
-            <ChevronRight size={18} color="#71717a" />
-          </Pressable>
-        ) : null}
-
-        {/* Appearance */}
-        <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-          Appearance
-        </Text>
-        <View className="mb-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3">
-          <View className="flex-row items-center gap-2 mb-2.5">
-            <Palette size={16} color="#71717a" />
-            <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100">Theme</Text>
-          </View>
-          <View className="flex-row gap-2">
-            {THEMES.map((item) => {
-              const selected = (profile?.theme || 'system') === item.key;
-              return (
-                <Pressable
-                  key={item.key}
-                  onPress={() => themeMutation.mutate(item.key)}
-                  className={`flex-1 rounded-xl border py-2 items-center ${
-                    selected
-                      ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
-                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950'
-                  }`}
-                >
-                  <Text
-                    className={`text-xs font-semibold ${
-                      selected
-                        ? 'text-white dark:text-zinc-900'
-                        : 'text-zinc-600 dark:text-zinc-400'
-                    }`}
-                  >
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        {/* Account & Verification */}
-        <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-          Account
-        </Text>
-        <View className="mb-5 overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
-          <SettingsRow
-            icon={<UserCog size={18} color="#71717a" />}
-            title="Profile & Handle"
-            subtitle="Avatar, banner, bio, about, website"
-            onPress={() => router.push('/settings/edit-profile' as never)}
+      <ScrollView
+        className="flex-1 px-4 pt-3.5"
+        contentContainerStyle={{ paddingBottom: 44 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
+        {/* Quick Search Bar */}
+        <View className="mb-4 flex-row items-center gap-2.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100/80 dark:bg-zinc-900/90 px-3.5 py-2.5">
+          <Search size={16} color="#71717a" />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search settings..."
+            placeholderTextColor="#71717a"
+            className="flex-1 text-sm text-zinc-900 dark:text-zinc-100 py-0"
           />
-          <SettingsRow
-            topBorder
-            icon={<Lock size={18} color="#71717a" />}
-            title="Account"
-            subtitle="Email, password status & session"
-            onPress={() => router.push('/settings/account' as never)}
-          />
-          <SettingsRow
-            topBorder
-            icon={<BadgeCheck size={18} color="#3b82f6" />}
-            title="Verification"
-            subtitle={profile?.verified ? 'Verified account' : 'Apply for verified badge'}
-            onPress={() => router.push('/settings/verification' as never)}
-          />
-          <SettingsRow
-            topBorder
-            icon={<Bookmark size={18} color="#71717a" />}
-            title="Saved Posts & Comments"
-            onPress={() => router.push('/saved' as never)}
-          />
-        </View>
-
-        {/* Preferences */}
-        <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-          Preferences
-        </Text>
-        <View className="mb-5 overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
-          <SettingsRow
-            icon={<Globe size={18} color="#71717a" />}
-            title="Language"
-            subtitle={`Interface: ${(profile?.language || 'en').toUpperCase()} · Auto-translate`}
-            onPress={() => router.push('/settings/language' as never)}
-          />
-          <SettingsRow
-            topBorder
-            icon={<Bell size={18} color="#71717a" />}
-            title="Notifications"
-            subtitle="Alerts, ringtones & preferences"
-            onPress={() => router.push('/settings/notifications' as never)}
-          />
-        </View>
-
-        {/* Privacy & Social */}
-        <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-          Privacy & Social
-        </Text>
-        <View className="mb-5 overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
-          <SettingsRow
-            icon={<Shield size={18} color="#71717a" />}
-            title="Privacy"
-            subtitle="Private account, DMs, online status, receipts"
-            onPress={() => router.push('/settings/privacy' as never)}
-          />
-          <SettingsRow
-            topBorder
-            icon={<UserPlus size={18} color="#3b82f6" />}
-            title="Follow Requests"
-            badge={pendingReqCount}
-            onPress={() => router.push('/settings/follow-requests' as never)}
-          />
-          <SettingsRow
-            topBorder
-            icon={<UserX size={18} color="#ef4444" />}
-            title="Blocked Users"
-            badge={blockedCount}
-            onPress={() => router.push('/settings/blocked' as never)}
-          />
-          <SettingsRow
-            topBorder
-            icon={<Hash size={18} color="#71717a" />}
-            title="Followed Hashtags"
-            onPress={() => router.push('/settings/followed-hashtags' as never)}
-          />
-        </View>
-
-        {/* Creator & Analytics */}
-        <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-          Creator Tools
-        </Text>
-        <View className="mb-5 overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
-          <SettingsRow
-            icon={<BarChart3 size={18} color="#3b82f6" />}
-            title="Creator Studio"
-            subtitle={
-              profile?.isPrivate
-                ? 'Disabled while private'
-                : creatorEligible
-                  ? 'Enabled · Analytics active'
-                  : 'Opt-in to creator analytics'
-            }
-            onPress={() => router.push('/settings/creator-studio' as never)}
-          />
-          <SettingsRow
-            topBorder
-            icon={<CalendarClock size={18} color="#71717a" />}
-            title="Scheduled Reports"
-            subtitle="Weekly & monthly analytics emails"
-            onPress={() => router.push('/settings/reports' as never)}
-          />
-          {creatorEligible ? (
-            <SettingsRow
-              topBorder
-              icon={<BarChart3 size={18} color="#10b981" />}
-              title="Open Analytics Overview"
-              onPress={() => router.push('/analytics' as never)}
-            />
+          {query ? (
+            <Pressable onPress={() => setQuery('')} className="p-0.5">
+              <X size={15} color="#71717a" />
+            </Pressable>
           ) : null}
         </View>
 
-        {/* Security & App Connection */}
-        <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-          Security & Connection
-        </Text>
-        <View className="mb-5 overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
-          <SettingsRow
-            icon={<Smartphone size={18} color="#71717a" />}
-            title="Active Sessions"
-            onPress={() => router.push('/settings/sessions' as never)}
-          />
-          <SettingsRow
-            topBorder
-            icon={<KeyRound size={18} color="#f59e0b" />}
-            title="Reset Encryption Keys"
-            subtitle="Clear local E2E device keys"
-            onPress={() => setConfirmResetOpen(true)}
-          />
-          <SettingsRow
-            topBorder
-            icon={<Server size={18} color="#71717a" />}
-            title="Backend Server Connection"
-            onPress={() => setServerModalOpen(true)}
-          />
-        </View>
+        {/* Hero Profile Card */}
+        {profile && !normalizedQuery ? (
+          <Pressable
+            onPress={() => router.push('/settings/edit-profile' as never)}
+            className="mb-5 flex-row items-center gap-3.5 rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 active:opacity-80"
+          >
+            <View className="p-0.5 rounded-full border-2 border-blue-500/40">
+              <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="lg" />
+            </View>
+            <View className="flex-1 min-w-0">
+              <View className="flex-row items-center gap-1.5">
+                <Text
+                  className="text-base font-bold text-zinc-900 dark:text-zinc-100 shrink"
+                  numberOfLines={1}
+                >
+                  {profile.name || profile.username}
+                </Text>
+                {profile.verified ? <BadgeCheck size={15} color="#3b82f6" /> : null}
+              </View>
+              <Text className="text-xs text-zinc-500 mt-0.5" numberOfLines={1}>
+                @{profile.username}
+              </Text>
+              <Text className="text-[11px] font-medium text-blue-500 mt-1">
+                Manage profile details
+              </Text>
+            </View>
+            <View className="rounded-full bg-zinc-100 dark:bg-zinc-800 px-3 py-1.5">
+              <Text className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">Edit</Text>
+            </View>
+          </Pressable>
+        ) : null}
 
+        {/* Visual Theme Selector */}
+        {!normalizedQuery || 'appearance theme dark light system'.includes(normalizedQuery) ? (
+          <View className="mb-5">
+            <Text className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              Appearance
+            </Text>
+            <View className="flex-row gap-2.5">
+              {THEMES.map((item) => {
+                const selected = (profile?.theme || 'system') === item.key;
+                const iconColor = selected ? '#3b82f6' : '#71717a';
+                return (
+                  <Pressable
+                    key={item.key}
+                    onPress={() => {
+                      void Haptics.selectionAsync().catch(() => undefined);
+                      themeMutation.mutate(item.key);
+                    }}
+                    className={`flex-1 rounded-2xl border p-3 items-center gap-2 ${
+                      selected
+                        ? 'border-blue-500 bg-blue-500/10'
+                        : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'
+                    }`}
+                  >
+                    <View
+                      className={`w-9 h-9 rounded-full items-center justify-center ${
+                        selected ? 'bg-blue-500/20' : 'bg-zinc-100 dark:bg-zinc-800'
+                      }`}
+                    >
+                      {item.renderIcon(iconColor)}
+                    </View>
+                    <Text
+                      className={`text-xs font-semibold ${
+                        selected ? 'text-blue-500' : 'text-zinc-700 dark:text-zinc-300'
+                      }`}
+                    >
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+
+        {/* Grouped Sections */}
+        {filteredSections.length === 0 ? (
+          <View className="py-12 items-center gap-1.5">
+            <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              No matching settings
+            </Text>
+            <Text className="text-xs text-zinc-500">
+              Try searching privacy, language, sessions, or verification.
+            </Text>
+          </View>
+        ) : (
+          filteredSections.map((section) => (
+            <View key={section.title} className="mb-5">
+              <Text className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                {section.title}
+              </Text>
+              <View className="overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+                {section.items.map((entry, idx) => (
+                  <SettingsRow key={entry.id} entry={entry} showDivider={idx > 0} />
+                ))}
+              </View>
+            </View>
+          ))
+        )}
+
+        {/* Log Out Button */}
         <Pressable
           onPress={() => setConfirmLogoutOpen(true)}
-          className="flex-row items-center justify-center gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 py-3.5"
+          className="mt-1 flex-row items-center justify-center gap-2 rounded-2xl border border-red-500/30 bg-red-500/10 py-3.5 active:opacity-80"
         >
           <LogOut size={17} color="#ef4444" />
           <Text className="text-sm font-semibold text-red-500">Log Out</Text>
         </Pressable>
+
+        <Text className="mt-4 text-center text-[11px] text-zinc-500">
+          Nebron Mobile · Connected via{' '}
+          {serverConfig.mode === 'gateway' ? 'Tunnel Gateway' : serverConfig.directHost}
+        </Text>
       </ScrollView>
 
       <ServerConfigModal visible={serverModalOpen} onClose={() => setServerModalOpen(false)} />
