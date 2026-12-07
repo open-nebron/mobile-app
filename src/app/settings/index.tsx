@@ -403,7 +403,7 @@ export default function SettingsScreen() {
         keyboardDismissMode="on-drag"
       >
         {/* Quick Search Bar */}
-        <View className="mb-4 flex-row items-center gap-2.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100/80 dark:bg-zinc-900/90 px-3.5 py-2.5">
+        <View className="mb-4 flex-row items-center gap-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2.5">
           <Search size={16} color="#71717a" />
           <TextInput
             value={query}
@@ -423,11 +423,9 @@ export default function SettingsScreen() {
         {profile && !normalizedQuery ? (
           <Pressable
             onPress={() => router.push('/settings/edit-profile' as never)}
-            className="mb-5 flex-row items-center gap-3.5 rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 active:opacity-80"
+            className="mb-5 flex-row items-center gap-3.5 rounded-3xl bg-zinc-100/80 dark:bg-zinc-900 p-4 active:opacity-80"
           >
-            <View className="rounded-full border border-zinc-200 dark:border-zinc-700">
-              <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="lg" />
-            </View>
+            <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="lg" />
             <View className="flex-1 min-w-0">
               <View className="flex-row items-center gap-1.5">
                 <Text
@@ -468,10 +466,10 @@ export default function SettingsScreen() {
                       void Haptics.selectionAsync().catch(() => undefined);
                       themeMutation.mutate(item.key);
                     }}
-                    className={`flex-1 rounded-2xl border p-3 items-center gap-2 ${
+                    className={`flex-1 rounded-2xl p-3 items-center gap-2 ${
                       selected
-                        ? 'border-zinc-400 dark:border-zinc-400 bg-zinc-200 dark:bg-zinc-800'
-                        : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'
+                        ? 'bg-zinc-200 dark:bg-zinc-800'
+                        : 'bg-zinc-100/80 dark:bg-zinc-900'
                     }`}
                   >
                     <View
@@ -511,7 +509,7 @@ export default function SettingsScreen() {
               <Text className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                 {section.title}
               </Text>
-              <View className="overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+              <View className="overflow-hidden rounded-2xl bg-zinc-100/80 dark:bg-zinc-900">
                 {section.items.map((entry, idx) => (
                   <SettingsRow key={entry.id} entry={entry} showDivider={idx > 0} />
                 ))}
@@ -523,7 +521,7 @@ export default function SettingsScreen() {
         {/* Log Out Button */}
         <Pressable
           onPress={() => setConfirmLogoutOpen(true)}
-          className="mt-1 flex-row items-center justify-center gap-2 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 py-3.5 active:opacity-80"
+          className="mt-1 flex-row items-center justify-center gap-2 rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 py-3.5 active:opacity-80"
         >
           <LogOut size={17} color="#ef4444" />
           <Text className="text-sm font-semibold text-red-500">Log Out</Text>
