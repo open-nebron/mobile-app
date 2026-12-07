@@ -47,6 +47,7 @@ import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
+import { SlideDrawer } from '@/components/ui/SlideDrawer';
 import {
   ActionSheetModal,
   ConfirmModal,
@@ -106,12 +107,15 @@ export default function SpaceChannelScreen() {
     () =>
       Gesture.Pan()
         .runOnJS(true)
-        .activeOffsetX([28, 160])
+        .activeOffsetX([-24, 24])
         .failOffsetY([-18, 18])
         .onEnd((e) => {
-          if (e.translationX > 65 || (e.velocityX > 550 && e.translationX > 24)) {
+          if (e.translationX > 55 || (e.velocityX > 480 && e.translationX > 20)) {
             void Haptics.selectionAsync().catch(() => {});
             setShowChannelsDrawer(true);
+          } else if (e.translationX < -55 || (e.velocityX < -480 && e.translationX < -20)) {
+            void Haptics.selectionAsync().catch(() => {});
+            setShowMembersDrawer(true);
           }
         }),
     [],
@@ -1010,18 +1014,18 @@ export default function SpaceChannelScreen() {
       </View>
       </GestureDetector>
 
-      {/* Channel Drawer Modal */}
-      <Modal
+      {/* Channel Drawer */}
+      <SlideDrawer
         visible={showChannelsDrawer}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowChannelsDrawer(false)}
+        side="left"
+        widthFraction={0.88}
+        maxWidth={356}
+        onClose={() => setShowChannelsDrawer(false)}
       >
-        <View className="flex-1 flex-row bg-black/60">
-          <View className="w-[88%] max-w-[356px] bg-zinc-950 h-full pt-12 pb-6 border-r border-zinc-800 flex-row">
+        <View className="flex-1 bg-zinc-950 h-full pt-12 pb-6 flex-row">
             {/* Web-style Left Space Rail */}
             <ScrollView
-              className="w-16 max-w-[64px] border-r border-zinc-800/80 bg-zinc-950"
+              className="w-16 max-w-[64px] bg-zinc-950"
               contentContainerClassName="items-center py-2 gap-2.5"
               showsVerticalScrollIndicator={false}
             >
@@ -1165,29 +1169,26 @@ export default function SpaceChannelScreen() {
               ))}
             </ScrollView>
             </View>
-          </View>
-          <Pressable className="flex-1" onPress={() => setShowChannelsDrawer(false)} />
         </View>
-      </Modal>
+      </SlideDrawer>
 
-      {/* Member List Drawer Modal */}
-      <Modal
+      {/* Member List Drawer */}
+      <SlideDrawer
         visible={showMembersDrawer}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowMembersDrawer(false)}
+        side="right"
+        widthFraction={0.8}
+        maxWidth={300}
+        onClose={() => setShowMembersDrawer(false)}
       >
-        <View className="flex-1 flex-row bg-black/60">
-          <Pressable className="flex-1" onPress={() => setShowMembersDrawer(false)} />
-          <View className="w-4/5 max-w-[300px] bg-zinc-950 h-full pt-12 pb-6 border-l border-zinc-800">
-            <View className="flex-row items-center justify-between px-4 pb-3 border-b border-zinc-800">
+        <View className="flex-1 bg-zinc-950 h-full pt-12 pb-6">
+            <View className="flex-row items-center justify-between px-4 pb-3">
               <Text className="text-base font-bold text-zinc-100">Members</Text>
               <Pressable onPress={() => setShowMembersDrawer(false)} className="p-1.5">
                 <X size={18} color="#a1a1aa" />
               </Pressable>
             </View>
 
-            <View className="px-3 py-2.5 border-b border-zinc-800">
+            <View className="px-3 py-2.5">
               <View className="flex-row items-center gap-2 rounded-lg bg-zinc-900 px-2.5 py-1.5">
                 <Search size={14} color="#71717a" />
                 <TextInput
@@ -1223,9 +1224,8 @@ export default function SpaceChannelScreen() {
                 ) : null}
               </ScrollView>
             )}
-          </View>
         </View>
-      </Modal>
+      </SlideDrawer>
 
       {/* Channel Threads List Modal */}
       <Modal
