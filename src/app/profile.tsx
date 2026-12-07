@@ -158,6 +158,12 @@ export default function OwnProfileScreen() {
             <Button
               size="sm"
               variant="outline"
+              title="Saved"
+              onPress={() => router.push('/saved' as never)}
+            />
+            <Button
+              size="sm"
+              variant="outline"
               title="Edit Profile"
               onPress={() => router.push('/settings/edit-profile' as never)}
             />

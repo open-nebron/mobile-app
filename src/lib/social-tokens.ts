@@ -59,3 +59,29 @@ export function tokenizeSocialText(text: string): TextSegment[] {
 
   return segments;
 }
+
+export interface ActiveSocialToken {
+  trigger: '@' | '#';
+  query: string;
+  startIndex: number;
+}
+
+export function detectTrailingSocialToken(text: string): ActiveSocialToken | null {
+  const match = /(^|\s)([@#])([a-zA-Z0-9_.]{0,30})$/.exec(text);
+  if (!match) return null;
+  const trigger = match[2] as '@' | '#';
+  const query = match[3] || '';
+  const startIndex = match.index + match[1].length;
+  return { trigger, query, startIndex };
+}
+
+export function replaceTrailingSocialToken(
+  text: string,
+  replacement: string
+): string {
+  const active = detectTrailingSocialToken(text);
+  if (!active) return text;
+  const prefix = text.slice(0, active.startIndex);
+  const clean = replacement.replace(/^[@#]/, '');
+  return `${prefix}${active.trigger}${clean} `;
+}

@@ -212,6 +212,33 @@ export interface StoriesFeedResponse {
   groups: StoryGroup[];
 }
 
+export interface StoryViewerItem {
+  userId: string;
+  username: string;
+  name: string | null;
+  avatarUrl: string | null;
+  verified?: boolean;
+  viewedAt: string;
+}
+
+export interface StoryViewersResponse {
+  storyId?: string;
+  viewerCount: number;
+  viewers: StoryViewerItem[];
+}
+
+export interface SimilarContentItem {
+  contentType: 'post' | 'reel';
+  content: Post & {
+    caption?: string | null;
+    videoUrl?: string;
+    thumbnailUrl?: string | null;
+    duration?: number;
+  };
+  score: number;
+  reason?: string;
+}
+
 export interface RecommendationFeedItem {
   contentType: 'post' | 'reel';
   content: Post & {

@@ -4,6 +4,7 @@ import type {
   StoryGroup,
   StoryItem,
   StoryMediaType,
+  StoryViewersResponse,
 } from '@/types';
 import { apiRequest } from './api-client';
 import { normalizeAssetMime, uploadPresignedAsset, type MobileFileAsset } from './upload-helper';
@@ -28,6 +29,13 @@ export const storiesApi = {
     return apiRequest<void>('core', `/stories/${encodeURIComponent(storyId)}`, {
       method: 'DELETE',
     });
+  },
+
+  async getStoryViewers(storyId: string): Promise<StoryViewersResponse> {
+    return apiRequest<StoryViewersResponse>(
+      'core',
+      `/stories/${encodeURIComponent(storyId)}/viewers`
+    );
   },
 
   async getUploadUrl(contentType: string, contentLength: number): Promise<PresignedUploadSlot> {

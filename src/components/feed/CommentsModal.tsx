@@ -4,17 +4,19 @@ import {
   FlatList,
   Modal,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatDistanceToNowStrict } from 'date-fns';
-import { Heart, Send, X } from 'lucide-react-native';
+import { Send, X } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
+import { CommentThreadItem } from './CommentThreadItem';
 import { reelsApi } from '@/lib/reels-api';
 import { socialApi } from '@/lib/social-api';
+import { detectTrailingSocialToken, replaceTrailingSocialToken } from '@/lib/social-tokens';
 import type { Comment, Post } from '@/types';
 
 export function CommentsModal({
@@ -28,17 +30,25 @@ export function CommentsModal({
 }) {
   const queryClient = useQueryClient();
   const [text, setText] = React.useState('');
+  const [sort, setSort] = React.useState<'top' | 'new'>('new');
   const [replyTo, setReplyTo] = React.useState<Comment | null>(null);
 
   const isReel = post?.contentType === 'reel';
 
-  const { data: comments = [], isLoading } = useQuery({
-    queryKey: ['post-comments', post?.id, post?.contentType],
+  const { data: comments = [], isLoading, refetch } = useQuery({
+    queryKey: ['post-comments', post?.id, post?.contentType, sort],
     queryFn: () =>
       isReel
         ? reelsApi.getComments(post!.id, 40)
-        : socialApi.getComments(post!.id, { limit: 40, sort: 'new' }),
+        : socialApi.getComments(post!.id, { limit: 40, sort }),
     enabled: Boolean(visible && post?.id),
+  });
+
+  const activeToken = React.useMemo(() => detectTrailingSocialToken(text), [text]);
+  const mentionQuery = useQuery({
+    queryKey: ['comment-mentions', activeToken?.query || ''],
+    queryFn: () => socialApi.searchUsers(activeToken!.query, 6),
+    enabled: Boolean(visible && activeToken?.trigger === '@' && activeToken.query.length >= 1),
   });
 
   const createMutation = useMutation({
@@ -49,34 +59,14 @@ export function CommentsModal({
     onSuccess: () => {
       setText('');
       setReplyTo(null);
-      queryClient.invalidateQueries({ queryKey: ['post-comments', post?.id, post?.contentType] });
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
+      void queryClient.invalidateQueries({ queryKey: ['post-comments', post?.id] });
+      void queryClient.invalidateQueries({ queryKey: ['feed'] });
     },
   });
 
-  const toggleCommentLike = async (comment: Comment) => {
-    const key = ['post-comments', post?.id, post?.contentType];
-    const nextLiked = !comment.likedByViewer;
-    queryClient.setQueryData<Comment[]>(key, (prev = []) =>
-      prev.map((c) =>
-        c.id === comment.id
-          ? {
-              ...c,
-              likedByViewer: nextLiked,
-              likeCount: Math.max(0, (c.likeCount ?? 0) + (nextLiked ? 1 : -1)),
-            }
-          : c
-      )
-    );
-    try {
-      if (comment.likedByViewer) {
-        await socialApi.unlikeComment(comment.id);
-      } else {
-        await socialApi.likeComment(comment.id);
-      }
-    } catch {
-      queryClient.invalidateQueries({ queryKey: key });
-    }
+  const refreshAll = () => {
+    void refetch();
+    void queryClient.invalidateQueries({ queryKey: ['feed'] });
   };
 
   return (
@@ -86,9 +76,34 @@ export function CommentsModal({
         className="bg-zinc-50 dark:bg-zinc-950"
       >
         <View className="pt-12 pb-3 px-4 border-b border-zinc-200 dark:border-zinc-800 flex-row items-center justify-between bg-white dark:bg-zinc-950">
-          <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-            Comments ({post?.commentCount ?? comments.length})
-          </Text>
+          <View className="flex-row items-center gap-3">
+            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+              Comments ({post?.commentCount ?? comments.length})
+            </Text>
+            {!isReel ? (
+              <View className="flex-row rounded-full bg-zinc-100 dark:bg-zinc-900 p-0.5 border border-zinc-200 dark:border-zinc-800">
+                {(['new', 'top'] as const).map((mode) => (
+                  <Pressable
+                    key={mode}
+                    onPress={() => setSort(mode)}
+                    className={`px-2.5 py-0.5 rounded-full ${
+                      sort === mode ? 'bg-white dark:bg-zinc-800' : ''
+                    }`}
+                  >
+                    <Text
+                      className={`text-[11px] font-semibold capitalize ${
+                        sort === mode
+                          ? 'text-zinc-900 dark:text-zinc-100'
+                          : 'text-zinc-500'
+                      }`}
+                    >
+                      {mode}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+          </View>
           <Pressable onPress={onClose} className="p-1">
             <X size={20} color="#71717a" />
           </Pressable>
@@ -111,54 +126,21 @@ export function CommentsModal({
               </Text>
             }
             renderItem={({ item }) => (
-              <View className="flex-row gap-3 items-start">
-                <Avatar
-                  uri={item.author?.avatarUrl}
-                  name={item.author?.name || item.author?.username}
-                  size="sm"
-                />
-                <View className="flex-1 gap-1">
-                  <View className="flex-row items-center gap-2">
-                    <Text className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                      {item.author?.name || item.author?.username}
-                    </Text>
-                    <Text className="text-[11px] text-zinc-500">
-                      {item.createdAt
-                        ? formatDistanceToNowStrict(new Date(item.createdAt), { addSuffix: true })
-                        : ''}
-                    </Text>
-                  </View>
-                  <Text className="text-sm text-zinc-800 dark:text-zinc-200">
-                    {item.body}
-                  </Text>
-                  <View className="flex-row items-center gap-4 pt-1">
-                    <Pressable
-                      onPress={() => toggleCommentLike(item)}
-                      className="flex-row items-center gap-1"
-                    >
-                      <Heart
-                        size={13}
-                        color={item.likedByViewer ? '#ef4444' : '#71717a'}
-                        fill={item.likedByViewer ? '#ef4444' : 'transparent'}
-                      />
-                      <Text className="text-[11px] text-zinc-500">
-                        {item.likeCount ?? 0}
-                      </Text>
-                    </Pressable>
-                    <Pressable onPress={() => setReplyTo(item)}>
-                      <Text className="text-[11px] font-medium text-zinc-500">
-                        Reply
-                      </Text>
-                    </Pressable>
-                  </View>
-                </View>
-              </View>
+              <CommentThreadItem
+                comment={item}
+                targetId={post?.id || ''}
+                targetType={isReel ? 'reel' : 'post'}
+                postAuthorId={post?.author?.userId}
+                onReply={(c) => setReplyTo(c)}
+                onChanged={refreshAll}
+                onCloseModal={onClose}
+              />
             )}
           />
         )}
 
         <View className="border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-4 py-3 pb-7 gap-2">
-          {replyTo && (
+          {replyTo ? (
             <View className="flex-row items-center justify-between bg-zinc-100 dark:bg-zinc-900 px-3 py-1.5 rounded-lg">
               <Text className="text-xs text-zinc-500">
                 Replying to @{replyTo.author?.username}
@@ -167,7 +149,30 @@ export function CommentsModal({
                 <X size={14} color="#71717a" />
               </Pressable>
             </View>
-          )}
+          ) : null}
+
+          {activeToken?.trigger === '@' && (mentionQuery.data || []).length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerClassName="gap-2 pb-1"
+            >
+              {(mentionQuery.data || []).map((u) => (
+                <Pressable
+                  key={u.userId}
+                  onPress={() => setText((prev) => replaceTrailingSocialToken(prev, u.username))}
+                  className="flex-row items-center gap-1.5 rounded-full border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 px-2.5 py-1"
+                >
+                  <Avatar uri={u.avatarUrl} name={u.name || u.username} size="xs" />
+                  <Text className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                    @{u.username}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
+
           <View className="flex-row items-center gap-2">
             <TextInput
               value={text}
@@ -187,7 +192,7 @@ export function CommentsModal({
             >
               <Send
                 size={16}
-                color={text.trim() ? '#71717a' : '#71717a'}
+                color={text.trim() ? '#3b82f6' : '#71717a'}
               />
             </Pressable>
           </View>

@@ -7,14 +7,14 @@ import {
   Text,
   View,
 } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { ArrowUp, Bell, ImagePlus, Plus, UserPlus } from 'lucide-react-native';
+import { ArrowUp, Bell, Bookmark, ImagePlus, Plus, UserPlus } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { StoriesBar } from '@/components/feed/StoriesBar';
+import { StoryComposerModal } from '@/components/feed/StoryComposerModal';
 import { StoryViewerModal } from '@/components/feed/StoryViewerModal';
 import { PostCard } from '@/components/feed/PostCard';
 import { CommentsModal } from '@/components/feed/CommentsModal';
@@ -26,7 +26,7 @@ import { exploreApi } from '@/lib/explore-api';
 import { reelsApi } from '@/lib/reels-api';
 import { socialApi } from '@/lib/social-api';
 import { storiesApi } from '@/lib/stories-api';
-import type { Post, StoryGroup } from '@/types';
+import type { Post } from '@/types';
 
 type FeedTab = 'for-you' | 'following' | 'following-tags';
 
@@ -42,7 +42,8 @@ export default function HomeTabScreen() {
   const { data: profile } = useProfile();
 
   const [feedTab, setFeedTab] = React.useState<FeedTab>('for-you');
-  const [selectedStoryGroup, setSelectedStoryGroup] = React.useState<StoryGroup | null>(null);
+  const [selectedStoryGroupIdx, setSelectedStoryGroupIdx] = React.useState<number | null>(null);
+  const [storyComposerOpen, setStoryComposerOpen] = React.useState(false);
   const [commentsPost, setCommentsPost] = React.useState<Post | null>(null);
   const [createOpen, setCreateOpen] = React.useState(false);
   const [newPostCount, setNewPostCount] = React.useState(0);
@@ -86,7 +87,7 @@ export default function HomeTabScreen() {
   const suggestionsQuery = useQuery({
     queryKey: ['explore', 'suggestions'],
     queryFn: () => exploreApi.getSuggestions(6),
-    enabled: feedTab === 'following',
+    enabled: feedTab === 'following' || feedTab === 'for-you',
   });
 
   React.useEffect(() => {
@@ -163,24 +164,8 @@ export default function HomeTabScreen() {
     }
   };
 
-  const handleAddStory = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images', 'videos'],
-      quality: 0.85,
-    });
-    if (res.canceled || !res.assets[0]) return;
-    const asset = res.assets[0];
-    try {
-      await storiesApi.publishStoryAsset({
-        uri: asset.uri,
-        name: asset.fileName,
-        mimeType: asset.mimeType,
-        fileSize: asset.fileSize,
-      });
-      queryClient.invalidateQueries({ queryKey: ['stories'] });
-    } catch {
-      // Ignore upload error silently
-    }
+  const handleAddStory = () => {
+    setStoryComposerOpen(true);
   };
 
   const handleRefreshAndScrollTop = () => {
@@ -229,6 +214,13 @@ export default function HomeTabScreen() {
             accessibilityLabel="Create post"
           >
             <Plus size={18} color="#71717a" />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/saved' as never)}
+            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+            accessibilityLabel="Saved"
+          >
+            <Bookmark size={17} color="#71717a" />
           </Pressable>
           <Pressable
             onPress={() => router.push('/notifications' as never)}
@@ -307,10 +299,12 @@ export default function HomeTabScreen() {
                 groups={storiesQuery.data?.groups || []}
                 myAvatarUrl={profile?.avatarUrl}
                 myName={profile?.name || profile?.username}
-                onSelectGroup={setSelectedStoryGroup}
-                onAddStory={() => {
-                  void handleAddStory();
+                onSelectGroup={(group) => {
+                  const list = storiesQuery.data?.groups || [];
+                  const idx = list.findIndex((g) => g.userId === group.userId);
+                  setSelectedStoryGroupIdx(idx >= 0 ? idx : 0);
                 }}
+                onAddStory={handleAddStory}
               />
               {/* Inline Quick Composer Card (matching Web Home) */}
               <Pressable
@@ -361,7 +355,8 @@ export default function HomeTabScreen() {
                   </Text>
                 </View>
 
-                {feedTab === 'following' && (suggestionsQuery.data?.length || 0) > 0 ? (
+                {(feedTab === 'following' || feedTab === 'for-you') &&
+                (suggestionsQuery.data?.length || 0) > 0 ? (
                   <View className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 gap-3">
                     <Text className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                       Suggested for you
@@ -443,8 +438,17 @@ export default function HomeTabScreen() {
       </View>
 
       <StoryViewerModal
-        group={selectedStoryGroup}
-        onClose={() => setSelectedStoryGroup(null)}
+        groups={storiesQuery.data?.groups || []}
+        initialGroupIndex={selectedStoryGroupIdx}
+        onClose={() => setSelectedStoryGroupIdx(null)}
+      />
+
+      <StoryComposerModal
+        visible={storyComposerOpen}
+        onClose={() => setStoryComposerOpen(false)}
+        onCreated={() => {
+          void queryClient.invalidateQueries({ queryKey: ['stories'] });
+        }}
       />
 
       <CommentsModal

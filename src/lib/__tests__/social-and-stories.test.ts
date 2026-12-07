@@ -3,7 +3,11 @@ import { configureApiClient } from '../api-client';
 import { socialApi } from '../social-api';
 import { storiesApi } from '../stories-api';
 import { analyticsApi } from '../analytics-api';
-import { tokenizeSocialText } from '../social-tokens';
+import {
+  detectTrailingSocialToken,
+  replaceTrailingSocialToken,
+  tokenizeSocialText,
+} from '../social-tokens';
 import { normalizeAssetMime, uploadPresignedAsset } from '../upload-helper';
 
 describe('socialApi, storiesApi, and upload helper', () => {
@@ -208,5 +212,57 @@ describe('socialApi, storiesApi, and upload helper', () => {
     expect(
       calls.some((c) => c.method === 'POST' && c.url.endsWith(':4002/analytics/impression'))
     ).toBe(true);
+  });
+
+  it('detects and replaces trailing @mention and #hashtag composer tokens', () => {
+    expect(detectTrailingSocialToken('Hello @ali')).toEqual({
+      trigger: '@',
+      query: 'ali',
+      startIndex: 6,
+    });
+    expect(detectTrailingSocialToken('Check #neb')).toEqual({
+      trigger: '#',
+      query: 'neb',
+      startIndex: 6,
+    });
+    expect(replaceTrailingSocialToken('Hello @ali', 'alice_dev')).toBe('Hello @alice_dev ');
+    expect(replaceTrailingSocialToken('Check #neb', 'nebron')).toBe('Check #nebron ');
+  });
+
+  it('calls Web-parity story viewers, nested comments, saved comments, and similar endpoints', async () => {
+    const calls: Array<{ url: string; method: string }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), method: init?.method || 'GET' });
+      return new Response(JSON.stringify({ viewers: [], viewerCount: 0, reactions: [], data: [] }), {
+        status: 200,
+      });
+    });
+
+    configureApiClient({
+      getAccessToken: () => 'tok',
+      getRefreshToken: () => null,
+      setTokens: () => undefined,
+      onUnauthorized: () => undefined,
+      getServerConfig: () => serverConfig,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await storiesApi.getStoryViewers('s1');
+    await socialApi.getCommentReplies('c1', { limit: 10 });
+    await socialApi.editComment('c1', 'Updated comment');
+    await socialApi.pinComment('p1', 'c1');
+    await socialApi.saveComment('c1');
+    await socialApi.addCommentReaction('c1', '❤️');
+    await socialApi.getSavedComments(25);
+    await socialApi.getSimilarContent('post', 'p1', 6);
+
+    expect(calls.some((c) => c.url.endsWith(':4002/stories/s1/viewers'))).toBe(true);
+    expect(calls.some((c) => c.url.endsWith(':4002/comments/c1/replies?limit=10'))).toBe(true);
+    expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith(':4002/comments/c1'))).toBe(true);
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith(':4002/posts/p1/comments/c1/pin'))).toBe(true);
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith(':4002/comments/c1/save'))).toBe(true);
+    expect(calls.some((c) => c.method === 'PUT' && c.url.includes(':4002/comments/c1/reactions/'))).toBe(true);
+    expect(calls.some((c) => c.url.endsWith(':4002/users/me/saved/comments?limit=25'))).toBe(true);
+    expect(calls.some((c) => c.url.includes(':4006/recommendations/similar-content?contentType=post&contentId=p1'))).toBe(true);
   });
 });

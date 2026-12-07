@@ -6,7 +6,11 @@ import type {
   TrendingHashtag,
   UserFollowItem,
 } from './social-types-aux';
-import type { RecommendationFeedItem } from '@/types';
+import type {
+  CommentReactionSummary,
+  RecommendationFeedItem,
+  SimilarContentItem,
+} from '@/types';
 import { apiRequest } from './api-client';
 import { normalizeAssetMime, uploadPresignedAsset, type MobileFileAsset } from './upload-helper';
 import { useServerStore } from '@/stores/server-store';
@@ -179,6 +183,100 @@ export const socialApi = {
     return apiRequest<void>('core', `/comments/${encodeURIComponent(commentId)}`, {
       method: 'DELETE',
     });
+  },
+
+  async getCommentReplies(
+    commentId: string,
+    params: { limit?: number; before?: string } = {}
+  ): Promise<Comment[]> {
+    const sp = new URLSearchParams();
+    if (params.limit) sp.set('limit', String(params.limit));
+    if (params.before) sp.set('before', params.before);
+    const q = sp.toString() ? `?${sp.toString()}` : '';
+    return apiRequest<Comment[]>(
+      'core',
+      `/comments/${encodeURIComponent(commentId)}/replies${q}`
+    );
+  },
+
+  async editComment(commentId: string, body: string): Promise<Comment> {
+    return apiRequest<Comment>('core', `/comments/${encodeURIComponent(commentId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ body }),
+    });
+  },
+
+  async pinComment(postId: string, commentId: string): Promise<void> {
+    return apiRequest<void>(
+      'core',
+      `/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}/pin`,
+      { method: 'POST' }
+    );
+  },
+
+  async unpinComment(postId: string, commentId: string): Promise<void> {
+    return apiRequest<void>(
+      'core',
+      `/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}/pin`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async saveComment(commentId: string): Promise<void> {
+    return apiRequest<void>('core', `/comments/${encodeURIComponent(commentId)}/save`, {
+      method: 'POST',
+    });
+  },
+
+  async unsaveComment(commentId: string): Promise<void> {
+    return apiRequest<void>('core', `/comments/${encodeURIComponent(commentId)}/save`, {
+      method: 'DELETE',
+    });
+  },
+
+  async getSavedComments(limit: number = 30): Promise<Comment[]> {
+    return apiRequest<Comment[]>(
+      'core',
+      `/users/me/saved/comments?limit=${limit}`
+    );
+  },
+
+  async addCommentReaction(
+    commentId: string,
+    emoji: string
+  ): Promise<{ reactions: CommentReactionSummary[] }> {
+    return apiRequest<{ reactions: CommentReactionSummary[] }>(
+      'core',
+      `/comments/${encodeURIComponent(commentId)}/reactions/${encodeURIComponent(emoji)}`,
+      { method: 'PUT' }
+    );
+  },
+
+  async removeCommentReaction(
+    commentId: string,
+    emoji: string
+  ): Promise<{ reactions: CommentReactionSummary[] }> {
+    return apiRequest<{ reactions: CommentReactionSummary[] }>(
+      'core',
+      `/comments/${encodeURIComponent(commentId)}/reactions/${encodeURIComponent(emoji)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async getSimilarContent(
+    contentType: 'post' | 'reel',
+    contentId: string,
+    limit: number = 6
+  ): Promise<{ data: SimilarContentItem[] }> {
+    const sp = new URLSearchParams({
+      contentType,
+      contentId,
+      limit: String(limit),
+    });
+    return apiRequest<{ data: SimilarContentItem[] }>(
+      'recommendation',
+      `/recommendations/similar-content?${sp.toString()}`
+    );
   },
 
   async getPostImageUploadUrl(
