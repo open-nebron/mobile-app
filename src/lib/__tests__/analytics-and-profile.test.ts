@@ -15,6 +15,8 @@ vi.mock('../api-client', () => ({
 
 import {
   analyticsApi,
+  computeDeltaPct,
+  computeEngagementTotal,
   getProfileShareUrl,
   isCreatorStudioEligible,
 } from '../analytics-api';
@@ -57,6 +59,24 @@ describe('analytics & profile gating', () => {
     expect(apiRequestMock).toHaveBeenCalledWith(
       'core',
       '/analytics/me/overview?period=7d&compare=true'
+    );
+  });
+
+  it('computes total engagement and percentage deltas cleanly', () => {
+    expect(
+      computeEngagementTotal({ likes: 10, comments: 5, shares: 2, saves: 3 })
+    ).toBe(20);
+    expect(computeDeltaPct(30, 20)).toBe(50);
+    expect(computeDeltaPct(10, 0)).toBe(100);
+    expect(computeDeltaPct(0, 0)).toBe(0);
+  });
+
+  it('requests Web-parity sub-analytics endpoints', async () => {
+    apiRequestMock.mockResolvedValue([]);
+    await analyticsApi.getPostsAnalytics('30d', 20);
+    expect(apiRequestMock).toHaveBeenCalledWith(
+      'core',
+      '/analytics/me/posts?period=30d&limit=20'
     );
   });
 

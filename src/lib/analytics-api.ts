@@ -1,7 +1,16 @@
 import type {
+  AnalyticsContentType,
   AnalyticsOverviewResponse,
   AnalyticsPeriod,
+  AudienceActivityResponse,
+  AudienceGrowthResponse,
+  AudienceSourcesResponse,
+  BestTimeResponse,
+  HashtagPerformanceItem,
+  PostAnalyticsRow,
+  ReelAnalyticsRow,
   ReportScheduleItem,
+  StoryAnalyticsRow,
   UserProfile,
 } from '@/types';
 import { apiRequest } from './api-client';
@@ -28,6 +37,26 @@ export function getProfileShareUrl(
   return `${base}/${encodeURIComponent(profile.username)}`;
 }
 
+export function computeEngagementTotal(
+  engagement?: Pick<
+    AnalyticsOverviewResponse['engagement'],
+    'likes' | 'comments' | 'shares' | 'saves'
+  > | null
+): number {
+  if (!engagement) return 0;
+  return (
+    (engagement.likes || 0) +
+    (engagement.comments || 0) +
+    (engagement.shares || 0) +
+    (engagement.saves || 0)
+  );
+}
+
+export function computeDeltaPct(current: number, previous: number): number {
+  if (previous === 0) return current > 0 ? 100 : 0;
+  return Number((((current - previous) / previous) * 100).toFixed(1));
+}
+
 export const analyticsApi = {
   async recordImpression(payload: {
     contentType: 'post' | 'reel' | 'story';
@@ -49,6 +78,68 @@ export const analyticsApi = {
     return apiRequest<AnalyticsOverviewResponse>(
       'core',
       `/analytics/me/overview?${qs.toString()}`
+    );
+  },
+
+  async getPostsAnalytics(period: AnalyticsPeriod = '30d', limit = 30): Promise<PostAnalyticsRow[]> {
+    const qs = new URLSearchParams({ period, limit: String(limit) });
+    return apiRequest<PostAnalyticsRow[]>('core', `/analytics/me/posts?${qs.toString()}`);
+  },
+
+  async getReelsAnalytics(period: AnalyticsPeriod = '30d', limit = 30): Promise<ReelAnalyticsRow[]> {
+    const qs = new URLSearchParams({ period, limit: String(limit) });
+    return apiRequest<ReelAnalyticsRow[]>('core', `/analytics/me/reels?${qs.toString()}`);
+  },
+
+  async getStoriesAnalytics(
+    period: AnalyticsPeriod = '30d',
+    limit = 30
+  ): Promise<StoryAnalyticsRow[]> {
+    const qs = new URLSearchParams({ period, limit: String(limit) });
+    return apiRequest<StoryAnalyticsRow[]>('core', `/analytics/me/stories?${qs.toString()}`);
+  },
+
+  async getHashtagsAnalytics(
+    period: AnalyticsPeriod = '30d',
+    limit = 30
+  ): Promise<{ hashtags: HashtagPerformanceItem[] }> {
+    const qs = new URLSearchParams({ period, limit: String(limit) });
+    return apiRequest<{ hashtags: HashtagPerformanceItem[] }>(
+      'core',
+      `/analytics/me/hashtags?${qs.toString()}`
+    );
+  },
+
+  async getBestTime(
+    contentType?: AnalyticsContentType,
+    period: AnalyticsPeriod = '30d'
+  ): Promise<BestTimeResponse> {
+    const qs = new URLSearchParams({ period });
+    if (contentType) qs.set('contentType', contentType);
+    return apiRequest<BestTimeResponse>('core', `/analytics/me/best-time?${qs.toString()}`);
+  },
+
+  async getAudienceSources(period: AnalyticsPeriod = '30d'): Promise<AudienceSourcesResponse> {
+    const qs = new URLSearchParams({ period });
+    return apiRequest<AudienceSourcesResponse>(
+      'core',
+      `/analytics/me/audience/sources?${qs.toString()}`
+    );
+  },
+
+  async getAudienceActivity(period: AnalyticsPeriod = '30d'): Promise<AudienceActivityResponse> {
+    const qs = new URLSearchParams({ period });
+    return apiRequest<AudienceActivityResponse>(
+      'core',
+      `/analytics/me/audience/activity?${qs.toString()}`
+    );
+  },
+
+  async getAudienceGrowth(period: AnalyticsPeriod = '30d'): Promise<AudienceGrowthResponse> {
+    const qs = new URLSearchParams({ period });
+    return apiRequest<AudienceGrowthResponse>(
+      'core',
+      `/analytics/me/audience/growth?${qs.toString()}`
     );
   },
 
