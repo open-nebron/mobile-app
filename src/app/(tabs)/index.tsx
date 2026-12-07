@@ -13,6 +13,7 @@ import { ArrowUp, Bell, ImagePlus, Menu, Search, UserPlus } from 'lucide-react-n
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { FeedSkeletonList } from '@/components/ui/Skeleton';
 import { StoriesBar } from '@/components/feed/StoriesBar';
 import { AppMenuModal } from '@/components/layout/AppMenuModal';
 import { StoryComposerModal } from '@/components/feed/StoryComposerModal';
@@ -235,7 +236,7 @@ export default function HomeTabScreen() {
       </View>
 
       {/* For You / Following / Following Tags Switcher */}
-      <View className="flex-row border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
+      <View className="flex-row bg-white dark:bg-zinc-950">
         {FEED_TABS.map((tab) => {
           const active = feedTab === tab.key;
           return (
@@ -285,7 +286,8 @@ export default function HomeTabScreen() {
           keyboardDismissMode="on-drag"
           windowSize={5}
           maxToRenderPerBatch={4}
-          initialNumToRender={4}
+          initialNumToRender={5}
+          removeClippedSubviews
           onScroll={(e) => {
             scrollYRef.current = e.nativeEvent.contentOffset.y;
           }}
@@ -308,14 +310,14 @@ export default function HomeTabScreen() {
               {/* Inline Quick Composer Card (matching Web Home) */}
               <Pressable
                 onPress={() => setCreateOpen(true)}
-                className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950"
+                className="flex-row items-center gap-3 px-4 py-3 bg-white dark:bg-zinc-950"
               >
                 <Avatar
                   uri={profile?.avatarUrl}
                   name={profile?.name || profile?.username}
                   size="sm"
                 />
-                <View className="flex-1 rounded-full bg-zinc-100 dark:bg-zinc-900 px-4 py-2.5 border border-zinc-200 dark:border-zinc-800">
+                <View className="flex-1 rounded-full bg-zinc-100 dark:bg-zinc-900 px-4 py-2.5">
                   <Text className="text-sm text-zinc-500">What&apos;s happening?</Text>
                 </View>
                 <View className="h-9 w-9 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900">
@@ -338,9 +340,7 @@ export default function HomeTabScreen() {
           onEndReachedThreshold={0.4}
           ListEmptyComponent={
             activeQuery.isLoading ? (
-              <View className="py-16 items-center">
-                <ActivityIndicator size="small" color="#71717a" />
-              </View>
+              <FeedSkeletonList count={3} />
             ) : (
               <View className="py-10 px-4 gap-4">
                 <View className="items-center gap-1.5">

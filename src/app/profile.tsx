@@ -20,6 +20,7 @@ import {
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
+import { FeedSkeletonList, ProfileSkeleton } from '@/components/ui/Skeleton';
 import { PostCard } from '@/components/feed/PostCard';
 import { CommentsModal } from '@/components/feed/CommentsModal';
 import { CreatePostModal } from '@/components/feed/CreatePostModal';
@@ -90,8 +91,8 @@ export default function OwnProfileScreen() {
 
   if (isLoading || !profile) {
     return (
-      <Screen className="items-center justify-center">
-        <ActivityIndicator />
+      <Screen>
+        <ProfileSkeleton />
       </Screen>
     );
   }
@@ -102,7 +103,7 @@ export default function OwnProfileScreen() {
   const header = (
     <View>
       {/* Top App Bar */}
-      <View className="flex-row items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
+      <View className="flex-row items-center justify-between px-4 py-3 bg-white dark:bg-zinc-950">
         <View className="flex-row items-center gap-2">
           <Pressable onPress={() => router.back()} className="p-1">
             <ArrowLeft size={20} color="#71717a" />
@@ -150,7 +151,7 @@ export default function OwnProfileScreen() {
       />
 
       {/* Web-Parity Profile Tabs: Posts | Reels | Likes | About */}
-      <View className="flex-row border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
+      <View className="flex-row bg-white dark:bg-zinc-950">
         {(['posts', 'reels', 'likes', 'about'] as ProfileTab[]).map((key) => {
           const active = tab === key;
           return (
@@ -177,10 +178,10 @@ export default function OwnProfileScreen() {
       {tab === 'posts' ? (
         <Pressable
           onPress={() => setCreateOpen(true)}
-          className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950"
+          className="flex-row items-center gap-3 px-4 py-3 bg-white dark:bg-zinc-950"
         >
           <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="sm" />
-          <View className="flex-1 rounded-full bg-zinc-100 dark:bg-zinc-900 px-4 py-2 border border-zinc-200 dark:border-zinc-800">
+          <View className="flex-1 rounded-full bg-zinc-100 dark:bg-zinc-900 px-4 py-2">
             <Text className="text-xs text-zinc-500">Share something with your followers...</Text>
           </View>
           <View className="h-8 w-8 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900">
@@ -247,7 +248,7 @@ export default function OwnProfileScreen() {
           ) : tab === 'about' ? (
             <ProfileAboutSection profile={profile} isOwnProfile />
           ) : listLoading ? (
-            <ActivityIndicator className="my-10" />
+            <FeedSkeletonList count={2} />
           ) : (
             <Text className="py-12 text-center text-xs text-zinc-500">
               {tab === 'likes' ? 'No liked posts yet.' : 'No posts published yet.'}

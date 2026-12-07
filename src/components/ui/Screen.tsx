@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { View, type ViewProps } from 'react-native';
+import { useColorScheme, View, type ViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { KeyboardShiftView } from './KeyboardShiftView';
 
@@ -15,10 +15,18 @@ export function Screen({
   keyboardAvoiding = false,
   edges = ['top', 'left', 'right'],
   className = '',
+  style,
   ...props
 }: ScreenProps) {
+  const isDark = useColorScheme() === 'dark';
+  const bg = isDark ? '#09090b' : '#fafafa';
+
   const content = (
-    <View className={`flex-1 bg-zinc-50 dark:bg-zinc-950 ${className}`} {...props}>
+    <View
+      style={[{ flex: 1, backgroundColor: bg }, style]}
+      className={`flex-1 bg-zinc-50 dark:bg-zinc-950 ${className}`}
+      {...props}
+    >
       {children}
     </View>
   );
@@ -26,6 +34,7 @@ export function Screen({
   return (
     <SafeAreaView
       edges={edges}
+      style={{ flex: 1, backgroundColor: bg }}
       className="flex-1 bg-zinc-50 dark:bg-zinc-950"
     >
       {keyboardAvoiding ? (

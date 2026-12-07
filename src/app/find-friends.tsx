@@ -26,6 +26,7 @@ import {
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import {
   contactsApi,
@@ -192,7 +193,7 @@ export default function FindFriendsScreen() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <View className="h-14 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
+      <View className="h-14 px-4 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
         <View className="flex-row items-center gap-3">
           <Pressable onPress={() => router.back()} className="p-1.5 -ml-1.5">
             <ArrowLeft size={20} color="#71717a" />
@@ -403,7 +404,7 @@ export default function FindFriendsScreen() {
             Suggested People
           </Text>
           {suggestionsQuery.isLoading ? (
-            <ActivityIndicator size="small" color="#71717a" />
+            <CardListSkeleton count={4} />
           ) : suggestions.length === 0 ? (
             <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-6 items-center gap-1.5">
               <UserPlus size={20} color="#71717a" />

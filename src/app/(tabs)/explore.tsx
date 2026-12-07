@@ -30,6 +30,7 @@ import {
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { FeedSkeletonList } from '@/components/ui/Skeleton';
 import { PostCard } from '@/components/feed/PostCard';
 import { CommentsModal } from '@/components/feed/CommentsModal';
 import { useToast } from '@/components/ui/Toast';
@@ -815,7 +816,7 @@ export default function ExploreTabScreen() {
         }
         ListEmptyComponent={
           forYouPostsQuery.isLoading ? (
-            <ActivityIndicator className="my-14" />
+            <FeedSkeletonList count={3} />
           ) : (
             <View className="py-16 px-6 items-center gap-2">
               <Compass size={28} color="#71717a" />

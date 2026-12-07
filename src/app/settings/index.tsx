@@ -36,6 +36,7 @@ import { useToast } from '@/components/ui/Toast';
 import { ServerConfigModal } from '@/components/auth/ServerConfigModal';
 import { isCreatorStudioEligible } from '@/lib/analytics-api';
 import { authApi } from '@/lib/auth-api';
+import { clearPersistedQueryCache } from '@/lib/query-cache';
 import { exploreApi } from '@/lib/explore-api';
 import { profileApi } from '@/lib/profile-api';
 import { useProfile } from '@/hooks/useProfile';
@@ -175,6 +176,8 @@ export default function SettingsScreen() {
 
   const performLogout = async () => {
     await authApi.logout();
+    queryClient.clear();
+    await clearPersistedQueryCache();
     router.replace('/(auth)/login' as never);
   };
 
@@ -394,7 +397,7 @@ export default function SettingsScreen() {
   return (
     <Screen edges={['top', 'bottom']}>
       {/* Clean Header */}
-      <View className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
+      <View className="flex-row items-center gap-3 px-4 py-3 bg-white dark:bg-zinc-950">
         <Pressable onPress={() => router.back()} className="p-1.5 rounded-full">
           <ArrowLeft size={20} color="#71717a" />
         </Pressable>

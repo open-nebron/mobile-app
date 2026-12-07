@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Image, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Image } from 'expo-image';
 
 export interface AvatarProps {
   uri?: string | null;
@@ -43,13 +44,15 @@ export function Avatar({
   return (
     <View className={`relative shrink-0 ${SIZE_CLASSES[size]} ${className}`}>
       <View
-        className={`${SIZE_CLASSES[size]} rounded-full overflow-hidden bg-zinc-200 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 items-center justify-center`}
+        className={`${SIZE_CLASSES[size]} rounded-full overflow-hidden bg-zinc-200 dark:bg-zinc-800 items-center justify-center`}
       >
         {uri && !imgFailed ? (
           <Image
             source={{ uri }}
-            className="w-full h-full"
-            resizeMode="cover"
+            style={{ width: '100%', height: '100%' }}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            transition={150}
             accessibilityLabel={name || 'User avatar'}
             onError={() => setImgFailed(true)}
           />

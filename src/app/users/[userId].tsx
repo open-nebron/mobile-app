@@ -18,6 +18,7 @@ import {
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Button } from '@/components/ui/Button';
+import { FeedSkeletonList, ProfileSkeleton } from '@/components/ui/Skeleton';
 import { ConfirmModal } from '@/components/ui/CustomSheet';
 import { useToast } from '@/components/ui/Toast';
 import { PostCard } from '@/components/feed/PostCard';
@@ -117,7 +118,7 @@ export default function UserProfileScreen() {
             <Button title="Go Back" className="mt-4" onPress={() => router.back()} />
           </View>
         ) : (
-          <ActivityIndicator />
+          <ProfileSkeleton />
         )}
       </Screen>
     );
@@ -267,7 +268,7 @@ export default function UserProfileScreen() {
           ) : tab === 'about' ? (
             <ProfileAboutSection profile={user} isOwnProfile={false} />
           ) : postsQuery.isLoading ? (
-            <ActivityIndicator className="my-10" />
+            <FeedSkeletonList count={2} />
           ) : (
             <Text className="py-12 text-center text-xs text-zinc-500">No posts yet.</Text>
           )

@@ -6,6 +6,7 @@ import { ArrowLeft, Check, UserPlus, X } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { exploreApi } from '@/lib/explore-api';
 
 export default function NotificationsScreen() {
@@ -21,7 +22,7 @@ export default function NotificationsScreen() {
 
   return (
     <Screen edges={['top', 'left', 'right']}>
-      <View className="h-14 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center gap-3">
+      <View className="h-14 px-4 bg-white dark:bg-zinc-950 flex-row items-center gap-3">
         <Pressable onPress={() => router.back()} className="p-1.5 -ml-1.5">
           <ArrowLeft size={20} color="#71717a" />
         </Pressable>
@@ -31,9 +32,7 @@ export default function NotificationsScreen() {
       </View>
 
       {requestsQuery.isLoading ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="small" color="#71717a" />
-        </View>
+        <CardListSkeleton count={5} />
       ) : (
         <FlatList
           data={requests}

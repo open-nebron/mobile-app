@@ -24,6 +24,7 @@ import {
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
+import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
 import { exploreApi } from '@/lib/explore-api';
 import { socialApi } from '@/lib/social-api';
@@ -148,7 +149,7 @@ export default function GlobalSearchScreen() {
   return (
     <Screen edges={['top', 'bottom']}>
       {/* Search Bar Header */}
-      <View className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 gap-2.5">
+      <View className="px-4 py-3 bg-white dark:bg-zinc-950 gap-2.5">
         <View className="flex-row items-center gap-2.5">
           <Pressable onPress={() => router.back()} className="p-1.5 -ml-1.5">
             <ArrowLeft size={20} color="#71717a" />
@@ -273,9 +274,7 @@ export default function GlobalSearchScreen() {
             ) : null}
           </View>
         ) : isLoading ? (
-          <View className="py-16 items-center">
-            <ActivityIndicator size="small" color="#71717a" />
-          </View>
+          <CardListSkeleton count={5} />
         ) : !hasAnyResults ? (
           <View className="py-16 items-center gap-1.5">
             <Search size={24} color="#71717a" />

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
+import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { profileApi } from '@/lib/profile-api';
 import {
@@ -191,7 +192,7 @@ export default function CallsScreen() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <View className="h-14 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
+      <View className="h-14 px-4 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
         <View className="flex-row items-center gap-3">
           <Pressable onPress={() => router.back()} className="p-1.5 -ml-1.5">
             <ArrowLeft size={20} color="#71717a" />
@@ -215,9 +216,7 @@ export default function CallsScreen() {
       </View>
 
       {callsQuery.isLoading ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="small" color="#71717a" />
-        </View>
+        <CardListSkeleton count={5} />
       ) : callsQuery.isError ? (
         <View className="flex-1 items-center justify-center px-6 gap-3">
           <Text className="text-sm font-medium text-red-500">

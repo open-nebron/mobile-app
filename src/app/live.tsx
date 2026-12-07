@@ -27,6 +27,7 @@ import {
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
+import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/CustomSheet';
 import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
@@ -201,7 +202,7 @@ export default function LiveScreen() {
   return (
     <Screen edges={['top', 'bottom']}>
       {/* Header */}
-      <View className="h-14 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
+      <View className="h-14 px-4 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
         <View className="flex-row items-center gap-3">
           <Pressable onPress={() => router.back()} className="p-1.5 -ml-1.5">
             <ArrowLeft size={20} color="#71717a" />
@@ -277,9 +278,7 @@ export default function LiveScreen() {
       </View>
 
       {streamsQuery.isLoading ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="small" color="#71717a" />
-        </View>
+        <CardListSkeleton count={4} />
       ) : (
         <FlatList
           data={visibleStreams}

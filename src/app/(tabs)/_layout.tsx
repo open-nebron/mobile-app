@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Tabs, usePathname, useRouter } from 'expo-router';
-import { Animated, useColorScheme } from 'react-native';
+import { Animated, useColorScheme, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import { Compass, Film, Home, Layers, MessageSquare } from 'lucide-react-native';
@@ -17,6 +17,7 @@ function resolveTabIndex(pathname: string): number {
 export default function TabsLayout() {
   useWsConnection();
   const isDark = useColorScheme() === 'dark';
+  const bg = isDark ? '#09090b' : '#ffffff';
   const pathname = usePathname();
   const router = useRouter();
   const translateX = useRef(new Animated.Value(0)).current;
@@ -77,33 +78,37 @@ export default function TabsLayout() {
   );
 
   return (
-    <GestureDetector gesture={panGesture}>
-      <Animated.View style={{ flex: 1, transform: [{ translateX }] }}>
-        <Tabs
-          screenListeners={{
-            tabPress: () => {
-              void Haptics.selectionAsync().catch(() => {});
-            },
-          }}
-          screenOptions={{
-            headerShown: false,
-            animation: 'shift',
-            tabBarHideOnKeyboard: true,
-            tabBarActiveTintColor: isDark ? '#f4f4f5' : '#18181b',
-            tabBarInactiveTintColor: isDark ? '#71717a' : '#71717a',
-            tabBarStyle: {
-              backgroundColor: isDark ? '#09090b' : '#ffffff',
-              borderTopColor: isDark ? '#27272a' : '#e4e4e7',
-              height: 60,
-              paddingBottom: 6,
-              paddingTop: 6,
-            },
-            tabBarLabelStyle: {
-              fontSize: 11,
-              fontWeight: '600',
-            },
-          }}
-        >
+    <View style={{ flex: 1, backgroundColor: bg }}>
+      <GestureDetector gesture={panGesture}>
+        <Animated.View style={{ flex: 1, backgroundColor: bg, transform: [{ translateX }] }}>
+          <Tabs
+            detachInactiveScreens={false}
+            screenListeners={{
+              tabPress: () => {
+                void Haptics.selectionAsync().catch(() => {});
+              },
+            }}
+            screenOptions={{
+              headerShown: false,
+              animation: 'fade',
+              sceneStyle: { backgroundColor: bg },
+              tabBarHideOnKeyboard: true,
+              tabBarActiveTintColor: isDark ? '#f4f4f5' : '#18181b',
+              tabBarInactiveTintColor: '#71717a',
+              tabBarStyle: {
+                backgroundColor: bg,
+                borderTopWidth: 0,
+                elevation: 0,
+                height: 60,
+                paddingBottom: 6,
+                paddingTop: 6,
+              },
+              tabBarLabelStyle: {
+                fontSize: 11,
+                fontWeight: '600',
+              },
+            }}
+          >
       <Tabs.Screen
         name="index"
         options={{
@@ -139,8 +144,9 @@ export default function TabsLayout() {
               tabBarIcon: ({ color, size }) => <MessageSquare size={size} color={color} />,
             }}
           />
-        </Tabs>
-      </Animated.View>
-    </GestureDetector>
+          </Tabs>
+        </Animated.View>
+      </GestureDetector>
+    </View>
   );
 }

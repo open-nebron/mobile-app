@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
+import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { Button } from '@/components/ui/Button';
 import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { useToast } from '@/components/ui/Toast';
@@ -174,9 +175,7 @@ export default function SpacesTabScreen() {
       </View>
 
       {spacesQuery.isLoading ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator />
-        </View>
+        <CardListSkeleton count={5} />
       ) : (
         <FlatList
           data={spaces}

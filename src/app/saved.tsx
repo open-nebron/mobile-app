@@ -13,6 +13,7 @@ import { formatDistanceToNowStrict } from 'date-fns';
 import { ArrowLeft, Bookmark, MessageSquare, Trash2 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
+import { CardListSkeleton, FeedSkeletonList } from '@/components/ui/Skeleton';
 import { PostCard } from '@/components/feed/PostCard';
 import { CommentsModal } from '@/components/feed/CommentsModal';
 import { useToast } from '@/components/ui/Toast';
@@ -104,9 +105,7 @@ export default function SavedScreen() {
           }
           ListEmptyComponent={
             postsQuery.isLoading ? (
-              <View className="py-16 items-center">
-                <ActivityIndicator />
-              </View>
+              <FeedSkeletonList count={2} />
             ) : (
               <View className="py-20 px-6 items-center gap-2">
                 <Bookmark size={28} color="#71717a" />
@@ -151,9 +150,7 @@ export default function SavedScreen() {
           }
           ListEmptyComponent={
             commentsQuery.isLoading ? (
-              <View className="py-16 items-center">
-                <ActivityIndicator />
-              </View>
+              <CardListSkeleton count={4} />
             ) : (
               <View className="py-20 px-6 items-center gap-2">
                 <MessageSquare size={28} color="#71717a" />

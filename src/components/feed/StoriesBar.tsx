@@ -22,7 +22,7 @@ export function StoriesBar({
       horizontal
       showsHorizontalScrollIndicator={false}
       contentContainerClassName="px-4 py-3 gap-3.5"
-      className="border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950"
+      className="bg-white dark:bg-zinc-950"
     >
       <Pressable onPress={onAddStory} className="items-center w-16 gap-1.5">
         <View className="relative">

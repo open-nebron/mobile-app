@@ -1,5 +1,6 @@
 import '../global.css';
 import * as React from 'react';
+import { useColorScheme } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -47,16 +48,22 @@ function AuthNavigationGate({ children }: { children: React.ReactNode }) {
 }
 
 export default function RootLayout() {
+  const isDark = useColorScheme() === 'dark';
+  const bg = isDark ? '#09090b' : '#fafafa';
+
   return (
     <AppProviders>
-      <StatusBar style="auto" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <AuthNavigationGate>
         <Stack
           screenOptions={{
             headerShown: false,
-            animation: 'slide_from_right',
+            animation: 'ios_from_right',
+            animationDuration: 220,
             gestureEnabled: true,
             fullScreenGestureEnabled: true,
+            contentStyle: { backgroundColor: bg },
+            navigationBarColor: bg,
           }}
         />
       </AuthNavigationGate>

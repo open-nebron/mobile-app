@@ -31,6 +31,7 @@ import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { ActionSheetModal, type CustomSheetAction } from '@/components/ui/CustomSheet';
 import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { useToast } from '@/components/ui/Toast';
@@ -438,8 +439,8 @@ export default function ChatTabScreen() {
       </View>
 
       {/* Search + Web-style 3-tab Segmented Switch + Message Requests Banner */}
-      <View className="px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 gap-2.5">
-        <View className="flex-row items-center gap-2 rounded-xl border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 px-3 py-2">
+      <View className="px-4 py-2.5 bg-white dark:bg-zinc-950 gap-2.5">
+        <View className="flex-row items-center gap-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 px-3 py-2">
           <Search size={16} color="#71717a" />
           <TextInput
             value={search}
@@ -455,7 +456,7 @@ export default function ChatTabScreen() {
           )}
         </View>
 
-        <View className="flex-row p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+        <View className="flex-row p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900">
           {([
             { key: 'all', label: 'All' },
             { key: 'direct', label: 'Direct' },
@@ -520,9 +521,7 @@ export default function ChatTabScreen() {
         }
         ListEmptyComponent={
           conversationsQuery.isLoading ? (
-            <View className="py-16 items-center">
-              <ActivityIndicator size="small" color="#71717a" />
-            </View>
+            <CardListSkeleton count={6} />
           ) : (
             <View className="py-16 px-6 items-center gap-3">
               <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
