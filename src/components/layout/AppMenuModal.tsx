@@ -150,32 +150,28 @@ export function AppMenuModal({ visible, onClose, onCreatePost }: AppMenuModalPro
           </View>
 
           <ScrollView className="px-4" showsVerticalScrollIndicator={false}>
-            <View className="overflow-hidden rounded-2xl bg-zinc-100/80 dark:bg-zinc-900">
-              {items.map((item, idx) => (
-                <View key={item.id}>
-                  {idx > 0 ? (
-                    <View className="h-[1px] bg-zinc-200/70 dark:bg-zinc-800/80 ml-[60px]" />
-                  ) : null}
-                  <Pressable
-                    onPress={item.onPress}
-                    className="flex-row items-center justify-between px-3.5 py-3 active:opacity-70"
-                  >
-                    <View className="flex-row items-center gap-3 flex-1 min-w-0">
-                      <View className="w-7 h-7 items-center justify-center">
-                        {item.icon}
-                      </View>
-                      <View className="flex-1 min-w-0">
-                        <Text className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">
-                          {item.label}
-                        </Text>
-                        <Text className="text-[11px] text-zinc-500 mt-0.5" numberOfLines={1}>
-                          {item.subtitle}
-                        </Text>
-                      </View>
+            <View className="gap-0.5">
+              {items.map((item) => (
+                <Pressable
+                  key={item.id}
+                  onPress={item.onPress}
+                  className="flex-row items-center justify-between px-1.5 py-3 active:opacity-70"
+                >
+                  <View className="flex-row items-center gap-3.5 flex-1 min-w-0">
+                    <View className="w-7 h-7 items-center justify-center">
+                      {item.icon}
                     </View>
-                    <ChevronRight size={16} color="#52525b" />
-                  </Pressable>
-                </View>
+                    <View className="flex-1 min-w-0">
+                      <Text className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">
+                        {item.label}
+                      </Text>
+                      <Text className="text-[11px] text-zinc-500 mt-0.5" numberOfLines={1}>
+                        {item.subtitle}
+                      </Text>
+                    </View>
+                  </View>
+                  <ChevronRight size={16} color="#52525b" />
+                </Pressable>
               ))}
             </View>
           </ScrollView>
