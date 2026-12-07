@@ -265,4 +265,45 @@ describe('socialApi, storiesApi, and upload helper', () => {
     expect(calls.some((c) => c.url.endsWith(':4002/users/me/saved/comments?limit=25'))).toBe(true);
     expect(calls.some((c) => c.url.includes(':4006/recommendations/similar-content?contentType=post&contentId=p1'))).toBe(true);
   });
+
+  it('uses XMLHttpRequest when available with default fetch for RN multipart upload', async () => {
+    const opened: Array<{ method: string; url: string }> = [];
+    class MockXhr {
+      status = 204;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      ontimeout: (() => void) | null = null;
+      open(method: string, url: string) {
+        opened.push({ method, url });
+      }
+      send() {
+        this.onload?.();
+      }
+    }
+    const prevXhr = globalThis.XMLHttpRequest;
+    globalThis.XMLHttpRequest = MockXhr as unknown as typeof XMLHttpRequest;
+    try {
+      await uploadPresignedAsset(
+        {
+          uploadUrl: 'http://localhost:9000/nebron-media',
+          objectKey: 'stories/1.jpg',
+          fields: { key: 'stories/1.jpg' },
+        },
+        { uri: 'file:///local/story.jpg', name: 'story.jpg', mimeType: 'image/jpg' },
+        {
+          mode: 'gateway',
+          gatewayUrl: 'https://sons-florists-toys-pair.trycloudflare.com',
+          directHost: 'localhost',
+        }
+      );
+      expect(opened).toEqual([
+        {
+          method: 'POST',
+          url: 'https://sons-florists-toys-pair.trycloudflare.com/nebron-media',
+        },
+      ]);
+    } finally {
+      globalThis.XMLHttpRequest = prevXhr;
+    }
+  });
 });

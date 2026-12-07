@@ -23,6 +23,27 @@ export function normalizeAssetMime(asset: MobileFileAsset): string {
   return 'image/jpeg';
 }
 
+function uploadFormDataWithXhr(url: string, formData: FormData): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve();
+      } else {
+        reject(new Error(`Storage upload failed (${xhr.status})`));
+      }
+    };
+    xhr.onerror = () => {
+      reject(new Error('Network error during media upload'));
+    };
+    xhr.ontimeout = () => {
+      reject(new Error('Media upload timed out'));
+    };
+    xhr.send(formData);
+  });
+}
+
 export async function uploadPresignedAsset(
   slot: PresignedUploadSlot,
   asset: MobileFileAsset,
@@ -45,6 +66,13 @@ export async function uploadPresignedAsset(
       name: fileName,
       type: mimeType,
     } as unknown as Blob);
+
+    // Expo SDK 58's global fetch throws "Unsupported FormDataPart implementation"
+    // for React Native { uri, name, type } parts; XMLHttpRequest uses RN NetworkingModule.
+    if (fetchImpl === fetch && typeof XMLHttpRequest !== 'undefined') {
+      await uploadFormDataWithXhr(uploadUrl, formData);
+      return;
+    }
 
     const res = await fetchImpl(uploadUrl, {
       method: 'POST',
