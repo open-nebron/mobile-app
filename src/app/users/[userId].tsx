@@ -289,9 +289,21 @@ export default function UserProfileScreen() {
         confirmLabel="Block"
         destructive
         onConfirm={async () => {
-          await profileApi.blockUser(user.userId);
-          showToast('User Blocked', `@${user.username} was blocked.`);
-          router.back();
+          try {
+            await profileApi.blockUser(user.userId);
+            void queryClient.invalidateQueries({ queryKey: ['blocked-users'] });
+            void queryClient.invalidateQueries({ queryKey: ['feed'] });
+            void queryClient.invalidateQueries({ queryKey: ['explore'] });
+            void queryClient.invalidateQueries({ queryKey: ['user', user.userId] });
+            showToast('User Blocked', `@${user.username} was blocked.`, 'success');
+            router.back();
+          } catch (err) {
+            showToast(
+              'Block Failed',
+              err instanceof Error ? err.message : 'Could not block user.',
+              'error'
+            );
+          }
         }}
         onClose={() => setConfirmBlock(false)}
       />
