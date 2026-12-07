@@ -408,31 +408,31 @@ export default function ChatTabScreen() {
   return (
     <Screen edges={['top', 'left', 'right']}>
       {/* Header matching Web ConversationList */}
-      <View className="h-14 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
+      <View className="h-14 px-4 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
         <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
           Messages
         </Text>
         <View className="flex-row items-center gap-2">
           <Pressable
             onPress={() => setGlobalSearchOpen(true)}
-            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+            className="p-2 active:opacity-70"
             accessibilityLabel="Search messages"
           >
-            <Search size={17} color="#a1a1aa" />
+            <Search size={19} color="#a1a1aa" />
           </Pressable>
           <Pressable
             onPress={() => setHeaderMenuOpen(true)}
-            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+            className="p-2 active:opacity-70"
             accessibilityLabel="Chat options"
           >
-            <MoreHorizontal size={17} color="#a1a1aa" />
+            <MoreHorizontal size={19} color="#a1a1aa" />
           </Pressable>
           <Pressable
             onPress={() => setNewChatOpen(true)}
-            className="w-9 h-9 rounded-full bg-zinc-900 dark:bg-zinc-100 items-center justify-center"
+            className="p-2 active:opacity-70"
             accessibilityLabel="New conversation"
           >
-            <Plus size={18} color="#10b981" />
+            <Plus size={20} color="#10b981" />
           </Pressable>
         </View>
       </View>

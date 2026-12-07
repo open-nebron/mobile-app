@@ -830,8 +830,8 @@ export default function ExploreTabScreen() {
   return (
     <Screen edges={['top', 'left', 'right']}>
       {/* Search Bar */}
-      <View className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 gap-2.5">
-        <View className="flex-row items-center gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 px-3 py-2">
+      <View className="px-4 py-3 bg-white dark:bg-zinc-950 gap-2.5">
+        <View className="flex-row items-center gap-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 px-3 py-2">
           <Search size={17} color="#71717a" />
           <TextInput
             value={query}

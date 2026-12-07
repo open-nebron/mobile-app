@@ -144,8 +144,8 @@ export function AppMenuModal({ visible, onClose, onCreatePost }: AppMenuModalPro
             ) : (
               <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">Menu</Text>
             )}
-            <Pressable onPress={onClose} className="p-1.5 rounded-full bg-zinc-100 dark:bg-zinc-900">
-              <X size={18} color="#71717a" />
+            <Pressable onPress={onClose} className="p-2 active:opacity-70">
+              <X size={19} color="#a1a1aa" />
             </Pressable>
           </View>
 
@@ -161,7 +161,7 @@ export function AppMenuModal({ visible, onClose, onCreatePost }: AppMenuModalPro
                     className="flex-row items-center justify-between px-3.5 py-3 active:opacity-70"
                   >
                     <View className="flex-row items-center gap-3 flex-1 min-w-0">
-                      <View className="w-9 h-9 rounded-xl bg-zinc-200/70 dark:bg-zinc-800 items-center justify-center">
+                      <View className="w-7 h-7 items-center justify-center">
                         {item.icon}
                       </View>
                       <View className="flex-1 min-w-0">

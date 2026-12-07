@@ -199,34 +199,34 @@ export default function HomeTabScreen() {
   return (
     <Screen edges={['top', 'left', 'right']}>
       {/* Top Header */}
-      <View className="h-14 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
+      <View className="h-14 px-4 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
         <View className="flex-row items-center gap-2.5">
           <Pressable
             onPress={() => setMenuOpen(true)}
-            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+            className="p-2 -ml-1.5 active:opacity-70"
             accessibilityLabel="Open menu"
           >
-            <Menu size={18} color="#a1a1aa" />
+            <Menu size={20} color="#a1a1aa" />
           </Pressable>
           <Text className="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
             Nebron
           </Text>
         </View>
 
-        <View className="flex-row items-center gap-2.5">
+        <View className="flex-row items-center gap-3">
           <Pressable
             onPress={() => router.push('/search' as never)}
-            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+            className="p-2 active:opacity-70"
             accessibilityLabel="Search"
           >
-            <Search size={17} color="#a1a1aa" />
+            <Search size={19} color="#a1a1aa" />
           </Pressable>
           <Pressable
             onPress={() => router.push('/notifications' as never)}
-            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+            className="p-2 active:opacity-70"
             accessibilityLabel="Notifications"
           >
-            <Bell size={18} color="#a1a1aa" />
+            <Bell size={19} color="#a1a1aa" />
           </Pressable>
           <Pressable onPress={() => router.push('/profile' as never)}>
             <Avatar uri={profile?.avatarUrl} name={profile?.name || profile?.username} size="sm" />
