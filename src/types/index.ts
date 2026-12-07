@@ -320,4 +320,20 @@ export interface IncomingFollowRequestItem {
   createdAt: string;
 }
 
+export interface UserProfileStats {
+  postCount: number;
+  reelCount: number;
+  followerCount: number;
+  followingCount: number;
+  totalLikesReceived: number;
+}
+
+export interface ProfileLocationData {
+  lat: number;
+  lng: number;
+  city?: string | null;
+  country?: string | null;
+  updatedAt?: string;
+}
+
 

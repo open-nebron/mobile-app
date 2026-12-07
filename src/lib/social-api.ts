@@ -424,6 +424,16 @@ export const socialApi = {
     return apiRequest<Post[]>('core', `/users/me/saved/posts?limit=${limit}`);
   },
 
+  async getMyLikedPosts(
+    params: { limit?: number; before?: string } = {}
+  ): Promise<Post[]> {
+    const sp = new URLSearchParams();
+    if (params.limit) sp.set('limit', String(params.limit));
+    if (params.before) sp.set('before', params.before);
+    const q = sp.toString() ? `?${sp.toString()}` : '';
+    return apiRequest<Post[]>('core', `/users/me/likes${q}`);
+  },
+
   async followUser(userId: string, source = 'profile'): Promise<void> {
     await apiRequest('core', `/users/${encodeURIComponent(userId)}/follow`, {
       method: 'POST',

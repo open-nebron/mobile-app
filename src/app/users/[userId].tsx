@@ -2,7 +2,6 @@ import * as React from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   Pressable,
   RefreshControl,
   Text,
@@ -13,26 +12,30 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   BadgeCheck,
-  Film,
   Lock,
-  MessageSquare,
   QrCode,
   ShieldBan,
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
-import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/CustomSheet';
 import { useToast } from '@/components/ui/Toast';
 import { PostCard } from '@/components/feed/PostCard';
 import { CommentsModal } from '@/components/feed/CommentsModal';
 import { ProfileQrModal } from '@/components/profile/ProfileQrModal';
+import { ProfileHeaderCard } from '@/components/profile/ProfileHeaderCard';
+import {
+  ProfileAboutSection,
+  ProfileReelsGrid,
+} from '@/components/profile/ProfileContentSections';
 import { chatApi } from '@/lib/chat-api';
 import { profileApi } from '@/lib/profile-api';
 import { reelsApi } from '@/lib/reels-api';
 import { socialApi } from '@/lib/social-api';
 import { useProfile } from '@/hooks/useProfile';
 import type { Post, ReelItem } from '@/types';
+
+type PeerProfileTab = 'posts' | 'reels' | 'about';
 
 export default function UserProfileScreen() {
   const { userId } = useLocalSearchParams<{ userId: string }>();
@@ -41,7 +44,7 @@ export default function UserProfileScreen() {
   const { showToast } = useToast();
   const { data: me } = useProfile();
 
-  const [tab, setTab] = React.useState<'posts' | 'reels'>('posts');
+  const [tab, setTab] = React.useState<PeerProfileTab>('posts');
   const [qrOpen, setQrOpen] = React.useState(false);
   const [confirmBlock, setConfirmBlock] = React.useState(false);
   const [commentsPost, setCommentsPost] = React.useState<Post | null>(null);
@@ -83,7 +86,8 @@ export default function UserProfileScreen() {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['user', userId] });
+      void queryClient.invalidateQueries({ queryKey: ['user', userId] });
+      void queryClient.invalidateQueries({ queryKey: ['user-stats', userId] });
     },
     onError: (err: Error) => {
       showToast('Action failed', err.message || 'Could not update follow state.', 'error');
@@ -94,18 +98,13 @@ export default function UserProfileScreen() {
     mutationFn: () => chatApi.createDirect(userId!),
     onSuccess: (res) => {
       if (res.conversationId) {
-        router.push(`/chat/${res.conversationId}`);
+        router.push(`/chat/${res.conversationId}` as never);
       }
     },
     onError: (err: Error) => {
       showToast('Cannot message user', err.message || 'Message request restricted.', 'error');
     },
   });
-
-  const handleBlock = () => {
-    if (!user) return;
-    setConfirmBlock(true);
-  };
 
   if (userQuery.isLoading || !user) {
     return (
@@ -153,7 +152,7 @@ export default function UserProfileScreen() {
             <QrCode size={17} color="#71717a" />
           </Pressable>
           <Pressable
-            onPress={handleBlock}
+            onPress={() => setConfirmBlock(true)}
             className="h-9 w-9 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900"
           >
             <ShieldBan size={17} color="#ef4444" />
@@ -161,71 +160,23 @@ export default function UserProfileScreen() {
         </View>
       </View>
 
-      <View className="h-24 bg-zinc-200 dark:bg-zinc-900">
-        {user.bannerUrl ? (
-          <Image source={{ uri: user.bannerUrl }} className="w-full h-full" resizeMode="cover" />
-        ) : null}
-      </View>
-
-      <View className="px-4 pb-4 bg-white dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800">
-        <View className="flex-row items-end justify-between -mt-8 mb-3">
-          <View className="rounded-full p-1 bg-white dark:bg-zinc-950">
-            <Avatar uri={user.avatarUrl} name={user.name || user.username} size="xl" />
-          </View>
-          <View className="flex-row items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={messageMutation.isPending}
-              onPress={() => messageMutation.mutate()}
-            >
-              <MessageSquare size={15} color="#71717a" />
-            </Button>
-            <Button
-              size="sm"
-              variant={user.isFollowedByViewer || user.hasPendingRequest ? 'secondary' : 'primary'}
-              title={followLabel}
-              disabled={followMutation.isPending || Boolean(user.hasPendingRequest)}
-              onPress={() => followMutation.mutate()}
-            />
-          </View>
-        </View>
-
-        <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
-          {user.name || user.username}
-        </Text>
-        <Text className="text-xs text-zinc-500">@{user.username}</Text>
-        {user.bio ? (
-          <Text className="mt-2 text-sm text-zinc-800 dark:text-zinc-200 leading-5">
-            {user.bio}
-          </Text>
-        ) : null}
-
-        <View className="mt-4 flex-row items-center gap-6">
-          <View>
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              {user.postCount ?? 0}
-            </Text>
-            <Text className="text-xs text-zinc-500">Posts</Text>
-          </View>
-          <View>
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              {user.followerCount ?? 0}
-            </Text>
-            <Text className="text-xs text-zinc-500">Followers</Text>
-          </View>
-          <View>
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              {user.followingCount ?? 0}
-            </Text>
-            <Text className="text-xs text-zinc-500">Following</Text>
-          </View>
-        </View>
-      </View>
+      <ProfileHeaderCard
+        profile={user}
+        isOwnProfile={false}
+        fallbackPostCount={postsQuery.data?.length || 0}
+        followLabel={followLabel}
+        followDisabled={followMutation.isPending}
+        isFollowing={Boolean(user.isFollowedByViewer)}
+        hasPendingRequest={Boolean(user.hasPendingRequest)}
+        messageDisabled={messageMutation.isPending}
+        onPressFollow={() => followMutation.mutate()}
+        onPressMessage={() => messageMutation.mutate()}
+        onSelectTab={(t) => setTab(t)}
+      />
 
       {!lockedPrivate ? (
         <View className="flex-row border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
-          {(['posts', 'reels'] as const).map((key) => {
+          {(['posts', 'reels', 'about'] as PeerProfileTab[]).map((key) => {
             const active = tab === key;
             return (
               <Pressable
@@ -270,58 +221,13 @@ export default function UserProfileScreen() {
     );
   }
 
-  if (tab === 'reels') {
-    const reels: ReelItem[] = reelsQuery.data?.items || [];
-    return (
-      <Screen edges={['top']}>
-        <FlatList
-          data={reels}
-          keyExtractor={(item) => item.id}
-          ListHeaderComponent={header}
-          renderItem={({ item }) => (
-            <View className="mx-4 mt-3 flex-row items-center gap-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3">
-              <View className="h-16 w-12 items-center justify-center rounded-xl bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
-                {item.thumbnailUrl ? (
-                  <Image
-                    source={{ uri: item.thumbnailUrl }}
-                    className="w-full h-full"
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <Film size={20} color="#71717a" />
-                )}
-              </View>
-              <View className="flex-1">
-                <Text
-                  className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
-                  numberOfLines={2}
-                >
-                  {item.caption || 'Untitled Reel'}
-                </Text>
-                <Text className="mt-1 text-xs text-zinc-500">
-                  {item.viewCount} views · {item.likeCount} likes
-                </Text>
-              </View>
-            </View>
-          )}
-          ListEmptyComponent={
-            reelsQuery.isLoading ? (
-              <ActivityIndicator className="my-10" />
-            ) : (
-              <Text className="py-12 text-center text-xs text-zinc-500">No reels yet.</Text>
-            )
-          }
-          contentContainerStyle={{ paddingBottom: 32 }}
-        />
-        <ProfileQrModal visible={qrOpen} onClose={() => setQrOpen(false)} profile={user} />
-      </Screen>
-    );
-  }
+  const reels: ReelItem[] = reelsQuery.data?.items || [];
+  const listData: Post[] = tab === 'posts' ? postsQuery.data || [] : [];
 
   return (
     <Screen edges={['top']}>
       <FlatList
-        data={postsQuery.data || []}
+        data={listData}
         keyExtractor={(item) => item.id}
         ListHeaderComponent={header}
         refreshControl={
@@ -330,6 +236,8 @@ export default function UserProfileScreen() {
             onRefresh={() => {
               void userQuery.refetch();
               void postsQuery.refetch();
+              void queryClient.invalidateQueries({ queryKey: ['user-stats', userId] });
+              if (tab === 'reels') void reelsQuery.refetch();
             }}
           />
         }
@@ -339,18 +247,26 @@ export default function UserProfileScreen() {
             onToggleLike={async (p) => {
               if (p.likedByViewer) await socialApi.unlikePost(p.id);
               else await socialApi.likePost(p.id);
-              queryClient.invalidateQueries({ queryKey: ['user-posts', userId] });
+              void queryClient.invalidateQueries({ queryKey: ['user-posts', userId] });
             }}
             onToggleSave={async (p) => {
               if (p.savedByViewer) await socialApi.unsavePost(p.id);
               else await socialApi.savePost(p.id);
-              queryClient.invalidateQueries({ queryKey: ['user-posts', userId] });
+              void queryClient.invalidateQueries({ queryKey: ['user-posts', userId] });
             }}
             onOpenComments={(p) => setCommentsPost(p)}
           />
         )}
         ListEmptyComponent={
-          postsQuery.isLoading ? (
+          tab === 'reels' ? (
+            <ProfileReelsGrid
+              reels={reels}
+              isLoading={reelsQuery.isLoading}
+              onPressReel={() => router.push('/(tabs)/reels' as never)}
+            />
+          ) : tab === 'about' ? (
+            <ProfileAboutSection profile={user} isOwnProfile={false} />
+          ) : postsQuery.isLoading ? (
             <ActivityIndicator className="my-10" />
           ) : (
             <Text className="py-12 text-center text-xs text-zinc-500">No posts yet.</Text>
@@ -358,6 +274,7 @@ export default function UserProfileScreen() {
         }
         contentContainerStyle={{ paddingBottom: 32 }}
       />
+
       <CommentsModal
         visible={Boolean(commentsPost)}
         post={commentsPost}

@@ -75,6 +75,32 @@ export const profileApi = {
     return this.confirmAvatarUpload(slot.objectKey);
   },
 
+  async getBannerUploadUrl(contentType: string, contentLength: number): Promise<PresignedUploadSlot> {
+    return apiRequest<PresignedUploadSlot>('core', '/me/banner/upload-url', {
+      method: 'POST',
+      body: JSON.stringify({ contentType, contentLength }),
+    });
+  },
+
+  async confirmBannerUpload(objectKey: string): Promise<ConfirmUploadResponse> {
+    return apiRequest<ConfirmUploadResponse>('core', '/me/banner/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ objectKey }),
+    });
+  },
+
+  async uploadBannerAsset(asset: MobileFileAsset): Promise<ConfirmUploadResponse> {
+    const contentType = normalizeAssetMime(asset);
+    const contentLength = asset.fileSize && asset.fileSize > 0 ? asset.fileSize : 1024;
+    const slot = await this.getBannerUploadUrl(contentType, contentLength);
+    await uploadPresignedAsset(slot, asset, useServerStore.getState().config);
+    return this.confirmBannerUpload(slot.objectKey);
+  },
+
+  async deleteBanner(): Promise<void> {
+    await apiRequest<void>('core', '/me/banner', { method: 'DELETE' });
+  },
+
   async getBlockedUsers(): Promise<BlockedUser[]> {
     const res = await apiRequest<{ blocked: BlockedUser[] }>('core', '/relationships/blocked');
     return res.blocked || [];

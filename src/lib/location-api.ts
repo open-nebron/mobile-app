@@ -1,4 +1,5 @@
-import { apiRequest } from './api-client';
+import type { ProfileLocationData } from '@/types';
+import { ApiError, apiRequest } from './api-client';
 
 export type LiveDurationMinutes = 15 | 60 | 480;
 
@@ -54,5 +55,41 @@ export const locationApi = {
         durationMinutes: input.durationMinutes,
       }),
     });
+  },
+
+  async getProfileLocation(userId: string): Promise<ProfileLocationData | null> {
+    try {
+      return await apiRequest<ProfileLocationData>(
+        'core',
+        `/location/profile/${encodeURIComponent(userId)}`
+      );
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+        return null;
+      }
+      throw err;
+    }
+  },
+
+  async setProfileLocation(input: {
+    lat: number;
+    lng: number;
+    city?: string | null;
+    country?: string | null;
+  }): Promise<ProfileLocationData> {
+    const res = await apiRequest<{ location: ProfileLocationData }>('core', '/location/profile', {
+      method: 'POST',
+      body: JSON.stringify({
+        lat: roundCoord(input.lat),
+        lng: roundCoord(input.lng),
+        city: input.city ?? undefined,
+        country: input.country ?? undefined,
+      }),
+    });
+    return res.location;
+  },
+
+  async removeProfileLocation(): Promise<void> {
+    await apiRequest<void>('core', '/location/profile', { method: 'DELETE' });
   },
 };

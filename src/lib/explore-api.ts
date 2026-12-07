@@ -3,6 +3,7 @@ import type {
   IncomingFollowRequestItem,
   Post,
   ReelItem,
+  UserProfileStats,
 } from '@/types';
 import { apiRequest } from './api-client';
 
@@ -60,6 +61,17 @@ export const exploreApi = {
       'core',
       `/users/me/follow-requests/${encodeURIComponent(requestId)}`,
       { method: 'DELETE' }
+    );
+  },
+
+  async getMyStats(): Promise<UserProfileStats> {
+    return apiRequest<UserProfileStats>('core', '/users/me/stats');
+  },
+
+  async getUserStats(userId: string): Promise<UserProfileStats> {
+    return apiRequest<UserProfileStats>(
+      'core',
+      `/users/${encodeURIComponent(userId)}/stats`
     );
   },
 };

@@ -2,7 +2,6 @@ import * as React from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   Pressable,
   RefreshControl,
   Text,
@@ -13,25 +12,30 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   BadgeCheck,
-  BarChart3,
-  Film,
+  Bookmark,
+  ImagePlus,
   Lock,
   QrCode,
   Settings,
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
-import { Button } from '@/components/ui/Button';
 import { PostCard } from '@/components/feed/PostCard';
 import { CommentsModal } from '@/components/feed/CommentsModal';
+import { CreatePostModal } from '@/components/feed/CreatePostModal';
 import { ProfileQrModal } from '@/components/profile/ProfileQrModal';
+import { ProfileHeaderCard } from '@/components/profile/ProfileHeaderCard';
+import {
+  ProfileAboutSection,
+  ProfileReelsGrid,
+} from '@/components/profile/ProfileContentSections';
 import { isCreatorStudioEligible } from '@/lib/analytics-api';
 import { reelsApi } from '@/lib/reels-api';
 import { socialApi } from '@/lib/social-api';
 import { useProfile } from '@/hooks/useProfile';
 import type { Post, ReelItem } from '@/types';
 
-type ProfileTab = 'posts' | 'reels' | 'saved';
+type ProfileTab = 'posts' | 'reels' | 'likes' | 'about';
 
 export default function OwnProfileScreen() {
   const router = useRouter();
@@ -40,6 +44,7 @@ export default function OwnProfileScreen() {
 
   const [tab, setTab] = React.useState<ProfileTab>('posts');
   const [qrOpen, setQrOpen] = React.useState(false);
+  const [createOpen, setCreateOpen] = React.useState(false);
   const [commentsPost, setCommentsPost] = React.useState<Post | null>(null);
 
   const postsQuery = useQuery({
@@ -54,18 +59,18 @@ export default function OwnProfileScreen() {
     enabled: Boolean(profile?.userId && tab === 'reels'),
   });
 
-  const savedQuery = useQuery({
-    queryKey: ['saved-posts'],
-    queryFn: () => socialApi.getSavedPosts(30),
-    enabled: Boolean(profile?.userId && tab === 'saved'),
+  const likesQuery = useQuery({
+    queryKey: ['my-liked-posts'],
+    queryFn: () => socialApi.getMyLikedPosts({ limit: 30 }),
+    enabled: Boolean(profile?.userId && tab === 'likes'),
   });
 
   const handleToggleLike = async (post: Post) => {
     try {
       if (post.likedByViewer) await socialApi.unlikePost(post.id);
       else await socialApi.likePost(post.id);
-      queryClient.invalidateQueries({ queryKey: ['user-posts', profile?.userId] });
-      queryClient.invalidateQueries({ queryKey: ['saved-posts'] });
+      void queryClient.invalidateQueries({ queryKey: ['user-posts', profile?.userId] });
+      void queryClient.invalidateQueries({ queryKey: ['my-liked-posts'] });
     } catch {
       // Ignore transient errors
     }
@@ -75,8 +80,9 @@ export default function OwnProfileScreen() {
     try {
       if (post.savedByViewer) await socialApi.unsavePost(post.id);
       else await socialApi.savePost(post.id);
-      queryClient.invalidateQueries({ queryKey: ['user-posts', profile?.userId] });
-      queryClient.invalidateQueries({ queryKey: ['saved-posts'] });
+      void queryClient.invalidateQueries({ queryKey: ['user-posts', profile?.userId] });
+      void queryClient.invalidateQueries({ queryKey: ['my-liked-posts'] });
+      void queryClient.invalidateQueries({ queryKey: ['saved-posts'] });
     } catch {
       // Ignore transient errors
     }
@@ -91,10 +97,11 @@ export default function OwnProfileScreen() {
   }
 
   const creatorEligible = isCreatorStudioEligible(profile);
+  const reels: ReelItem[] = reelsQuery.data?.items || [];
 
   const header = (
     <View>
-      {/* Top Bar */}
+      {/* Top App Bar */}
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
         <View className="flex-row items-center gap-2">
           <Pressable onPress={() => router.back()} className="p-1">
@@ -110,6 +117,13 @@ export default function OwnProfileScreen() {
         </View>
 
         <View className="flex-row items-center gap-2">
+          <Pressable
+            onPress={() => router.push('/saved' as never)}
+            className="h-9 w-9 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900"
+            accessibilityLabel="Saved items"
+          >
+            <Bookmark size={17} color="#71717a" />
+          </Pressable>
           <Pressable
             onPress={() => setQrOpen(true)}
             className="h-9 w-9 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900"
@@ -127,91 +141,17 @@ export default function OwnProfileScreen() {
         </View>
       </View>
 
-      {/* Banner */}
-      <View className="h-28 bg-zinc-200 dark:bg-zinc-900">
-        {profile.bannerUrl ? (
-          <Image source={{ uri: profile.bannerUrl }} className="w-full h-full" resizeMode="cover" />
-        ) : null}
-      </View>
+      <ProfileHeaderCard
+        profile={profile}
+        isOwnProfile
+        creatorEligible={creatorEligible}
+        fallbackPostCount={postsQuery.data?.length || 0}
+        onSelectTab={(t) => setTab(t)}
+      />
 
-      {/* Avatar + Actions */}
-      <View className="px-4 pb-4 bg-white dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800">
-        <View className="flex-row items-end justify-between -mt-9 mb-3">
-          <View className="rounded-full p-1 bg-white dark:bg-zinc-950">
-            <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="xl" />
-          </View>
-          <View className="flex-row items-center gap-2">
-            {creatorEligible ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                onPress={() => router.push('/analytics' as never)}
-              >
-                <View className="flex-row items-center gap-1.5">
-                  <BarChart3 size={14} color="#3b82f6" />
-                  <Text className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                    Studio
-                  </Text>
-                </View>
-              </Button>
-            ) : null}
-            <Button
-              size="sm"
-              variant="outline"
-              title="Saved"
-              onPress={() => router.push('/saved' as never)}
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              title="Edit Profile"
-              onPress={() => router.push('/settings/edit-profile' as never)}
-            />
-          </View>
-        </View>
-
-        <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
-          {profile.name || profile.username}
-        </Text>
-        <Text className="text-xs text-zinc-500">@{profile.username}</Text>
-
-        {profile.bio ? (
-          <Text className="mt-2 text-sm text-zinc-800 dark:text-zinc-200 leading-5">
-            {profile.bio}
-          </Text>
-        ) : null}
-        {profile.link ? (
-          <Text className="mt-1 text-xs text-blue-500" numberOfLines={1}>
-            {profile.link}
-          </Text>
-        ) : null}
-
-        {/* Stats */}
-        <View className="mt-4 flex-row items-center gap-6">
-          <View>
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              {profile.postCount ?? (postsQuery.data?.length || 0)}
-            </Text>
-            <Text className="text-xs text-zinc-500">Posts</Text>
-          </View>
-          <View>
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              {profile.followerCount ?? 0}
-            </Text>
-            <Text className="text-xs text-zinc-500">Followers</Text>
-          </View>
-          <View>
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              {profile.followingCount ?? 0}
-            </Text>
-            <Text className="text-xs text-zinc-500">Following</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Tabs */}
+      {/* Web-Parity Profile Tabs: Posts | Reels | Likes | About */}
       <View className="flex-row border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
-        {(['posts', 'reels', 'saved'] as ProfileTab[]).map((key) => {
+        {(['posts', 'reels', 'likes', 'about'] as ProfileTab[]).map((key) => {
           const active = tab === key;
           return (
             <Pressable
@@ -232,62 +172,37 @@ export default function OwnProfileScreen() {
           );
         })}
       </View>
+
+      {/* Inline Post Composer on own Posts tab (matching Web ProfileTabs) */}
+      {tab === 'posts' ? (
+        <Pressable
+          onPress={() => setCreateOpen(true)}
+          className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950"
+        >
+          <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="sm" />
+          <View className="flex-1 rounded-full bg-zinc-100 dark:bg-zinc-900 px-4 py-2 border border-zinc-200 dark:border-zinc-800">
+            <Text className="text-xs text-zinc-500">Share something with your followers...</Text>
+          </View>
+          <View className="h-8 w-8 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900">
+            <ImagePlus size={15} color="#71717a" />
+          </View>
+        </Pressable>
+      ) : null}
     </View>
   );
 
-  if (tab === 'reels') {
-    const reels: ReelItem[] = reelsQuery.data?.items || [];
-    return (
-      <Screen edges={['top']}>
-        <FlatList
-          data={reels}
-          keyExtractor={(item) => item.id}
-          ListHeaderComponent={header}
-          renderItem={({ item }) => (
-            <Pressable
-              onPress={() => router.push('/(tabs)/reels' as never)}
-              className="mx-4 mt-3 flex-row items-center gap-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3"
-            >
-              <View className="h-16 w-12 items-center justify-center rounded-xl bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
-                {item.thumbnailUrl ? (
-                  <Image
-                    source={{ uri: item.thumbnailUrl }}
-                    className="w-full h-full"
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <Film size={20} color="#71717a" />
-                )}
-              </View>
-              <View className="flex-1">
-                <Text
-                  className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
-                  numberOfLines={2}
-                >
-                  {item.caption || 'Untitled Reel'}
-                </Text>
-                <Text className="mt-1 text-xs text-zinc-500">
-                  {item.viewCount} views · {item.likeCount} likes
-                </Text>
-              </View>
-            </Pressable>
-          )}
-          ListEmptyComponent={
-            reelsQuery.isLoading ? (
-              <ActivityIndicator className="my-10" />
-            ) : (
-              <Text className="py-12 text-center text-xs text-zinc-500">No reels yet.</Text>
-            )
-          }
-          contentContainerStyle={{ paddingBottom: 32 }}
-        />
-        <ProfileQrModal visible={qrOpen} onClose={() => setQrOpen(false)} profile={profile} />
-      </Screen>
-    );
-  }
-
-  const listData = tab === 'saved' ? savedQuery.data || [] : postsQuery.data || [];
-  const listLoading = tab === 'saved' ? savedQuery.isLoading : postsQuery.isLoading;
+  const listData: Post[] =
+    tab === 'posts'
+      ? postsQuery.data || []
+      : tab === 'likes'
+        ? likesQuery.data || []
+        : [];
+  const listLoading =
+    tab === 'posts'
+      ? postsQuery.isLoading
+      : tab === 'likes'
+        ? likesQuery.isLoading
+        : false;
 
   return (
     <Screen edges={['top']}>
@@ -301,6 +216,9 @@ export default function OwnProfileScreen() {
             onRefresh={() => {
               void refetch();
               void postsQuery.refetch();
+              void queryClient.invalidateQueries({ queryKey: ['user-stats', 'me'] });
+              if (tab === 'reels') void reelsQuery.refetch();
+              if (tab === 'likes') void likesQuery.refetch();
             }}
           />
         }
@@ -308,17 +226,31 @@ export default function OwnProfileScreen() {
           <PostCard
             post={item}
             isOwnPost={item.author?.userId === profile.userId}
+            onPressAuthor={(uid) => router.push(`/users/${uid}` as never)}
             onToggleLike={handleToggleLike}
             onToggleSave={handleToggleSave}
             onOpenComments={(p) => setCommentsPost(p)}
+            onDeletePost={async (postId) => {
+              await socialApi.deletePost(postId);
+              void queryClient.invalidateQueries({ queryKey: ['user-posts', profile.userId] });
+              void queryClient.invalidateQueries({ queryKey: ['feed'] });
+            }}
           />
         )}
         ListEmptyComponent={
-          listLoading ? (
+          tab === 'reels' ? (
+            <ProfileReelsGrid
+              reels={reels}
+              isLoading={reelsQuery.isLoading}
+              onPressReel={() => router.push('/(tabs)/reels' as never)}
+            />
+          ) : tab === 'about' ? (
+            <ProfileAboutSection profile={profile} isOwnProfile />
+          ) : listLoading ? (
             <ActivityIndicator className="my-10" />
           ) : (
             <Text className="py-12 text-center text-xs text-zinc-500">
-              {tab === 'saved' ? 'No saved posts yet.' : 'No posts published yet.'}
+              {tab === 'likes' ? 'No liked posts yet.' : 'No posts published yet.'}
             </Text>
           )
         }
@@ -331,6 +263,15 @@ export default function OwnProfileScreen() {
         onClose={() => setCommentsPost(null)}
       />
       <ProfileQrModal visible={qrOpen} onClose={() => setQrOpen(false)} profile={profile} />
+      <CreatePostModal
+        visible={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreated={() => {
+          void queryClient.invalidateQueries({ queryKey: ['user-posts', profile.userId] });
+          void queryClient.invalidateQueries({ queryKey: ['feed'] });
+          void queryClient.invalidateQueries({ queryKey: ['user-stats', 'me'] });
+        }}
+      />
     </Screen>
   );
 }

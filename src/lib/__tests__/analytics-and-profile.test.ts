@@ -4,6 +4,13 @@ const apiRequestMock = vi.fn();
 
 vi.mock('../api-client', () => ({
   apiRequest: (...args: unknown[]) => apiRequestMock(...args),
+  ApiError: class ApiError extends Error {
+    status: number;
+    constructor(status: number, message: string) {
+      super(message);
+      this.status = status;
+    }
+  },
 }));
 
 import {
@@ -11,7 +18,10 @@ import {
   getProfileShareUrl,
   isCreatorStudioEligible,
 } from '../analytics-api';
+import { exploreApi } from '../explore-api';
+import { locationApi } from '../location-api';
 import { profileApi } from '../profile-api';
+import { socialApi } from '../social-api';
 
 describe('analytics & profile gating', () => {
   beforeEach(() => {
@@ -56,5 +66,25 @@ describe('analytics & profile gating', () => {
     expect(apiRequestMock).toHaveBeenCalledWith('core', '/relationships/blocked');
     expect(blocked).toHaveLength(1);
     expect(blocked[0].username).toBe('bob');
+  });
+
+  it('calls Web-parity profile stats, liked posts, banner, and profile location endpoints', async () => {
+    apiRequestMock.mockResolvedValue({});
+    await exploreApi.getMyStats();
+    await exploreApi.getUserStats('u-99');
+    await socialApi.getMyLikedPosts({ limit: 20 });
+    await profileApi.getBannerUploadUrl('image/png', 4096);
+    await profileApi.deleteBanner();
+    await locationApi.getProfileLocation('u-99');
+
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/users/me/stats');
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/users/u-99/stats');
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/users/me/likes?limit=20');
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/me/banner/upload-url', {
+      method: 'POST',
+      body: JSON.stringify({ contentType: 'image/png', contentLength: 4096 }),
+    });
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/me/banner', { method: 'DELETE' });
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/location/profile/u-99');
   });
 });
