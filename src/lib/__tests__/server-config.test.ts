@@ -65,6 +65,10 @@ describe('server-config', () => {
     ).toBe('https://my-tunnel.trycloudflare.com/nebron-media/avatars/a.jpg');
 
     expect(
+      normalizeMediaUrl('http://localhost:9000/nebron-media', gatewayConfig)
+    ).toBe('https://my-tunnel.trycloudflare.com/nebron-media');
+
+    expect(
       normalizeMediaUrl(
         'https://old-host.trycloudflare.com/nebron-media/posts/p.png',
         directAndroidConfig

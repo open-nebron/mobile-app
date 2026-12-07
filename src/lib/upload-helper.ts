@@ -9,7 +9,8 @@ export interface MobileFileAsset {
 }
 
 export function normalizeAssetMime(asset: MobileFileAsset): string {
-  const rawType = asset.mimeType?.trim();
+  const rawType = asset.mimeType?.trim().toLowerCase();
+  if (rawType === 'image/jpg') return 'image/jpeg';
   if (rawType && rawType !== 'application/mp4') {
     return rawType;
   }

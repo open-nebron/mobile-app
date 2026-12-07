@@ -136,26 +136,31 @@ export function normalizeMediaUrl(
     return `http://${host}:9000${cleanMediaPath}`;
   };
 
-  if (trimmed.startsWith('/nebron-media/')) {
+  if (trimmed === '/nebron-media' || trimmed.startsWith('/nebron-media/')) {
     return rewriteMediaOrigin(trimmed);
   }
 
-  try {
-    const parsed = new URL(trimmed);
+  // Avoid global URL getters (.hostname/.port/.pathname) because React Native Hermes
+  // throws "not implemented" on several URL properties.
+  const match = /^https?:\/\/([^/?#:]+)(?::(\d+))?([^#]*)$/i.exec(trimmed);
+  if (match) {
+    const hostname = match[1].toLowerCase();
+    const port = match[2] || '';
+    const pathAndQuery = match[3] || '/';
+    const pathname = pathAndQuery.split('?')[0] || '/';
     const isLocalOrigin =
-      parsed.hostname === 'localhost' ||
-      parsed.hostname === '127.0.0.1' ||
-      parsed.hostname === 'minio';
-    const isStaleTunnel = parsed.hostname.endsWith('.trycloudflare.com');
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === 'minio';
+    const isStaleTunnel = hostname.endsWith('.trycloudflare.com');
 
     if (
-      (isLocalOrigin && parsed.port === '9000') ||
-      ((isLocalOrigin || isStaleTunnel) && parsed.pathname.startsWith('/nebron-media/'))
+      (isLocalOrigin && port === '9000') ||
+      ((isLocalOrigin || isStaleTunnel) &&
+        (pathname === '/nebron-media' || pathname.startsWith('/nebron-media/')))
     ) {
-      return rewriteMediaOrigin(`${parsed.pathname}${parsed.search}`);
+      return rewriteMediaOrigin(pathAndQuery);
     }
-  } catch {
-    // Non-URL relative string; fall through
   }
 
   return trimmed;

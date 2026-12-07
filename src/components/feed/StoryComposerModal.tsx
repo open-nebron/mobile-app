@@ -59,6 +59,7 @@ export function StoryComposerModal({
   const [captionColor, setCaptionColor] = React.useState('#ffffff');
   const [publishing, setPublishing] = React.useState(false);
   const [progressLabel, setProgressLabel] = React.useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (!visible) {
@@ -67,6 +68,7 @@ export function StoryComposerModal({
       setCaptionColor('#ffffff');
       setPublishing(false);
       setProgressLabel(null);
+      setErrorMsg(null);
     }
   }, [visible]);
 
@@ -139,6 +141,7 @@ export function StoryComposerModal({
 
   const handlePublish = async () => {
     if (slides.length === 0 || publishing) return;
+    setErrorMsg(null);
     setPublishing(true);
     try {
       for (let i = 0; i < slides.length; i += 1) {
@@ -154,11 +157,9 @@ export function StoryComposerModal({
       onCreated();
       onClose();
     } catch (err) {
-      showToast(
-        'Upload failed',
-        err instanceof Error ? err.message : 'Could not publish story.',
-        'error'
-      );
+      const msg = err instanceof Error ? err.message : 'Could not publish story.';
+      setErrorMsg(msg);
+      showToast('Upload failed', msg, 'error');
     } finally {
       setPublishing(false);
       setProgressLabel(null);
@@ -254,9 +255,17 @@ export function StoryComposerModal({
           )}
         </View>
 
-        {/* Bottom Controls: Slide Queue, Color Picker, Caption Input */}
+        {/* Bottom Controls: Error, Slide Queue, Color Picker, Caption Input */}
         {activeSlide ? (
           <View className="border-t border-zinc-800 bg-zinc-950 px-4 py-3 pb-6 gap-3">
+            {errorMsg ? (
+              <View className="rounded-xl bg-red-500/15 border border-red-500/40 px-3 py-2 flex-row items-center justify-between gap-2">
+                <Text className="text-xs text-red-400 flex-1">{errorMsg}</Text>
+                <Pressable onPress={() => setErrorMsg(null)}>
+                  <X size={14} color="#f87171" />
+                </Pressable>
+              </View>
+            ) : null}
             {/* Multi-slide strip */}
             <ScrollView
               horizontal
