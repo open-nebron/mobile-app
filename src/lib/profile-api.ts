@@ -53,10 +53,10 @@ export const profileApi = {
     return apiRequest<UserProfile>('core', `/users/${encodeURIComponent(userId)}`);
   },
 
-  async getAvatarUploadUrl(mimeType: string, sizeBytes: number): Promise<PresignedUploadSlot> {
+  async getAvatarUploadUrl(contentType: string, contentLength: number): Promise<PresignedUploadSlot> {
     return apiRequest<PresignedUploadSlot>('core', '/me/avatar/upload-url', {
       method: 'POST',
-      body: JSON.stringify({ mimeType, sizeBytes }),
+      body: JSON.stringify({ contentType, contentLength }),
     });
   },
 
@@ -68,9 +68,9 @@ export const profileApi = {
   },
 
   async uploadAvatarAsset(asset: MobileFileAsset): Promise<ConfirmUploadResponse> {
-    const mimeType = normalizeAssetMime(asset);
-    const sizeBytes = asset.fileSize && asset.fileSize > 0 ? asset.fileSize : 1024;
-    const slot = await this.getAvatarUploadUrl(mimeType, sizeBytes);
+    const contentType = normalizeAssetMime(asset);
+    const contentLength = asset.fileSize && asset.fileSize > 0 ? asset.fileSize : 1024;
+    const slot = await this.getAvatarUploadUrl(contentType, contentLength);
     await uploadPresignedAsset(slot, asset, useServerStore.getState().config);
     return this.confirmAvatarUpload(slot.objectKey);
   },

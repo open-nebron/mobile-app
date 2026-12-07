@@ -245,6 +245,7 @@ export default function EditProfileScreen() {
             value={bio}
             onChangeText={setBio}
             multiline
+            textAlignVertical="top"
             placeholder="Short bio shown on your profile header..."
             placeholderTextColor="#71717a"
             className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-4 min-h-[80px]"
@@ -257,6 +258,7 @@ export default function EditProfileScreen() {
             value={about}
             onChangeText={setAbout}
             multiline
+            textAlignVertical="top"
             placeholder="Tell people more on your About tab..."
             placeholderTextColor="#71717a"
             className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-4 min-h-[96px]"

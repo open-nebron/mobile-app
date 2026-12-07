@@ -73,6 +73,7 @@ describe('analytics & profile gating', () => {
     await exploreApi.getMyStats();
     await exploreApi.getUserStats('u-99');
     await socialApi.getMyLikedPosts({ limit: 20 });
+    await profileApi.getAvatarUploadUrl('image/jpeg', 2048);
     await profileApi.getBannerUploadUrl('image/png', 4096);
     await profileApi.deleteBanner();
     await locationApi.getProfileLocation('u-99');
@@ -80,6 +81,10 @@ describe('analytics & profile gating', () => {
     expect(apiRequestMock).toHaveBeenCalledWith('core', '/users/me/stats');
     expect(apiRequestMock).toHaveBeenCalledWith('core', '/users/u-99/stats');
     expect(apiRequestMock).toHaveBeenCalledWith('core', '/users/me/likes?limit=20');
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/me/avatar/upload-url', {
+      method: 'POST',
+      body: JSON.stringify({ contentType: 'image/jpeg', contentLength: 2048 }),
+    });
     expect(apiRequestMock).toHaveBeenCalledWith('core', '/me/banner/upload-url', {
       method: 'POST',
       body: JSON.stringify({ contentType: 'image/png', contentLength: 4096 }),
