@@ -92,4 +92,34 @@ describe('analytics & profile gating', () => {
     expect(apiRequestMock).toHaveBeenCalledWith('core', '/me/banner', { method: 'DELETE' });
     expect(apiRequestMock).toHaveBeenCalledWith('core', '/location/profile/u-99');
   });
+
+  it('calls Web-parity settings endpoints for meta, verification, follow requests, hashtags, and scheduled reports', async () => {
+    apiRequestMock.mockResolvedValue({});
+    await profileApi.getMeta();
+    await profileApi.getVerificationStatus();
+    await profileApi.cancelVerificationRequest();
+    await exploreApi.listOutgoingRequests(25);
+    await exploreApi.cancelIncomingFollowRequest('req-9');
+    await socialApi.listFollowedHashtags(50);
+    await analyticsApi.getReportSchedules();
+    await analyticsApi.updateReportSchedule('rep-1', { active: false });
+    await analyticsApi.deleteReportSchedule('rep-1');
+
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/meta');
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/verification/status');
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/verification/request', { method: 'DELETE' });
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/users/me/follow-requests/sent?limit=25');
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/users/me/follow-requests/req-9/cancel', {
+      method: 'POST',
+    });
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/users/me/followed-hashtags?limit=50');
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/analytics/me/reports/schedules');
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/analytics/me/reports/schedules/rep-1', {
+      method: 'PUT',
+      body: JSON.stringify({ active: false }),
+    });
+    expect(apiRequestMock).toHaveBeenCalledWith('core', '/analytics/me/reports/schedules/rep-1', {
+      method: 'DELETE',
+    });
+  });
 });

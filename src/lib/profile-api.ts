@@ -1,9 +1,12 @@
 import type {
   BlockedUser,
   ConfirmUploadResponse,
+  MetaResponse,
   PresignedUploadSlot,
   UserPrivacy,
   UserProfile,
+  VerificationCategory,
+  VerificationStatusResponse,
 } from '@/types';
 import { apiRequest } from './api-client';
 import { normalizeAssetMime, uploadPresignedAsset, type MobileFileAsset } from './upload-helper';
@@ -116,5 +119,28 @@ export const profileApi = {
     await apiRequest('core', `/relationships/${encodeURIComponent(userId)}/block`, {
       method: 'DELETE',
     });
+  },
+
+  async getMeta(): Promise<MetaResponse> {
+    return apiRequest<MetaResponse>('core', '/meta');
+  },
+
+  async getVerificationStatus(): Promise<VerificationStatusResponse> {
+    return apiRequest<VerificationStatusResponse>('core', '/verification/status');
+  },
+
+  async requestVerification(payload: {
+    category: VerificationCategory;
+    reason: string;
+    documentUrl?: string | null;
+  }): Promise<{ id: string; status: 'pending'; createdAt: string }> {
+    return apiRequest('core', '/verification/request', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async cancelVerificationRequest(): Promise<void> {
+    await apiRequest<void>('core', '/verification/request', { method: 'DELETE' });
   },
 };

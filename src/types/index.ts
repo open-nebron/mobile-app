@@ -320,6 +320,66 @@ export interface IncomingFollowRequestItem {
   createdAt: string;
 }
 
+export interface OutgoingFollowRequestItem {
+  id: string;
+  recipient: {
+    userId: string;
+    username: string;
+    name: string | null;
+    avatarUrl: string | null;
+    verified?: boolean;
+  };
+  createdAt: string;
+}
+
+export interface FollowedHashtagItem {
+  tag: string;
+  followerCount: number;
+  followedAt: string;
+  banned: boolean;
+}
+
+export type VerificationCategory =
+  | 'creator'
+  | 'brand'
+  | 'public_figure'
+  | 'journalist'
+  | 'government'
+  | 'other';
+
+export interface VerificationStatusResponse {
+  verified: boolean;
+  category: string | null;
+  verifiedAt: string | null;
+  pendingRequest: {
+    id: string;
+    category: VerificationCategory;
+    createdAt: string;
+  } | null;
+  lastRejection: {
+    reason: string;
+    reviewedAt: string;
+    canRetryAt: string;
+  } | null;
+}
+
+export interface ReportScheduleItem {
+  id: string;
+  scheduleType: 'weekly' | 'monthly';
+  dayOfWeek?: string;
+  dayOfMonth?: number;
+  timeOfDay: string;
+  timezone: string;
+  email: string;
+  active: boolean;
+  lastSentAt?: string | null;
+}
+
+export interface MetaResponse {
+  languages: Array<{ code: string; name: string }>;
+  defaultLanguage: string;
+}
+
 export interface UserProfileStats {
   postCount: number;
   reelCount: number;

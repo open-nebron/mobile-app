@@ -8,6 +8,7 @@ import type {
 } from './social-types-aux';
 import type {
   CommentReactionSummary,
+  FollowedHashtagItem,
   RecommendationFeedItem,
   SimilarContentItem,
 } from '@/types';
@@ -399,6 +400,13 @@ export const socialApi = {
     return apiRequest<void>('core', `/hashtags/${encodeURIComponent(clean)}/follow`, {
       method: 'DELETE',
     });
+  },
+
+  async listFollowedHashtags(limit: number = 100): Promise<{
+    data: FollowedHashtagItem[];
+    hasMore: boolean;
+  }> {
+    return apiRequest('core', `/users/me/followed-hashtags?limit=${limit}`);
   },
 
   async getRecommendedUsers(limit: number = 12): Promise<{

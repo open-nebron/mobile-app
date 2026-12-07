@@ -1,6 +1,7 @@
 import type {
   ExploreSuggestionItem,
   IncomingFollowRequestItem,
+  OutgoingFollowRequestItem,
   Post,
   ReelItem,
   UserProfileStats,
@@ -61,6 +62,20 @@ export const exploreApi = {
       'core',
       `/users/me/follow-requests/${encodeURIComponent(requestId)}`,
       { method: 'DELETE' }
+    );
+  },
+
+  async listOutgoingRequests(
+    limit: number = 30
+  ): Promise<{ data: OutgoingFollowRequestItem[]; hasMore?: boolean }> {
+    return apiRequest('core', `/users/me/follow-requests/sent?limit=${limit}`);
+  },
+
+  async cancelIncomingFollowRequest(requestId: string): Promise<void> {
+    await apiRequest(
+      'core',
+      `/users/me/follow-requests/${encodeURIComponent(requestId)}/cancel`,
+      { method: 'POST' }
     );
   },
 

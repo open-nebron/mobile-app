@@ -1,6 +1,7 @@
 import type {
   AnalyticsOverviewResponse,
   AnalyticsPeriod,
+  ReportScheduleItem,
   UserProfile,
 } from '@/types';
 import { apiRequest } from './api-client';
@@ -48,6 +49,47 @@ export const analyticsApi = {
     return apiRequest<AnalyticsOverviewResponse>(
       'core',
       `/analytics/me/overview?${qs.toString()}`
+    );
+  },
+
+  async getReportSchedules(): Promise<{ schedules: ReportScheduleItem[] }> {
+    return apiRequest<{ schedules: ReportScheduleItem[] }>(
+      'core',
+      '/analytics/me/reports/schedules'
+    );
+  },
+
+  async createReportSchedule(payload: {
+    scheduleType: 'weekly' | 'monthly';
+    dayOfWeek?: string;
+    dayOfMonth?: number;
+    timeOfDay: string;
+    timezone: string;
+    email: string;
+  }): Promise<{ schedule: ReportScheduleItem }> {
+    return apiRequest<{ schedule: ReportScheduleItem }>(
+      'core',
+      '/analytics/me/reports/schedules',
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+  },
+
+  async updateReportSchedule(
+    id: string,
+    payload: { active?: boolean }
+  ): Promise<{ schedule: ReportScheduleItem }> {
+    return apiRequest<{ schedule: ReportScheduleItem }>(
+      'core',
+      `/analytics/me/reports/schedules/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(payload) }
+    );
+  },
+
+  async deleteReportSchedule(id: string): Promise<void> {
+    await apiRequest<void>(
+      'core',
+      `/analytics/me/reports/schedules/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
     );
   },
 };
