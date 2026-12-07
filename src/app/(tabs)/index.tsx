@@ -9,11 +9,12 @@ import {
 } from 'react-native';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { ArrowUp, Bell, Bookmark, ImagePlus, Plus, Radio, Search, UserPlus } from 'lucide-react-native';
+import { ArrowUp, Bell, ImagePlus, Menu, Search, UserPlus } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { StoriesBar } from '@/components/feed/StoriesBar';
+import { AppMenuModal } from '@/components/layout/AppMenuModal';
 import { StoryComposerModal } from '@/components/feed/StoryComposerModal';
 import { StoryViewerModal } from '@/components/feed/StoryViewerModal';
 import { PostCard } from '@/components/feed/PostCard';
@@ -46,6 +47,7 @@ export default function HomeTabScreen() {
   const [storyComposerOpen, setStoryComposerOpen] = React.useState(false);
   const [commentsPost, setCommentsPost] = React.useState<Post | null>(null);
   const [createOpen, setCreateOpen] = React.useState(false);
+  const [menuOpen, setMenuOpen] = React.useState(false);
   const [newPostCount, setNewPostCount] = React.useState(0);
   const [followedSuggestions, setFollowedSuggestions] = React.useState<Set<string>>(new Set());
 
@@ -199,49 +201,32 @@ export default function HomeTabScreen() {
       {/* Top Header */}
       <View className="h-14 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
         <View className="flex-row items-center gap-2.5">
-          <View className="w-8 h-8 rounded-lg bg-zinc-900 dark:bg-zinc-100 items-center justify-center">
-            <Text className="text-base font-extrabold text-white dark:text-zinc-950">N</Text>
-          </View>
+          <Pressable
+            onPress={() => setMenuOpen(true)}
+            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+            accessibilityLabel="Open menu"
+          >
+            <Menu size={18} color="#a1a1aa" />
+          </Pressable>
           <Text className="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
             Nebron
           </Text>
         </View>
 
-        <View className="flex-row items-center gap-2">
+        <View className="flex-row items-center gap-2.5">
           <Pressable
             onPress={() => router.push('/search' as never)}
             className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
             accessibilityLabel="Search"
           >
-            <Search size={17} color="#71717a" />
-          </Pressable>
-          <Pressable
-            onPress={() => router.push('/live' as never)}
-            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
-            accessibilityLabel="Live streams"
-          >
-            <Radio size={17} color="#ef4444" />
-          </Pressable>
-          <Pressable
-            onPress={() => setCreateOpen(true)}
-            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
-            accessibilityLabel="Create post"
-          >
-            <Plus size={18} color="#71717a" />
-          </Pressable>
-          <Pressable
-            onPress={() => router.push('/saved' as never)}
-            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
-            accessibilityLabel="Saved"
-          >
-            <Bookmark size={17} color="#71717a" />
+            <Search size={17} color="#a1a1aa" />
           </Pressable>
           <Pressable
             onPress={() => router.push('/notifications' as never)}
             className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
             accessibilityLabel="Notifications"
           >
-            <Bell size={18} color="#71717a" />
+            <Bell size={18} color="#a1a1aa" />
           </Pressable>
           <Pressable onPress={() => router.push('/profile' as never)}>
             <Avatar uri={profile?.avatarUrl} name={profile?.name || profile?.username} size="sm" />
@@ -469,6 +454,12 @@ export default function HomeTabScreen() {
         post={commentsPost}
         visible={Boolean(commentsPost)}
         onClose={() => setCommentsPost(null)}
+      />
+
+      <AppMenuModal
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onCreatePost={() => setCreateOpen(true)}
       />
 
       <CreatePostModal

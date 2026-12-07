@@ -13,7 +13,6 @@ import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, formatDistanceToNowStrict, isToday, isYesterday } from 'date-fns';
 import {
-  AtSign,
   BadgeCheck,
   BellOff,
   Check,
@@ -21,11 +20,10 @@ import {
   Lock,
   Mail,
   MailOpen,
-  Phone,
+  MoreHorizontal,
   Pin,
   Plus,
   Search,
-  Star,
   Users,
   X,
 } from 'lucide-react-native';
@@ -205,6 +203,7 @@ export default function ChatTabScreen() {
   const [selectedPeers, setSelectedPeers] = React.useState<UserFollowItem[]>([]);
   const [creating, setCreating] = React.useState(false);
   const [actionConv, setActionConv] = React.useState<Conversation | null>(null);
+  const [headerMenuOpen, setHeaderMenuOpen] = React.useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = React.useState(false);
   const [globalQuery, setGlobalQuery] = React.useState('');
 
@@ -415,32 +414,18 @@ export default function ChatTabScreen() {
         </Text>
         <View className="flex-row items-center gap-2">
           <Pressable
-            onPress={() => router.push('/calls' as never)}
-            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
-            accessibilityLabel="Call history"
-          >
-            <Phone size={16} color="#71717a" />
-          </Pressable>
-          <Pressable
-            onPress={() => router.push('/chat/mentions' as never)}
-            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
-            accessibilityLabel="Mentions"
-          >
-            <AtSign size={17} color="#71717a" />
-          </Pressable>
-          <Pressable
-            onPress={() => router.push('/chat/starred' as never)}
-            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
-            accessibilityLabel="Starred messages"
-          >
-            <Star size={17} color="#71717a" />
-          </Pressable>
-          <Pressable
             onPress={() => setGlobalSearchOpen(true)}
             className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
             accessibilityLabel="Search messages"
           >
-            <Search size={17} color="#71717a" />
+            <Search size={17} color="#a1a1aa" />
+          </Pressable>
+          <Pressable
+            onPress={() => setHeaderMenuOpen(true)}
+            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+            accessibilityLabel="Chat options"
+          >
+            <MoreHorizontal size={17} color="#a1a1aa" />
           </Pressable>
           <Pressable
             onPress={() => setNewChatOpen(true)}
@@ -770,6 +755,17 @@ export default function ChatTabScreen() {
           )}
         </KeyboardShiftView>
       </Modal>
+
+      <ActionSheetModal
+        visible={headerMenuOpen}
+        title="Messages Menu"
+        actions={[
+          { label: 'Voice & Video Calls', onPress: () => router.push('/calls' as never) },
+          { label: 'Mentions', onPress: () => router.push('/chat/mentions' as never) },
+          { label: 'Starred Messages', onPress: () => router.push('/chat/starred' as never) },
+        ]}
+        onClose={() => setHeaderMenuOpen(false)}
+      />
 
       <ActionSheetModal
         visible={Boolean(actionConv)}
