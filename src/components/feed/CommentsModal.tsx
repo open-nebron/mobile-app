@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Send, X } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
@@ -71,10 +72,11 @@ export function CommentsModal({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <KeyboardShiftView
-        mode="modal"
-        className="bg-zinc-50 dark:bg-zinc-950"
-      >
+      <SafeAreaProvider style={{ flex: 1, backgroundColor: '#09090b' }}>
+        <KeyboardShiftView
+          mode="modal"
+          className="bg-zinc-50 dark:bg-zinc-950"
+        >
         <View className="pt-12 pb-3 px-4 border-b border-zinc-200 dark:border-zinc-800 flex-row items-center justify-between bg-white dark:bg-zinc-950">
           <View className="flex-row items-center gap-3">
             <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -197,7 +199,8 @@ export function CommentsModal({
             </Pressable>
           </View>
         </View>
-      </KeyboardShiftView>
+        </KeyboardShiftView>
+      </SafeAreaProvider>
     </Modal>
   );
 }

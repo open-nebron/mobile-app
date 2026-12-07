@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { Camera, Hash, ImagePlus, RotateCcw, X } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
@@ -170,7 +171,8 @@ export function CreatePostModal({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <KeyboardShiftView mode="modal" className="bg-zinc-50 dark:bg-zinc-950">
+      <SafeAreaProvider style={{ flex: 1, backgroundColor: '#09090b' }}>
+        <KeyboardShiftView mode="modal" className="bg-zinc-50 dark:bg-zinc-950">
         <View className="pt-12 pb-3 px-4 border-b border-zinc-200 dark:border-zinc-800 flex-row items-center justify-between bg-white dark:bg-zinc-950">
           <Pressable onPress={onClose} className="p-1">
             <X size={20} color="#71717a" />
@@ -342,7 +344,8 @@ export function CreatePostModal({
             </Text>
           </View>
         </ScrollView>
-      </KeyboardShiftView>
+        </KeyboardShiftView>
+      </SafeAreaProvider>
     </Modal>
   );
 }

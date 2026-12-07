@@ -100,11 +100,9 @@ function CallHistoryRow({
     // Fallback to ISO timestamp
   }
 
-  const handleCallBack = async () => {
+  const handleCallBack = async (mode: 'audio' | 'video') => {
     try {
-      await useCallStore
-        .getState()
-        .startDirectCall(peerId, call.mode === 'video' ? 'video' : 'audio');
+      await useCallStore.getState().startDirectCall(peerId, mode);
     } catch (err) {
       showToast(
         'Call Unavailable',
@@ -143,13 +141,22 @@ function CallHistoryRow({
         </View>
       </View>
 
-      <Pressable
-        onPress={() => void handleCallBack()}
-        className="w-9 h-9 rounded-full bg-zinc-200/80 dark:bg-zinc-800 items-center justify-center"
-        accessibilityLabel={`Call ${displayName}`}
-      >
-        <PhoneCall size={16} color="#a1a1aa" />
-      </Pressable>
+      <View className="flex-row items-center gap-2">
+        <Pressable
+          onPress={() => void handleCallBack('audio')}
+          className="w-9 h-9 rounded-full bg-zinc-200/80 dark:bg-zinc-800 items-center justify-center"
+          accessibilityLabel={`Voice call ${displayName}`}
+        >
+          <PhoneCall size={15} color="#a1a1aa" />
+        </Pressable>
+        <Pressable
+          onPress={() => void handleCallBack('video')}
+          className="w-9 h-9 rounded-full bg-zinc-200/80 dark:bg-zinc-800 items-center justify-center"
+          accessibilityLabel={`Video call ${displayName}`}
+        >
+          <Video size={15} color="#a1a1aa" />
+        </Pressable>
+      </View>
     </Pressable>
   );
 }

@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Camera, Film, ImagePlus, Plus, Trash2, X } from 'lucide-react-native';
 import { Button } from '@/components/ui/Button';
@@ -168,7 +169,8 @@ export function StoryComposerModal({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <KeyboardShiftView mode="modal" className="bg-black">
+      <SafeAreaProvider style={{ flex: 1, backgroundColor: '#000000' }}>
+        <KeyboardShiftView mode="modal" className="bg-black">
         {/* Top Header */}
         <View className="pt-12 pb-3 px-4 flex-row items-center justify-between border-b border-zinc-800 bg-zinc-950">
           <Pressable disabled={publishing} onPress={onClose} className="p-1.5">
@@ -327,7 +329,8 @@ export function StoryComposerModal({
             />
           </View>
         ) : null}
-      </KeyboardShiftView>
+        </KeyboardShiftView>
+      </SafeAreaProvider>
     </Modal>
   );
 }
