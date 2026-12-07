@@ -248,6 +248,14 @@ export default function SettingsScreen() {
         title: 'Privacy & Social',
         items: [
           {
+            id: 'find-friends',
+            title: 'Find Friends',
+            subtitle: 'Match contacts CSV & follow people you know',
+            keywords: 'contacts csv invite suggestions friends',
+            icon: <UserPlus size={18} color={ICON_COLOR} />,
+            onPress: () => router.push('/find-friends' as never),
+          },
+          {
             id: 'privacy',
             title: 'Privacy & Activity',
             subtitle: 'Account lock, DMs, online status & receipts',

@@ -21,6 +21,7 @@ import {
   Heart,
   Layers,
   Play,
+  Radio,
   Search,
   Sparkles,
   UserPlus,
@@ -831,21 +832,37 @@ export default function ExploreTabScreen() {
     <Screen edges={['top', 'left', 'right']}>
       {/* Search Bar */}
       <View className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 gap-2.5">
-        <View className="flex-row items-center gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 px-3 py-2">
-          <Search size={17} color="#71717a" />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search people, posts, #hashtags, or spaces..."
-            placeholderTextColor="#71717a"
-            className="flex-1 text-sm text-zinc-900 dark:text-zinc-100"
-            autoCapitalize="none"
-          />
-          {query.length > 0 ? (
-            <Pressable onPress={() => setQuery('')}>
-              <X size={16} color="#71717a" />
-            </Pressable>
-          ) : null}
+        <View className="flex-row items-center gap-2">
+          <View className="flex-1 flex-row items-center gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 px-3 py-2">
+            <Search size={17} color="#71717a" />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search people, posts, #hashtags, or spaces..."
+              placeholderTextColor="#71717a"
+              className="flex-1 text-sm text-zinc-900 dark:text-zinc-100"
+              autoCapitalize="none"
+            />
+            {query.length > 0 ? (
+              <Pressable onPress={() => setQuery('')}>
+                <X size={16} color="#71717a" />
+              </Pressable>
+            ) : null}
+          </View>
+          <Pressable
+            onPress={() => router.push('/live' as never)}
+            className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+            accessibilityLabel="Live streams"
+          >
+            <Radio size={17} color="#ef4444" />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/find-friends' as never)}
+            className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+            accessibilityLabel="Find friends"
+          >
+            <UserPlus size={17} color="#71717a" />
+          </Pressable>
         </View>
 
         {/* 5 Web Explore Tabs */}

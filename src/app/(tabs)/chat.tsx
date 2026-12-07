@@ -21,6 +21,7 @@ import {
   Lock,
   Mail,
   MailOpen,
+  Phone,
   Pin,
   Plus,
   Search,
@@ -413,6 +414,13 @@ export default function ChatTabScreen() {
           Messages
         </Text>
         <View className="flex-row items-center gap-2">
+          <Pressable
+            onPress={() => router.push('/calls' as never)}
+            className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+            accessibilityLabel="Call history"
+          >
+            <Phone size={16} color="#71717a" />
+          </Pressable>
           <Pressable
             onPress={() => router.push('/chat/mentions' as never)}
             className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"

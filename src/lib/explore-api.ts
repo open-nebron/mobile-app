@@ -31,16 +31,13 @@ export const exploreApi = {
 
   async searchSocial(params: {
     q: string;
-    type?: 'posts' | 'reels';
+    type?: 'posts' | 'reels' | 'live';
     limit?: number;
-  }): Promise<{ items: Array<Post | ReelItem>; total?: number }> {
+  }): Promise<{ items: Array<Post | ReelItem | import('./live-api').LiveStreamDTO>; total?: number }> {
     const sp = new URLSearchParams({ q: params.q.trim() });
     if (params.type) sp.set('type', params.type);
     if (params.limit) sp.set('limit', String(params.limit));
-    return apiRequest<{ items: Array<Post | ReelItem>; total?: number }>(
-      'core',
-      `/search/social?${sp.toString()}`
-    );
+    return apiRequest('core', `/search/social?${sp.toString()}`);
   },
 
   async listIncomingRequests(
