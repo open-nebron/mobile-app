@@ -141,6 +141,7 @@ export const spacesApi = {
       name?: string;
       description?: string | null;
       iconKey?: string | null;
+      bannerKey?: string | null;
       visibility?: SpaceVisibility;
       category?: string | null;
     }
@@ -497,6 +498,12 @@ export const spacesApi = {
       categoryId?: string | null;
       position?: number;
       slowModeSeconds?: number;
+      permissionOverrides?: Array<{
+        targetType: 'role' | 'member';
+        targetId: string;
+        allow: string;
+        deny: string;
+      }>;
     }
   ): Promise<SpaceChannel> {
     const res = await apiRequest<{ channel: SpaceChannel }>(
@@ -549,6 +556,73 @@ export const spacesApi = {
       `/spaces/${encodeURIComponent(spaceId)}/emojis/${encodeURIComponent(emojiId)}`,
       { method: 'DELETE' }
     );
+  },
+
+  async getEmojiUploadUrl(
+    spaceId: string,
+    input: { contentType: 'image/png' | 'image/gif'; contentLength: number }
+  ): Promise<{ uploadUrl: string; fields: Record<string, string>; objectKey: string }> {
+    return apiRequest(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/emojis/upload-url`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    );
+  },
+
+  async confirmEmoji(
+    spaceId: string,
+    input: { name: string; objectKey: string }
+  ): Promise<SpaceCustomEmoji> {
+    const res = await apiRequest<{ emoji: SpaceCustomEmoji }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/emojis`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    );
+    return res.emoji;
+  },
+
+  async updateAfkConfig(
+    spaceId: string,
+    input: { channelId: string | null; timeoutSeconds: number }
+  ): Promise<{ afkChannelId: string | null; afkTimeoutSeconds: number }> {
+    return apiRequest('spaces', `/spaces/${encodeURIComponent(spaceId)}/afk`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async updateWelcomeScreen(
+    spaceId: string,
+    config: {
+      enabled: boolean;
+      title?: string;
+      description?: string;
+      channels: Array<{ channelId: string; description: string }>;
+    }
+  ): Promise<{
+    enabled: boolean;
+    title?: string;
+    description?: string;
+    channels: Array<{ channelId: string; description: string }>;
+  }> {
+    const res = await apiRequest<{
+      welcomeScreen: {
+        enabled: boolean;
+        title?: string;
+        description?: string;
+        channels: Array<{ channelId: string; description: string }>;
+      };
+    }>('spaces', `/spaces/${encodeURIComponent(spaceId)}/welcome`, {
+      method: 'PATCH',
+      body: JSON.stringify(config),
+    });
+    return res.welcomeScreen;
   },
 
   async joinVoiceChannel(

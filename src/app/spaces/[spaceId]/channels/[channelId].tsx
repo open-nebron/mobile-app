@@ -59,14 +59,19 @@ import { SpaceAdminModal } from '@/components/spaces/SpaceAdminModal';
 import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
 import { ThreadChatModal } from '@/components/spaces/ThreadChatModal';
 import { chatApi } from '@/lib/chat-api';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
+  PERMISSION_GROUPS,
   canBanMembers,
   canCreateInvites,
   canKickMembers,
   canManageChannels,
   canManageMessages,
   canManageSpace,
+  getOverrideState,
   parsePermissions,
+  setOverrideBit,
+  type ChannelPermissionOverride,
 } from '@/lib/permissions';
 import { groupChannelsByCategory, spacesApi } from '@/lib/spaces-api';
 import { useProfile } from '@/hooks/useProfile';
@@ -146,13 +151,23 @@ export default function SpaceChannelScreen() {
   const [editingChannel, setEditingChannel] = React.useState<SpaceChannel | null>(null);
   const [editChName, setEditChName] = React.useState('');
   const [editChTopic, setEditChTopic] = React.useState('');
+  const [editChCategoryId, setEditChCategoryId] = React.useState<string | null>(null);
   const [editChSlowMode, setEditChSlowMode] = React.useState<number>(0);
+  const [editChOverrides, setEditChOverrides] = React.useState<ChannelPermissionOverride[]>([]);
+  const [editChRoleId, setEditChRoleId] = React.useState<string>('');
+  const [editingCategory, setEditingCategory] = React.useState<{ id: string; name: string } | null>(null);
+  const [editCatName, setEditCatName] = React.useState('');
 
   const openEditChannelModal = (ch: SpaceChannel) => {
     setEditingChannel(ch);
     setEditChName(ch.name);
     setEditChTopic(ch.topic || '');
+    setEditChCategoryId(ch.categoryId ?? null);
     setEditChSlowMode(ch.slowModeSeconds || 0);
+    setEditChOverrides((ch.permissionOverrides || []) as ChannelPermissionOverride[]);
+    const roles = detailQuery.data?.roles || [];
+    const defaultRole = roles.find((r) => r.isDefault) || roles[0];
+    setEditChRoleId(defaultRole?.id || '');
   };
   const [forumTitle, setForumTitle] = React.useState('');
   const [forumBody, setForumBody] = React.useState('');
@@ -606,11 +621,26 @@ export default function SpaceChannelScreen() {
             {ch.name}
           </Text>
         </View>
-        {unread > 0 ? (
-          <View className="rounded-full bg-red-500 px-1.5 py-0.5">
-            <Text className="text-[10px] font-bold text-white">{unread}</Text>
-          </View>
-        ) : null}
+        <View className="flex-row items-center gap-1.5">
+          {unread > 0 ? (
+            <View className="rounded-full bg-red-500 px-1.5 py-0.5">
+              <Text className="text-[10px] font-bold text-white">{unread}</Text>
+            </View>
+          ) : null}
+          {allowManageChannels ? (
+            <Pressable
+              onPress={() => {
+                setShowChannelsDrawer(false);
+                openEditChannelModal(ch);
+              }}
+              hitSlop={8}
+              className="p-1 rounded-md active:bg-zinc-700"
+              accessibilityLabel={`Settings for ${ch.name}`}
+            >
+              <Settings size={13} color="#71717a" />
+            </Pressable>
+          ) : null}
+        </View>
       </Pressable>
     );
   };
@@ -1190,9 +1220,23 @@ export default function SpaceChannelScreen() {
               {groupedChannels.uncategorized.map(renderChannelRow)}
               {groupedChannels.categorized.map(({ category, channels }) => (
                 <View key={category.id} className="mt-4">
-                  <Text className="px-4 mb-1 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                    {category.name}
-                  </Text>
+                  <View className="px-4 mb-1 flex-row items-center justify-between">
+                    <Text className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                      {category.name}
+                    </Text>
+                    {allowManageChannels ? (
+                      <Pressable
+                        onPress={() => {
+                          setShowChannelsDrawer(false);
+                          setEditingCategory({ id: category.id, name: category.name });
+                          setEditCatName(category.name);
+                        }}
+                        hitSlop={8}
+                      >
+                        <Pencil size={11} color="#71717a" />
+                      </Pressable>
+                    ) : null}
+                  </View>
                   {channels.map(renderChannelRow)}
                 </View>
               ))}
@@ -1640,6 +1684,7 @@ export default function SpaceChannelScreen() {
         <SpaceAdminModal
           visible={showAdminModal}
           space={detailQuery.data.space}
+          channels={detailQuery.data.channels || []}
           isOwner={isOwner}
           canManageSpace={allowManageSpace}
           canCreateInvites={allowCreateInvites}
@@ -1650,76 +1695,33 @@ export default function SpaceChannelScreen() {
 
       <ThreadChatModal thread={activeThread} onClose={() => setActiveThread(null)} />
 
-      {/* Edit Channel Modal */}
+      {/* Edit Channel Modal (Full-Screen Web Parity) */}
       <Modal
         visible={Boolean(editingChannel)}
-        transparent
         animationType="slide"
+        presentationStyle="fullScreen"
         onRequestClose={() => setEditingChannel(null)}
       >
-        <KeyboardShiftView mode="modal" className="justify-end bg-black/60">
-          <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 gap-3">
-            <View className="flex-row items-center justify-between">
-              <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-                Channel Settings
-              </Text>
-              <Pressable onPress={() => setEditingChannel(null)} className="p-1">
-                <X size={20} color="#71717a" />
-              </Pressable>
-            </View>
-
-            <View>
-              <Text className="text-xs font-medium text-zinc-500 mb-1">Channel Name</Text>
-              <TextInput
-                value={editChName}
-                onChangeText={setEditChName}
-                placeholder="channel-name"
-                placeholderTextColor="#71717a"
-                className="rounded-xl bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
-              />
-            </View>
-
-            <View>
-              <Text className="text-xs font-medium text-zinc-500 mb-1">Topic (optional)</Text>
-              <TextInput
-                value={editChTopic}
-                onChangeText={setEditChTopic}
-                placeholder="Channel topic..."
-                placeholderTextColor="#71717a"
-                className="rounded-xl bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
-              />
-            </View>
-
-            <View>
-              <Text className="text-xs font-medium text-zinc-500 mb-1.5">Slowmode</Text>
-              <View className="flex-row gap-2">
-                {[0, 5, 15, 30, 60].map((sec) => {
-                  const active = editChSlowMode === sec;
-                  return (
-                    <Pressable
-                      key={sec}
-                      onPress={() => setEditChSlowMode(sec)}
-                      className={`flex-1 rounded-xl py-2 items-center ${
-                        active ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-100 dark:bg-zinc-900'
-                      }`}
-                    >
-                      <Text
-                        className={`text-xs font-semibold ${
-                          active ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
-                        }`}
-                      >
-                        {sec === 0 ? 'Off' : `${sec}s`}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+        <SafeAreaProvider style={{ flex: 1, backgroundColor: '#09090b' }}>
+          <Screen keyboardAvoiding edges={['top', 'bottom', 'left', 'right']}>
+            <View className="flex-row items-center justify-between px-4 py-3 border-b border-zinc-200/70 dark:border-zinc-900">
+              <View className="flex-row items-center gap-3 flex-1 mr-2">
+                <Pressable
+                  onPress={() => setEditingChannel(null)}
+                  className="w-9 h-9 rounded-full items-center justify-center bg-zinc-100 dark:bg-zinc-900"
+                >
+                  <X size={18} color="#a1a1aa" />
+                </Pressable>
+                <View className="flex-1">
+                  <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                    Channel Settings
+                  </Text>
+                  <Text className="text-xs text-zinc-500" numberOfLines={1}>
+                    #{editingChannel?.name}
+                  </Text>
+                </View>
               </View>
-            </View>
-
-            <View className="flex-row gap-2.5 pt-2">
-              <Button
-                className="flex-1"
-                title="Save"
+              <Pressable
                 disabled={!editChName.trim()}
                 onPress={() => {
                   if (!editingChannel || !spaceId) return;
@@ -1727,7 +1729,11 @@ export default function SpaceChannelScreen() {
                     .editChannel(spaceId, editingChannel.id, {
                       name: editChName.trim(),
                       topic: editChTopic.trim() || null,
-                      slowModeSeconds: editChSlowMode,
+                      categoryId: editChCategoryId,
+                      ...(editingChannel.kind !== 'voice'
+                        ? { slowModeSeconds: editChSlowMode }
+                        : {}),
+                      permissionOverrides: editChOverrides,
                     })
                     .then(() => {
                       void queryClient.invalidateQueries({ queryKey: ['space', spaceId] });
@@ -1738,10 +1744,242 @@ export default function SpaceChannelScreen() {
                       showToast('Update failed', err.message || 'Permission denied.', 'error');
                     });
                 }}
-              />
-              <Button
-                variant="destructive"
-                title="Delete"
+                className="rounded-full bg-zinc-900 dark:bg-zinc-100 px-4 py-1.5"
+              >
+                <Text className="text-xs font-semibold text-white dark:text-zinc-950">Save</Text>
+              </Pressable>
+            </View>
+
+            <ScrollView
+              className="flex-1 px-4 pt-5"
+              contentContainerStyle={{ paddingBottom: 40, gap: 18 }}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View>
+                <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+                  Channel Name
+                </Text>
+                <TextInput
+                  value={editChName}
+                  onChangeText={setEditChName}
+                  placeholder="channel-name"
+                  placeholderTextColor="#71717a"
+                  className="rounded-xl bg-zinc-100 dark:bg-zinc-900/70 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100"
+                />
+              </View>
+
+              <View>
+                <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+                  Topic
+                </Text>
+                <TextInput
+                  value={editChTopic}
+                  onChangeText={setEditChTopic}
+                  placeholder="Channel topic..."
+                  placeholderTextColor="#71717a"
+                  className="rounded-xl bg-zinc-100 dark:bg-zinc-900/70 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100"
+                />
+              </View>
+
+              {(detailQuery.data?.categories || []).length > 0 ? (
+                <View>
+                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+                    Category
+                  </Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+                    <Pressable
+                      onPress={() => setEditChCategoryId(null)}
+                      className={`rounded-full px-3.5 py-1.5 ${
+                        editChCategoryId === null
+                          ? 'bg-zinc-900 dark:bg-zinc-100'
+                          : 'bg-zinc-100 dark:bg-zinc-900'
+                      }`}
+                    >
+                      <Text
+                        className={`text-xs font-semibold ${
+                          editChCategoryId === null ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
+                        }`}
+                      >
+                        Uncategorized
+                      </Text>
+                    </Pressable>
+                    {(detailQuery.data?.categories || []).map((cat) => {
+                      const sel = editChCategoryId === cat.id;
+                      return (
+                        <Pressable
+                          key={cat.id}
+                          onPress={() => setEditChCategoryId(cat.id)}
+                          className={`rounded-full px-3.5 py-1.5 ${
+                            sel ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-100 dark:bg-zinc-900'
+                          }`}
+                        >
+                          <Text
+                            className={`text-xs font-semibold ${
+                              sel ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
+                            }`}
+                          >
+                            {cat.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              ) : null}
+
+              {editingChannel?.kind !== 'voice' ? (
+                <View>
+                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+                    Slowmode
+                  </Text>
+                  <View className="flex-row rounded-xl bg-zinc-100 dark:bg-zinc-900/70 p-1 gap-1">
+                    {[
+                      { label: 'Off', sec: 0 },
+                      { label: '5s', sec: 5 },
+                      { label: '10s', sec: 10 },
+                      { label: '30s', sec: 30 },
+                      { label: '1m', sec: 60 },
+                      { label: '5m', sec: 300 },
+                    ].map(({ label, sec }) => {
+                      const active = editChSlowMode === sec;
+                      return (
+                        <Pressable
+                          key={sec}
+                          onPress={() => setEditChSlowMode(sec)}
+                          className={`flex-1 rounded-lg py-2 items-center ${
+                            active ? 'bg-zinc-900 dark:bg-zinc-100' : ''
+                          }`}
+                        >
+                          <Text
+                            className={`text-xs font-semibold ${
+                              active ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
+                            }`}
+                          >
+                            {label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+
+              {/* Role Permission Overrides */}
+              {(detailQuery.data?.roles || []).length > 0 ? (
+                <View className="gap-3">
+                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Role Permission Overrides
+                  </Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+                    {(detailQuery.data?.roles || []).map((r) => {
+                      const sel = editChRoleId === r.id;
+                      return (
+                        <Pressable
+                          key={r.id}
+                          onPress={() => setEditChRoleId(r.id)}
+                          className={`rounded-full px-3.5 py-1.5 ${
+                            sel ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-100 dark:bg-zinc-900'
+                          }`}
+                        >
+                          <Text
+                            className={`text-xs font-semibold ${
+                              sel ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
+                            }`}
+                          >
+                            {r.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+
+                  {editChRoleId ? (
+                    <View className="rounded-2xl bg-zinc-100 dark:bg-zinc-900/70 overflow-hidden">
+                      {PERMISSION_GROUPS.flatMap((g) => g.items)
+                        .filter((p) =>
+                          [
+                            'VIEW_CHANNEL',
+                            'SEND_MESSAGES',
+                            'READ_HISTORY',
+                            'MANAGE_MESSAGES',
+                            'ATTACH_FILES',
+                            'ADD_REACTIONS',
+                            'CONNECT',
+                            'SPEAK',
+                            'VIDEO',
+                          ].includes(p.key)
+                        )
+                        .map((perm, idx, arr) => {
+                          const currentOverride =
+                            editChOverrides.find(
+                              (o) => o.targetType === 'role' && o.targetId === editChRoleId
+                            ) || {
+                              targetType: 'role' as const,
+                              targetId: editChRoleId,
+                              allow: '0',
+                              deny: '0',
+                            };
+                          const state = getOverrideState(currentOverride, perm.bit);
+                          const updateState = (nextState: 'allow' | 'deny' | 'inherit') => {
+                            const updated = setOverrideBit(currentOverride, perm.bit, nextState);
+                            setEditChOverrides((prev) => {
+                              const filtered = prev.filter(
+                                (o) => !(o.targetType === 'role' && o.targetId === editChRoleId)
+                              );
+                              if (updated.allow === '0' && updated.deny === '0') return filtered;
+                              return [...filtered, updated];
+                            });
+                          };
+
+                          return (
+                            <View
+                              key={perm.key}
+                              className={`flex-row items-center justify-between px-4 py-3 ${
+                                idx < arr.length - 1
+                                  ? 'border-b border-zinc-200/60 dark:border-zinc-800/70'
+                                  : ''
+                              }`}
+                            >
+                              <Text className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 flex-1 mr-2">
+                                {perm.label}
+                              </Text>
+                              <View className="flex-row rounded-lg bg-zinc-200 dark:bg-zinc-800 p-0.5 gap-0.5">
+                                {(['deny', 'inherit', 'allow'] as const).map((mode) => {
+                                  const active = state === mode;
+                                  return (
+                                    <Pressable
+                                      key={mode}
+                                      onPress={() => updateState(mode)}
+                                      className={`px-2.5 py-1 rounded-md ${
+                                        active
+                                          ? mode === 'allow'
+                                            ? 'bg-emerald-600'
+                                            : mode === 'deny'
+                                              ? 'bg-red-600'
+                                              : 'bg-zinc-600'
+                                          : ''
+                                      }`}
+                                    >
+                                      <Text
+                                        className={`text-[11px] font-bold ${
+                                          active ? 'text-white' : 'text-zinc-400'
+                                        }`}
+                                      >
+                                        {mode === 'allow' ? '✓' : mode === 'deny' ? '✕' : '—'}
+                                      </Text>
+                                    </Pressable>
+                                  );
+                                })}
+                              </View>
+                            </View>
+                          );
+                        })}
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+
+              <Pressable
                 onPress={() => {
                   if (!editingChannel || !spaceId) return;
                   const targetId = editingChannel.id;
@@ -1754,6 +1992,75 @@ export default function SpaceChannelScreen() {
                       if (targetId === channelId) {
                         router.replace(`/spaces/${spaceId}` as never);
                       }
+                    })
+                    .catch((err: Error) => {
+                      showToast('Delete failed', err.message || 'Permission denied.', 'error');
+                    });
+                }}
+                className="flex-row items-center justify-center gap-2 rounded-xl bg-red-500/10 py-3.5"
+              >
+                <Trash2 size={15} color="#f87171" />
+                <Text className="text-sm font-semibold text-red-400">Delete Channel</Text>
+              </Pressable>
+            </ScrollView>
+          </Screen>
+        </SafeAreaProvider>
+      </Modal>
+
+      {/* Edit Category Modal */}
+      <Modal
+        visible={Boolean(editingCategory)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setEditingCategory(null)}
+      >
+        <KeyboardShiftView mode="modal" className="justify-end bg-black/60">
+          <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 gap-3">
+            <View className="flex-row items-center justify-between">
+              <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+                Edit Category
+              </Text>
+              <Pressable onPress={() => setEditingCategory(null)} className="p-1">
+                <X size={20} color="#71717a" />
+              </Pressable>
+            </View>
+            <TextInput
+              value={editCatName}
+              onChangeText={setEditCatName}
+              placeholder="Category name"
+              placeholderTextColor="#71717a"
+              className="rounded-xl bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
+            />
+            <View className="flex-row gap-2.5 pt-1">
+              <Button
+                className="flex-1"
+                title="Save"
+                disabled={!editCatName.trim()}
+                onPress={() => {
+                  if (!editingCategory || !spaceId) return;
+                  void spacesApi
+                    .editCategory(spaceId, editingCategory.id, { name: editCatName.trim() })
+                    .then(() => {
+                      void queryClient.invalidateQueries({ queryKey: ['space', spaceId] });
+                      setEditingCategory(null);
+                      showToast('Category updated', undefined, 'success');
+                    })
+                    .catch((err: Error) => {
+                      showToast('Update failed', err.message || 'Permission denied.', 'error');
+                    });
+                }}
+              />
+              <Button
+                variant="destructive"
+                title="Delete"
+                onPress={() => {
+                  if (!editingCategory || !spaceId) return;
+                  void spacesApi
+                    .deleteCategory(spaceId, editingCategory.id)
+                    .then(() => {
+                      void queryClient.invalidateQueries({ queryKey: ['space', spaceId] });
+                      setEditingCategory(null);
+                      showToast('Category deleted', undefined, 'success');
                     })
                     .catch((err: Error) => {
                       showToast('Delete failed', err.message || 'Permission denied.', 'error');

@@ -10,12 +10,16 @@ import {
   View,
 } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as ImagePicker from 'expo-image-picker';
 import { formatDistanceToNow } from 'date-fns';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
   ArrowLeft,
   BarChart3,
   Check,
+  ChevronRight,
   History,
+  ImagePlus,
   Lock,
   Plus,
   Share2,
@@ -33,12 +37,18 @@ import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { useToast } from '@/components/ui/Toast';
 import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
+import {
+  PERMISSION_GROUPS,
+  hasBit,
+  togglePermissionBit,
+} from '@/lib/permissions';
 import { spacesApi } from '@/lib/spaces-api';
-import type { Space, SpaceVisibility } from '@/types';
+import type { Space, SpaceChannel, SpaceRole, SpaceVisibility } from '@/types';
 
 type AdminTab =
   | 'overview'
   | 'roles'
+  | 'welcome'
   | 'bans'
   | 'invites'
   | 'requests'
@@ -47,6 +57,12 @@ type AdminTab =
   | 'emojis';
 
 const ROLE_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#3b82f6', '#ef4444'];
+const AFK_TIMEOUTS = [
+  { label: '1m', seconds: 60 },
+  { label: '5m', seconds: 300 },
+  { label: '15m', seconds: 900 },
+  { label: '30m', seconds: 1800 },
+];
 
 function SectionLabel({ title }: { title: string }) {
   return (
@@ -59,6 +75,7 @@ function SectionLabel({ title }: { title: string }) {
 export function SpaceAdminModal({
   visible,
   space,
+  channels = [],
   isOwner,
   canManageSpace,
   canCreateInvites,
@@ -67,6 +84,7 @@ export function SpaceAdminModal({
 }: {
   visible: boolean;
   space: Space;
+  channels?: SpaceChannel[];
   isOwner: boolean;
   canManageSpace: boolean;
   canCreateInvites: boolean;
@@ -79,20 +97,52 @@ export function SpaceAdminModal({
   const [name, setName] = React.useState(space.name);
   const [description, setDescription] = React.useState(space.description || '');
   const [iconKey, setIconKey] = React.useState(space.iconKey || '');
+  const [bannerKey, setBannerKey] = React.useState(space.bannerKey || '');
   const [visibility, setVisibility] = React.useState<SpaceVisibility>(space.visibility || 'public');
   const [encrypted, setEncrypted] = React.useState(Boolean(space.encryptionEnabled));
+  const [afkChannelId, setAfkChannelId] = React.useState<string | null>(space.afkChannelId ?? null);
+  const [afkTimeoutSeconds, setAfkTimeoutSeconds] = React.useState<number>(
+    space.afkTimeoutSeconds || 300
+  );
   const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false);
 
   const [newRoleName, setNewRoleName] = React.useState('');
   const [newRoleColor, setNewRoleColor] = React.useState(ROLE_COLORS[0]);
+  const [editingRole, setEditingRole] = React.useState<SpaceRole | null>(null);
+  const [roleDraftName, setRoleDraftName] = React.useState('');
+  const [roleDraftColor, setRoleDraftColor] = React.useState<string | null>(null);
+  const [roleDraftPerms, setRoleDraftPerms] = React.useState('0');
+
+  const [welcomeEnabled, setWelcomeEnabled] = React.useState(
+    Boolean(space.welcomeScreen?.enabled)
+  );
+  const [welcomeTitle, setWelcomeTitle] = React.useState(
+    space.welcomeScreen?.title || `Welcome to ${space.name}`
+  );
+  const [welcomeDesc, setWelcomeDesc] = React.useState(
+    space.welcomeScreen?.description || ''
+  );
+  const [welcomeChannelIds, setWelcomeChannelIds] = React.useState<string[]>(
+    (space.welcomeScreen?.channels || []).map((c) => c.channelId)
+  );
+
+  const [emojiName, setEmojiName] = React.useState('');
+  const [uploadingEmoji, setUploadingEmoji] = React.useState(false);
   const [analyticsPeriod, setAnalyticsPeriod] = React.useState<'7d' | '30d' | '90d'>('30d');
 
   React.useEffect(() => {
     setName(space.name);
     setDescription(space.description || '');
     setIconKey(space.iconKey || '');
+    setBannerKey(space.bannerKey || '');
     setVisibility(space.visibility || 'public');
     setEncrypted(Boolean(space.encryptionEnabled));
+    setAfkChannelId(space.afkChannelId ?? null);
+    setAfkTimeoutSeconds(space.afkTimeoutSeconds || 300);
+    setWelcomeEnabled(Boolean(space.welcomeScreen?.enabled));
+    setWelcomeTitle(space.welcomeScreen?.title || `Welcome to ${space.name}`);
+    setWelcomeDesc(space.welcomeScreen?.description || '');
+    setWelcomeChannelIds((space.welcomeScreen?.channels || []).map((c) => c.channelId));
   }, [space]);
 
   const invitesQuery = useQuery({
@@ -138,13 +188,21 @@ export function SpaceAdminModal({
   });
 
   const editMutation = useMutation({
-    mutationFn: () =>
-      spacesApi.editSpace(space.id, {
+    mutationFn: async () => {
+      await spacesApi.editSpace(space.id, {
         name: name.trim(),
         description: description.trim() || null,
         iconKey: iconKey.trim() || null,
+        bannerKey: bannerKey.trim() || null,
         visibility,
-      }),
+      });
+      await spacesApi
+        .updateAfkConfig(space.id, {
+          channelId: afkChannelId,
+          timeoutSeconds: afkTimeoutSeconds,
+        })
+        .catch(() => undefined);
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['space', space.id] });
       void queryClient.invalidateQueries({ queryKey: ['spaces', 'mine'] });
@@ -153,6 +211,45 @@ export function SpaceAdminModal({
     },
     onError: (err: Error) => {
       showToast('Update failed', err.message || 'Could not save changes.', 'error');
+    },
+  });
+
+  const editRoleMutation = useMutation({
+    mutationFn: () => {
+      if (!editingRole) throw new Error('No role selected');
+      return spacesApi.editRole(space.id, editingRole.id, {
+        ...(editingRole.isDefault ? {} : { name: roleDraftName.trim() }),
+        color: roleDraftColor,
+        permissions: roleDraftPerms,
+      });
+    },
+    onSuccess: (updated) => {
+      setEditingRole(updated);
+      void queryClient.invalidateQueries({ queryKey: ['space-roles', space.id] });
+      showToast('Role saved', `${updated.name} permissions updated.`, 'success');
+    },
+    onError: (err: Error) => {
+      showToast('Save failed', err.message || 'Could not update role.', 'error');
+    },
+  });
+
+  const welcomeMutation = useMutation({
+    mutationFn: () =>
+      spacesApi.updateWelcomeScreen(space.id, {
+        enabled: welcomeEnabled,
+        title: welcomeTitle.trim() || `Welcome to ${space.name}`,
+        description: welcomeDesc.trim(),
+        channels: welcomeChannelIds.map((id) => {
+          const ch = channels.find((c) => c.id === id);
+          return { channelId: id, description: ch?.topic || `Explore #${ch?.name || 'channel'}` };
+        }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['space', space.id] });
+      showToast('Welcome screen saved', undefined, 'success');
+    },
+    onError: (err: Error) => {
+      showToast('Save failed', err.message || 'Could not save welcome screen.', 'error');
     },
   });
 
@@ -202,6 +299,7 @@ export function SpaceAdminModal({
   const tabs: Array<{ key: AdminTab; label: string; show: boolean }> = [
     { key: 'overview', label: 'Overview', show: canManageSpace },
     { key: 'roles', label: 'Roles', show: canManageSpace },
+    { key: 'welcome', label: 'Welcome', show: canManageSpace },
     { key: 'bans', label: 'Bans', show: canManageSpace },
     { key: 'invites', label: 'Invites', show: canManageSpace || canCreateInvites },
     { key: 'requests', label: 'Requests', show: canManageSpace },
@@ -209,6 +307,57 @@ export function SpaceAdminModal({
     { key: 'analytics', label: 'Analytics', show: canManageSpace },
     { key: 'emojis', label: 'Emojis', show: canManageSpace },
   ];
+
+  const voiceChannels = React.useMemo(
+    () => channels.filter((c) => c.kind === 'voice'),
+    [channels]
+  );
+
+  const handleUploadEmoji = async () => {
+    const cleaned = emojiName.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+    if (cleaned.length < 2 || cleaned.length > 32) {
+      showToast('Invalid name', 'Use 2–32 letters, numbers, or underscores.', 'error');
+      return;
+    }
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.85,
+    });
+    if (picked.canceled || !picked.assets[0]) return;
+    const asset = picked.assets[0];
+    const isGif = (asset.mimeType || '').includes('gif');
+    const contentType = isGif ? 'image/gif' : 'image/png';
+    const contentLength = Math.min(256 * 1024, Math.max(1024, asset.fileSize || 32768));
+
+    setUploadingEmoji(true);
+    try {
+      const slot = await spacesApi.getEmojiUploadUrl(space.id, {
+        contentType,
+        contentLength,
+      });
+      const form = new FormData();
+      Object.entries(slot.fields).forEach(([k, v]) => form.append(k, v));
+      form.append('file', {
+        uri: asset.uri,
+        name: asset.fileName || `${cleaned}.${isGif ? 'gif' : 'png'}`,
+        type: contentType,
+      } as unknown as Blob);
+      const up = await fetch(slot.uploadUrl, { method: 'POST', body: form });
+      if (!up.ok && up.status !== 204) {
+        throw new Error(`Upload failed (${up.status})`);
+      }
+      await spacesApi.confirmEmoji(space.id, { name: cleaned, objectKey: slot.objectKey });
+      setEmojiName('');
+      void queryClient.invalidateQueries({ queryKey: ['space-emojis', space.id] });
+      showToast('Emoji uploaded', `:${cleaned}:`, 'success');
+    } catch (err) {
+      showToast('Upload failed', err instanceof Error ? err.message : 'Could not upload emoji.', 'error');
+    } finally {
+      setUploadingEmoji(false);
+    }
+  };
 
   const totalMessages = React.useMemo(
     () => (analyticsQuery.data?.messageActivity || []).reduce((s, d) => s + d.count, 0),
@@ -354,6 +503,19 @@ export function SpaceAdminModal({
                 </View>
 
                 <View>
+                  <SectionLabel title="Banner URL or Key" />
+                  <TextInput
+                    value={bannerKey}
+                    onChangeText={setBannerKey}
+                    placeholder="https://... or spaces/banner.png"
+                    placeholderTextColor="#71717a"
+                    autoCapitalize="none"
+                    maxLength={256}
+                    className="rounded-xl bg-zinc-100 dark:bg-zinc-900/70 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100"
+                  />
+                </View>
+
+                <View>
                   <SectionLabel title="Description" />
                   <TextInput
                     value={description}
@@ -393,9 +555,9 @@ export function SpaceAdminModal({
                 </View>
               </View>
 
-              {/* Security */}
-              <View>
-                <SectionLabel title="Privacy & Security" />
+              {/* Security & AFK */}
+              <View className="gap-3">
+                <SectionLabel title="Privacy & AFK" />
                 <View className="flex-row items-center justify-between rounded-xl bg-zinc-100 dark:bg-zinc-900/70 px-4 py-3.5">
                   <View className="flex-row items-center gap-3 flex-1 mr-3">
                     <Lock size={17} color="#a1a1aa" />
@@ -414,6 +576,79 @@ export function SpaceAdminModal({
                     onValueChange={(next) => encryptionMutation.mutate(next)}
                   />
                 </View>
+
+                {voiceChannels.length > 0 ? (
+                  <View className="rounded-xl bg-zinc-100 dark:bg-zinc-900/70 p-4 gap-3">
+                    <View>
+                      <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                        AFK Voice Channel
+                      </Text>
+                      <Text className="text-xs text-zinc-500 mt-0.5">
+                        Move inactive voice users automatically
+                      </Text>
+                    </View>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+                      <Pressable
+                        onPress={() => setAfkChannelId(null)}
+                        className={`rounded-full px-3 py-1.5 ${
+                          !afkChannelId ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-200 dark:bg-zinc-800'
+                        }`}
+                      >
+                        <Text
+                          className={`text-xs font-semibold ${
+                            !afkChannelId ? 'text-white dark:text-zinc-950' : 'text-zinc-400'
+                          }`}
+                        >
+                          None
+                        </Text>
+                      </Pressable>
+                      {voiceChannels.map((vc) => {
+                        const sel = afkChannelId === vc.id;
+                        return (
+                          <Pressable
+                            key={vc.id}
+                            onPress={() => setAfkChannelId(vc.id)}
+                            className={`rounded-full px-3 py-1.5 ${
+                              sel ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-200 dark:bg-zinc-800'
+                            }`}
+                          >
+                            <Text
+                              className={`text-xs font-semibold ${
+                                sel ? 'text-white dark:text-zinc-950' : 'text-zinc-400'
+                              }`}
+                            >
+                              {vc.name}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                    {afkChannelId ? (
+                      <View className="flex-row gap-1.5">
+                        {AFK_TIMEOUTS.map((t) => {
+                          const sel = afkTimeoutSeconds === t.seconds;
+                          return (
+                            <Pressable
+                              key={t.seconds}
+                              onPress={() => setAfkTimeoutSeconds(t.seconds)}
+                              className={`flex-1 rounded-lg py-1.5 items-center ${
+                                sel ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-200 dark:bg-zinc-800'
+                              }`}
+                            >
+                              <Text
+                                className={`text-xs font-semibold ${
+                                  sel ? 'text-white dark:text-zinc-950' : 'text-zinc-400'
+                                }`}
+                              >
+                                {t.label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
 
               {/* Actions */}
@@ -488,7 +723,7 @@ export function SpaceAdminModal({
               </View>
 
               <View>
-                <SectionLabel title={`Existing Roles (${(rolesQuery.data || []).length})`} />
+                <SectionLabel title={`Existing Roles (${(rolesQuery.data || []).length}) · Tap to edit permissions`} />
                 {rolesQuery.isLoading ? (
                   <CardListSkeleton count={3} />
                 ) : (rolesQuery.data || []).length === 0 ? (
@@ -496,9 +731,15 @@ export function SpaceAdminModal({
                 ) : (
                   <View className="rounded-2xl bg-zinc-100 dark:bg-zinc-900/70 overflow-hidden">
                     {(rolesQuery.data || []).map((role, idx, arr) => (
-                      <View
+                      <Pressable
                         key={role.id}
-                        className={`flex-row items-center justify-between px-4 py-3.5 ${
+                        onPress={() => {
+                          setEditingRole(role);
+                          setRoleDraftName(role.name);
+                          setRoleDraftColor(role.color ?? null);
+                          setRoleDraftPerms(role.permissions || '0');
+                        }}
+                        className={`flex-row items-center justify-between px-4 py-3.5 active:opacity-80 ${
                           idx < arr.length - 1
                             ? 'border-b border-zinc-200/70 dark:border-zinc-800/70'
                             : ''
@@ -518,28 +759,113 @@ export function SpaceAdminModal({
                             </Text>
                           </View>
                         </View>
-                        {!role.isDefault && !role.isManaged ? (
-                          <Pressable
-                            onPress={() => {
-                              void spacesApi.deleteRole(space.id, role.id).then(() => {
-                                void queryClient.invalidateQueries({
-                                  queryKey: ['space-roles', space.id],
+                        <View className="flex-row items-center gap-2">
+                          {!role.isDefault && !role.isManaged ? (
+                            <Pressable
+                              onPress={() => {
+                                void spacesApi.deleteRole(space.id, role.id).then(() => {
+                                  if (editingRole?.id === role.id) setEditingRole(null);
+                                  void queryClient.invalidateQueries({
+                                    queryKey: ['space-roles', space.id],
+                                  });
+                                  showToast('Role deleted', undefined, 'success');
                                 });
-                                showToast('Role deleted', undefined, 'success');
-                              });
-                            }}
-                            className="p-2 rounded-lg bg-red-500/10"
-                          >
-                            <Trash2 size={15} color="#f87171" />
-                          </Pressable>
-                        ) : (
-                          <Shield size={16} color="#71717a" />
-                        )}
-                      </View>
+                              }}
+                              className="p-2 rounded-lg bg-red-500/10"
+                            >
+                              <Trash2 size={15} color="#f87171" />
+                            </Pressable>
+                          ) : (
+                            <Shield size={16} color="#71717a" />
+                          )}
+                          <ChevronRight size={16} color="#71717a" />
+                        </View>
+                      </Pressable>
                     ))}
                   </View>
                 )}
               </View>
+
+              {editingRole ? (
+                <View className="rounded-2xl bg-zinc-100 dark:bg-zinc-900/70 p-4 gap-4">
+                  <View className="flex-row items-center justify-between">
+                    <Text className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                      Edit {editingRole.name}
+                    </Text>
+                    <Pressable onPress={() => setEditingRole(null)} className="p-1">
+                      <X size={16} color="#71717a" />
+                    </Pressable>
+                  </View>
+
+                  {!editingRole.isDefault ? (
+                    <TextInput
+                      value={roleDraftName}
+                      onChangeText={setRoleDraftName}
+                      placeholder="Role name"
+                      placeholderTextColor="#71717a"
+                      className="rounded-xl bg-white dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
+                    />
+                  ) : null}
+
+                  <View className="flex-row gap-2.5">
+                    {ROLE_COLORS.map((c) => {
+                      const active = roleDraftColor === c;
+                      return (
+                        <Pressable
+                          key={c}
+                          onPress={() => setRoleDraftColor(c)}
+                          style={{ backgroundColor: c }}
+                          className="w-7 h-7 rounded-full items-center justify-center"
+                        >
+                          {active ? <Check size={14} color="#ffffff" /> : null}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  {PERMISSION_GROUPS.map((group) => (
+                    <View key={group.id} className="gap-2">
+                      <SectionLabel title={group.title} />
+                      <View className="rounded-xl bg-white dark:bg-zinc-950 overflow-hidden">
+                        {group.items.map((perm, pIdx) => {
+                          const enabled = hasBit(roleDraftPerms, perm.bit);
+                          return (
+                            <View
+                              key={perm.key}
+                              className={`flex-row items-center justify-between px-3.5 py-2.5 ${
+                                pIdx < group.items.length - 1
+                                  ? 'border-b border-zinc-200/60 dark:border-zinc-900'
+                                  : ''
+                              }`}
+                            >
+                              <View className="flex-1 mr-3">
+                                <Text className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                                  {perm.label}
+                                </Text>
+                                <Text className="text-[11px] text-zinc-500 mt-0.5">
+                                  {perm.description}
+                                </Text>
+                              </View>
+                              <ToggleSwitch
+                                value={enabled}
+                                onValueChange={() =>
+                                  setRoleDraftPerms((prev) => togglePermissionBit(prev, perm.bit))
+                                }
+                              />
+                            </View>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  ))}
+
+                  <Button
+                    title={editRoleMutation.isPending ? 'Saving Role...' : 'Save Role Permissions'}
+                    loading={editRoleMutation.isPending}
+                    onPress={() => editRoleMutation.mutate()}
+                  />
+                </View>
+              ) : null}
             </View>
           ) : null}
 
@@ -847,16 +1173,116 @@ export function SpaceAdminModal({
             </View>
           ) : null}
 
+          {tab === 'welcome' ? (
+            <View className="gap-4">
+              <View className="flex-row items-center justify-between rounded-2xl bg-zinc-100 dark:bg-zinc-900/70 px-4 py-3.5">
+                <View className="flex-1 mr-3">
+                  <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    Enable Welcome Screen
+                  </Text>
+                  <Text className="text-xs text-zinc-500 mt-0.5">
+                    Show an onboarding card when new members join
+                  </Text>
+                </View>
+                <ToggleSwitch value={welcomeEnabled} onValueChange={setWelcomeEnabled} />
+              </View>
+
+              <View>
+                <SectionLabel title="Welcome Title" />
+                <TextInput
+                  value={welcomeTitle}
+                  onChangeText={setWelcomeTitle}
+                  placeholder={`Welcome to ${space.name}`}
+                  placeholderTextColor="#71717a"
+                  className="rounded-xl bg-zinc-100 dark:bg-zinc-900/70 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100"
+                />
+              </View>
+
+              <View>
+                <SectionLabel title="Description" />
+                <TextInput
+                  value={welcomeDesc}
+                  onChangeText={setWelcomeDesc}
+                  multiline
+                  textAlignVertical="top"
+                  placeholder="Tell new members where to start..."
+                  placeholderTextColor="#71717a"
+                  className="min-h-[84px] rounded-xl bg-zinc-100 dark:bg-zinc-900/70 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100"
+                />
+              </View>
+
+              {channels.length > 0 ? (
+                <View>
+                  <SectionLabel title="Recommended Channels" />
+                  <View className="flex-row flex-wrap gap-2">
+                    {channels.slice(0, 12).map((ch) => {
+                      const selected = welcomeChannelIds.includes(ch.id);
+                      return (
+                        <Pressable
+                          key={ch.id}
+                          onPress={() =>
+                            setWelcomeChannelIds((prev) =>
+                              selected ? prev.filter((id) => id !== ch.id) : [...prev, ch.id]
+                            )
+                          }
+                          className={`rounded-full px-3.5 py-1.5 ${
+                            selected ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-100 dark:bg-zinc-900'
+                          }`}
+                        >
+                          <Text
+                            className={`text-xs font-semibold ${
+                              selected ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
+                            }`}
+                          >
+                            #{ch.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+
+              <Button
+                title={welcomeMutation.isPending ? 'Saving...' : 'Save Welcome Screen'}
+                loading={welcomeMutation.isPending}
+                onPress={() => welcomeMutation.mutate()}
+              />
+            </View>
+          ) : null}
+
           {tab === 'emojis' ? (
-            <View className="gap-3">
+            <View className="gap-4">
+              <View className="rounded-2xl bg-zinc-100 dark:bg-zinc-900/70 p-4 gap-3">
+                <SectionLabel title="Upload Custom Emoji" />
+                <TextInput
+                  value={emojiName}
+                  onChangeText={setEmojiName}
+                  autoCapitalize="none"
+                  placeholder="emoji_name (2-32 chars)"
+                  placeholderTextColor="#71717a"
+                  className="rounded-xl bg-white dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
+                />
+                <Pressable
+                  disabled={uploadingEmoji}
+                  onPress={() => void handleUploadEmoji()}
+                  className="flex-row items-center justify-center gap-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 py-2.5"
+                >
+                  <ImagePlus size={15} color="#09090b" />
+                  <Text className="text-xs font-semibold text-white dark:text-zinc-950">
+                    {uploadingEmoji ? 'Uploading...' : 'Pick Image & Upload'}
+                  </Text>
+                </Pressable>
+              </View>
+
               {emojisQuery.isLoading ? (
                 <CardListSkeleton count={3} />
               ) : (emojisQuery.data || []).length === 0 ? (
-                <View className="py-16 items-center gap-2">
+                <View className="py-12 items-center gap-2">
                   <Smile size={24} color="#71717a" />
                   <Text className="text-sm font-medium text-zinc-400">No custom emojis</Text>
                   <Text className="text-xs text-zinc-500">
-                    Custom Space emojis uploaded on web appear here.
+                    Upload PNG or GIF emojis above for this Space.
                   </Text>
                 </View>
               ) : (

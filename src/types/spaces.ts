@@ -123,6 +123,12 @@ export interface Space {
   defaultRoleId: string;
   afkChannelId?: string | null;
   afkTimeoutSeconds?: number;
+  welcomeScreen?: {
+    enabled: boolean;
+    title?: string;
+    description?: string;
+    channels?: Array<{ channelId: string; description: string }>;
+  } | null;
   encryptionEnabled?: boolean;
   createdAt: string;
   updatedAt: string;
