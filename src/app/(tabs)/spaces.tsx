@@ -218,7 +218,7 @@ export default function SpacesTabScreen() {
         onRequestClose={() => setShowCreate(false)}
       >
         <KeyboardShiftView mode="modal" className="justify-end bg-black/60">
-          <View className="max-h-[88%] rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
+          <View className="max-h-[85%] rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8">
             <View className="flex-row items-center justify-between mb-4">
               <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
                 Create a Space
@@ -243,10 +243,10 @@ export default function SpacesTabScreen() {
               >
                 <Pressable
                   onPress={() => setTemplateId('blank')}
-                  className={`rounded-xl border px-3 py-2 ${
+                  className={`rounded-xl px-3 py-2 ${
                     templateId === 'blank'
-                      ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
-                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900'
+                      ? 'bg-zinc-900 dark:bg-zinc-100'
+                      : 'bg-zinc-100 dark:bg-zinc-900'
                   }`}
                 >
                   <Text
@@ -265,10 +265,10 @@ export default function SpacesTabScreen() {
                     <Pressable
                       key={tpl.id}
                       onPress={() => setTemplateId(tpl.id)}
-                      className={`rounded-xl border px-3 py-2 ${
+                      className={`rounded-xl px-3 py-2 ${
                         selected
-                          ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
-                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900'
+                          ? 'bg-zinc-900 dark:bg-zinc-100'
+                          : 'bg-zinc-100 dark:bg-zinc-900'
                       }`}
                     >
                       <Text
@@ -293,7 +293,7 @@ export default function SpacesTabScreen() {
                 onChangeText={setNewName}
                 placeholder="e.g. Nebron Builders"
                 placeholderTextColor="#71717a"
-                className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-3"
+                className="rounded-xl bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-3"
               />
 
               <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
@@ -305,7 +305,7 @@ export default function SpacesTabScreen() {
                 placeholder="What is this community about?"
                 placeholderTextColor="#71717a"
                 multiline
-                className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-3 min-h-[72px]"
+                className="rounded-xl bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-3 min-h-[72px]"
               />
 
               <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
@@ -318,10 +318,10 @@ export default function SpacesTabScreen() {
                     <Pressable
                       key={vis}
                       onPress={() => setNewVisibility(vis)}
-                      className={`flex-1 rounded-xl border py-2 items-center ${
+                      className={`flex-1 rounded-xl py-2 items-center ${
                         selected
-                          ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
-                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900'
+                          ? 'bg-zinc-900 dark:bg-zinc-100'
+                          : 'bg-zinc-100 dark:bg-zinc-900'
                       }`}
                     >
                       <Text
@@ -356,7 +356,7 @@ export default function SpacesTabScreen() {
         onRequestClose={() => setShowJoin(false)}
       >
         <KeyboardShiftView mode="modal" className="justify-end bg-black/60">
-          <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8 border-t border-zinc-200 dark:border-zinc-800">
+          <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8">
             <View className="flex-row items-center justify-between mb-4">
               <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
                 Join with Invite

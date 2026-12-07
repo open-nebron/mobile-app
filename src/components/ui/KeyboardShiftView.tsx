@@ -104,9 +104,21 @@ export function KeyboardShiftView({
     }
   };
 
+  const justifyContent = className.includes('justify-end')
+    ? ('flex-end' as const)
+    : className.includes('justify-center')
+      ? ('center' as const)
+      : undefined;
+
   return (
     <View onLayout={handleLayout} className={`flex-1 ${className}`} {...rest}>
-      <Animated.View style={[{ flex: 1, paddingBottom: animPadding }, style]}>
+      <Animated.View
+        style={[
+          { flex: 1, paddingBottom: animPadding },
+          justifyContent ? { justifyContent } : null,
+          style,
+        ]}
+      >
         {children}
       </Animated.View>
     </View>
