@@ -4,6 +4,8 @@ import {
   FlatList,
   Image,
   Modal,
+  PermissionsAndroid,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,19 +14,34 @@ import {
   useColorScheme,
   View,
 } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  LiveKitRoom,
+  VideoTrack,
+  isTrackReference,
+  useLocalParticipant,
+  useTracks,
+} from '@livekit/react-native';
+import { Track } from 'livekit-client';
 import {
   ArrowLeft,
   BadgeCheck,
   Eye,
   MessageSquare,
+  Mic,
+  MicOff,
   Plus,
   Radio,
   Send,
   Square,
+  SwitchCamera,
+  Video,
   X,
 } from 'lucide-react-native';
+import { resolveLivekitWsUrl } from '@/lib/server-config';
+import { useServerStore } from '@/stores/server-store';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
 import { CardListSkeleton } from '@/components/ui/Skeleton';
@@ -56,12 +73,168 @@ const FILTER_TABS: ReadonlyArray<{ value: LiveFilterTab; label: string }> = [
 
 const CATEGORIES: LiveStreamCategory[] = ['talk', 'gaming', 'music', 'education', 'other'];
 
+function LiveStreamVideoPlayer({
+  thumbnailUrl,
+  username,
+  viewerCount,
+  onPressHost,
+}: {
+  thumbnailUrl?: string | null;
+  username?: string | null;
+  viewerCount: number;
+  onPressHost?: () => void;
+}) {
+  const tracks = useTracks([Track.Source.Camera, Track.Source.ScreenShare], {
+    onlySubscribed: true,
+  });
+  const videoTrack = tracks.filter(isTrackReference).find((t) => !t.participant.isLocal);
+
+  if (videoTrack) {
+    return (
+      <View className="h-56 bg-black relative">
+        <VideoTrack trackRef={videoTrack} style={{ flex: 1 }} objectFit="contain" />
+        <View className="absolute bottom-2.5 left-3 right-3 flex-row items-center justify-between">
+          <Text className="text-xs font-semibold text-white bg-black/60 px-2.5 py-1 rounded-full">
+            @{username || 'host'} · {formatCompactViewerCount(viewerCount)} watching
+          </Text>
+          {onPressHost ? (
+            <Pressable onPress={onPressHost} className="rounded-full bg-black/60 px-3 py-1">
+              <Text className="text-[11px] font-semibold text-white">Host Profile</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View className="h-56 bg-zinc-900 items-center justify-center px-6 gap-2">
+      {thumbnailUrl ? (
+        <Image
+          source={{ uri: thumbnailUrl }}
+          className="absolute inset-0 w-full h-full opacity-70"
+          resizeMode="cover"
+        />
+      ) : null}
+      <Radio size={30} color="#ffffff" />
+      <Text className="text-xs font-semibold text-white text-center">
+        @{username || 'host'} · {formatCompactViewerCount(viewerCount)} watching
+      </Text>
+      {onPressHost ? (
+        <Pressable onPress={onPressHost} className="rounded-full bg-white/15 px-3 py-1">
+          <Text className="text-[11px] font-semibold text-white">View Host Profile</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function HostBroadcastStage({
+  title,
+  isLive,
+  starting,
+  onGoLive,
+  onEnd,
+}: {
+  title: string;
+  isLive: boolean;
+  starting: boolean;
+  onGoLive: () => void;
+  onEnd: () => void;
+}) {
+  const { localParticipant } = useLocalParticipant();
+  const tracks = useTracks([Track.Source.Camera], { onlySubscribed: false });
+  const localCam = tracks.filter(isTrackReference).find((t) => t.participant.isLocal);
+  const [muted, setMuted] = React.useState(false);
+  const [facing, setFacing] = React.useState<'user' | 'environment'>('user');
+
+  const toggleMic = async () => {
+    const next = !muted;
+    setMuted(next);
+    await localParticipant.setMicrophoneEnabled(!next).catch(() => undefined);
+  };
+
+  const flipCam = async () => {
+    const next = facing === 'user' ? 'environment' : 'user';
+    setFacing(next);
+    const pub = localParticipant.getTrackPublication(Track.Source.Camera);
+    const track = pub?.track as { restartTrack?: (o: { facingMode: string }) => Promise<void> } | undefined;
+    await track?.restartTrack?.({ facingMode: next }).catch(() => undefined);
+  };
+
+  return (
+    <Screen edges={['top', 'bottom', 'left', 'right']} className="bg-black">
+      <View className="flex-row items-center justify-between px-4 py-3 bg-zinc-950/90 border-b border-zinc-900">
+        <View className="flex-row items-center gap-2 flex-1 mr-2">
+          <View className={`rounded-full px-2.5 py-0.5 ${isLive ? 'bg-red-600' : 'bg-zinc-800'}`}>
+            <Text className="text-[10px] font-bold text-white">
+              {isLive ? 'LIVE' : 'PREVIEW'}
+            </Text>
+          </View>
+          <Text className="text-sm font-bold text-white" numberOfLines={1}>
+            {title}
+          </Text>
+        </View>
+        <Pressable onPress={onEnd} className="rounded-full bg-red-600 px-3.5 py-1.5">
+          <Text className="text-xs font-semibold text-white">{isLive ? 'End' : 'Close'}</Text>
+        </Pressable>
+      </View>
+
+      <View className="flex-1 bg-zinc-950 items-center justify-center">
+        {localCam ? (
+          <VideoTrack
+            trackRef={localCam}
+            style={{ width: '100%', height: '100%' }}
+            objectFit="cover"
+            mirror={facing === 'user'}
+          />
+        ) : (
+          <View className="items-center gap-2">
+            <ActivityIndicator color="#ffffff" />
+            <Text className="text-xs text-zinc-400">Starting camera...</Text>
+          </View>
+        )}
+      </View>
+
+      <View className="px-5 py-4 bg-zinc-950 border-t border-zinc-900 flex-row items-center justify-between">
+        <View className="flex-row items-center gap-3">
+          <Pressable
+            onPress={() => void toggleMic()}
+            className={`w-11 h-11 rounded-full items-center justify-center ${
+              muted ? 'bg-zinc-100' : 'bg-zinc-900'
+            }`}
+          >
+            {muted ? <MicOff size={18} color="#09090b" /> : <Mic size={18} color="#ffffff" />}
+          </Pressable>
+          <Pressable
+            onPress={() => void flipCam()}
+            className="w-11 h-11 rounded-full bg-zinc-900 items-center justify-center"
+          >
+            <SwitchCamera size={18} color="#ffffff" />
+          </Pressable>
+        </View>
+
+        {!isLive ? (
+          <Button
+            loading={starting}
+            title="Start Live Broadcast"
+            onPress={onGoLive}
+          />
+        ) : (
+          <Button variant="destructive" title="End Live Stream" onPress={onEnd} />
+        )}
+      </View>
+    </Screen>
+  );
+}
+
 export default function LiveScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const isDark = useColorScheme() === 'dark';
   const { showToast } = useToast();
   const currentUserId = useAuthStore((s) => s.user?.userId || '');
+  const serverConfig = useServerStore((s) => s.config);
 
   const [activeTab, setActiveTab] = React.useState<LiveFilterTab>('all');
   const [selectedStream, setSelectedStream] = React.useState<LiveStreamDTO | null>(null);
@@ -72,8 +245,11 @@ export default function LiveScreen() {
   const [newTitle, setNewTitle] = React.useState('');
   const [newCategory, setNewCategory] = React.useState<LiveStreamCategory>('talk');
   const [newAudience, setNewAudience] = React.useState<LiveStreamAudience>('everyone');
+  const [ingestType, setIngestType] = React.useState<'whip' | 'rtmp'>('whip');
   const [creatingStream, setCreatingStream] = React.useState(false);
   const [createdIngest, setCreatedIngest] = React.useState<CreateLiveStreamResponse | null>(null);
+  const [broadcastModalOpen, setBroadcastModalOpen] = React.useState(false);
+  const [isBroadcastLive, setIsBroadcastLive] = React.useState(false);
   const [startingBroadcast, setStartingBroadcast] = React.useState(false);
 
   const [endConfirmOpen, setEndConfirmOpen] = React.useState(false);
@@ -100,6 +276,13 @@ export default function LiveScreen() {
     queryFn: () => liveApi.listChat(selectedStream!.id, { limit: 40 }),
     enabled: Boolean(selectedStream?.id),
     refetchInterval: 4_000,
+  });
+
+  const watchTokenQuery = useQuery({
+    queryKey: ['live-watch-token', selectedStream?.id],
+    queryFn: () => liveApi.getWatchToken(selectedStream!.id),
+    enabled: Boolean(selectedStream?.id),
+    retry: 1,
   });
 
   const myLiveStream = React.useMemo(() => {
@@ -145,15 +328,27 @@ export default function LiveScreen() {
     if (!title || creatingStream) return;
     setCreatingStream(true);
     try {
+      if (ingestType === 'whip' && Platform.OS === 'android') {
+        await PermissionsAndroid.requestMultiple([
+          PermissionsAndroid.PERMISSIONS.CAMERA,
+          PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+        ]);
+      }
       const created = await liveApi.createStream({
         title,
         category: newCategory,
         audience: newAudience,
-        ingestType: 'rtmp',
+        ingestType,
       });
       setCreatedIngest(created);
       await queryClient.invalidateQueries({ queryKey: ['live-streams'] });
-      showToast('Stream Created', 'RTMP details ready. Tap Start Broadcast when streaming.', 'success');
+      if (ingestType === 'whip' && created.token) {
+        setGoLiveOpen(false);
+        setIsBroadcastLive(false);
+        setBroadcastModalOpen(true);
+      } else {
+        showToast('Stream Created', 'RTMP details ready. Tap Start Broadcast when streaming.', 'success');
+      }
     } catch (err) {
       showToast(
         'Create Failed',
@@ -172,6 +367,7 @@ export default function LiveScreen() {
       await liveApi.goLive(streamId, { notifyFollowers: true });
       await queryClient.invalidateQueries({ queryKey: ['live-streams'] });
       setGoLiveOpen(false);
+      setIsBroadcastLive(true);
       showToast('You Are Live', 'Followers have been notified.', 'success');
     } catch (err) {
       showToast(
@@ -388,32 +584,57 @@ export default function LiveScreen() {
             </Pressable>
           </View>
 
-          <View className="h-52 bg-zinc-900 items-center justify-center px-6 gap-2">
-            {selectedStream?.thumbnailUrl ? (
-              <Image
-                source={{ uri: selectedStream.thumbnailUrl }}
-                className="absolute inset-0 w-full h-full opacity-70"
-                resizeMode="cover"
+          {watchTokenQuery.data?.token ? (
+            <LiveKitRoom
+              serverUrl={resolveLivekitWsUrl(serverConfig, watchTokenQuery.data.livekitUrl)}
+              token={watchTokenQuery.data.token}
+              connect={true}
+              audio={false}
+              video={false}
+            >
+              <LiveStreamVideoPlayer
+                thumbnailUrl={selectedStream?.thumbnailUrl}
+                username={selectedStream?.host?.username}
+                viewerCount={selectedStream?.viewerCount || 0}
+                onPressHost={
+                  selectedStream?.hostId
+                    ? () => {
+                        const id = selectedStream.hostId;
+                        setSelectedStream(null);
+                        router.push(`/users/${id}` as never);
+                      }
+                    : undefined
+                }
               />
-            ) : null}
-            <Radio size={30} color="#ffffff" />
-            <Text className="text-xs font-semibold text-white text-center">
-              @{selectedStream?.host?.username || 'host'} ·{' '}
-              {formatCompactViewerCount(selectedStream?.viewerCount || 0)} watching
-            </Text>
-            {selectedStream?.hostId ? (
-              <Pressable
-                onPress={() => {
-                  const id = selectedStream.hostId;
-                  setSelectedStream(null);
-                  router.push(`/users/${id}` as never);
-                }}
-                className="rounded-full bg-white/15 px-3 py-1"
-              >
-                <Text className="text-[11px] font-semibold text-white">View Host Profile</Text>
-              </Pressable>
-            ) : null}
-          </View>
+            </LiveKitRoom>
+          ) : (
+            <View className="h-56 bg-zinc-900 items-center justify-center px-6 gap-2">
+              {selectedStream?.thumbnailUrl ? (
+                <Image
+                  source={{ uri: selectedStream.thumbnailUrl }}
+                  className="absolute inset-0 w-full h-full opacity-70"
+                  resizeMode="cover"
+                />
+              ) : null}
+              <Radio size={30} color="#ffffff" />
+              <Text className="text-xs font-semibold text-white text-center">
+                @{selectedStream?.host?.username || 'host'} ·{' '}
+                {formatCompactViewerCount(selectedStream?.viewerCount || 0)} watching
+              </Text>
+              {selectedStream?.hostId ? (
+                <Pressable
+                  onPress={() => {
+                    const id = selectedStream.hostId;
+                    setSelectedStream(null);
+                    router.push(`/users/${id}` as never);
+                  }}
+                  className="rounded-full bg-white/15 px-3 py-1"
+                >
+                  <Text className="text-[11px] font-semibold text-white">View Host Profile</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          )}
 
           <View className="flex-row items-center gap-2 px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800">
             <MessageSquare size={14} color="#71717a" />
@@ -576,10 +797,43 @@ export default function LiveScreen() {
                   </View>
                 </View>
 
+                <View>
+                  <Text className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Broadcast Source
+                  </Text>
+                  <View className="flex-row gap-2 mb-3">
+                    {(
+                      [
+                        { key: 'whip', label: 'Mobile Camera' },
+                        { key: 'rtmp', label: 'OBS / RTMP' },
+                      ] as const
+                    ).map((src) => {
+                      const active = ingestType === src.key;
+                      return (
+                        <Pressable
+                          key={src.key}
+                          onPress={() => setIngestType(src.key)}
+                          className={`flex-1 rounded-xl py-2 items-center ${
+                            active ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-100 dark:bg-zinc-900'
+                          }`}
+                        >
+                          <Text
+                            className={`text-xs font-semibold ${
+                              active ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
+                            }`}
+                          >
+                            {src.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
                 <Button
                   loading={creatingStream}
                   disabled={!newTitle.trim()}
-                  title="Create Live Room"
+                  title={ingestType === 'whip' ? 'Open Camera Preview' : 'Create Live Room'}
                   onPress={() => void handleCreateStream()}
                 />
               </View>
@@ -587,6 +841,44 @@ export default function LiveScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Mobile Camera Broadcast Modal */}
+      {broadcastModalOpen && createdIngest?.token ? (
+        <Modal
+          visible={broadcastModalOpen}
+          animationType="slide"
+          presentationStyle="fullScreen"
+          onRequestClose={() => setBroadcastModalOpen(false)}
+        >
+          <SafeAreaProvider style={{ flex: 1, backgroundColor: '#000000' }}>
+            <LiveKitRoom
+              serverUrl={resolveLivekitWsUrl(serverConfig, createdIngest.livekitUrl)}
+              token={createdIngest.token}
+              connect={true}
+              audio={true}
+              video={true}
+            >
+              <HostBroadcastStage
+                title={newTitle.trim() || 'Live Stream'}
+                isLive={isBroadcastLive}
+                starting={startingBroadcast}
+                onGoLive={() => void handleGoLive(createdIngest.id)}
+                onEnd={() => {
+                  if (isBroadcastLive) {
+                    void liveApi
+                      .endStream(createdIngest.id, 'host_ended')
+                      .then(() => queryClient.invalidateQueries({ queryKey: ['live-streams'] }))
+                      .catch(() => undefined);
+                  }
+                  setIsBroadcastLive(false);
+                  setBroadcastModalOpen(false);
+                  setCreatedIngest(null);
+                }}
+              />
+            </LiveKitRoom>
+          </SafeAreaProvider>
+        </Modal>
+      ) : null}
 
       <ConfirmModal
         visible={endConfirmOpen}

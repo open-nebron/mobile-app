@@ -25,4 +25,22 @@ export const stickersApi = {
     );
     return res.packs || [];
   },
+
+  async createPack(input: {
+    title: string;
+    description?: string;
+    isPublic?: boolean;
+  }): Promise<StickerPack> {
+    const res = await apiRequest<{ pack: StickerPack }>('core', '/sticker-packs', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return res.pack;
+  },
+
+  async deletePack(packId: string): Promise<void> {
+    await apiRequest<void>('core', `/sticker-packs/${encodeURIComponent(packId)}`, {
+      method: 'DELETE',
+    });
+  },
 };

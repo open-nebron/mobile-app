@@ -126,6 +126,14 @@ export const liveApi = {
     return res.stream;
   },
 
+  async getWatchToken(streamId: string): Promise<{
+    token: string;
+    roomName: string;
+    livekitUrl: string;
+  }> {
+    return apiRequest('core', `/live/streams/${encodeURIComponent(streamId)}/watch-token`);
+  },
+
   async createStream(input: {
     title: string;
     category: LiveStreamCategory;

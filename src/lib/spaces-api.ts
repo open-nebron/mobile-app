@@ -679,4 +679,29 @@ export const spacesApi = {
       `/spaces/${encodeURIComponent(spaceId)}/channels/${encodeURIComponent(chId)}/voice-state`
     );
   },
+
+  async getVoicePreferences(): Promise<{
+    userId: string;
+    pushToTalk: boolean;
+    pttKey: string;
+    afkAutoMove: boolean;
+  }> {
+    return apiRequest('spaces', '/users/me/voice-preferences');
+  },
+
+  async updateVoicePreferences(patch: {
+    pushToTalk?: boolean;
+    pttKey?: string;
+    afkAutoMove?: boolean;
+  }): Promise<{
+    userId: string;
+    pushToTalk: boolean;
+    pttKey: string;
+    afkAutoMove: boolean;
+  }> {
+    return apiRequest('spaces', '/users/me/voice-preferences', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
 };
