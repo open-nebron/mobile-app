@@ -30,6 +30,7 @@ import {
   Menu,
   MessageSquare,
   MessageSquareText,
+  MicOff,
   Pencil,
   Pin,
   Plus,
@@ -95,12 +96,90 @@ function isGroupedMessage(curr: ChatMessage, prev?: ChatMessage): boolean {
   return diff >= 0 && diff < 5 * 60 * 1000;
 }
 
+function VoiceChannelMiniList({
+  spaceId,
+  channelId,
+  memberById,
+  currentUserId,
+  currentUserName,
+  currentUserAvatar,
+}: {
+  spaceId: string;
+  channelId: string;
+  memberById: Map<string, SpaceMember>;
+  currentUserId?: string;
+  currentUserName?: string | null;
+  currentUserAvatar?: string | null;
+}) {
+  const isConnectedHere = useCallStore(
+    (s) => s.activeVoice?.channelId === channelId
+  );
+
+  const voiceQuery = useQuery({
+    queryKey: ['space-voice-state', spaceId, channelId],
+    queryFn: () => spacesApi.getVoiceState(spaceId, channelId),
+    enabled: Boolean(spaceId && channelId),
+    refetchInterval: 8_000,
+    staleTime: 4_000,
+  });
+
+  const participants = React.useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        userId: string;
+        name: string;
+        avatarUrl?: string | null;
+        muted?: boolean;
+      }
+    >();
+
+    for (const p of voiceQuery.data?.participants || []) {
+      const m = memberById.get(p.userId);
+      map.set(p.userId, {
+        userId: p.userId,
+        name: p.name || m?.nickname || m?.name || p.username || m?.username || 'Member',
+        avatarUrl: p.avatarUrl ?? m?.avatarUrl,
+        muted: Boolean(p.muted || p.serverMuted),
+      });
+    }
+
+    if (isConnectedHere && currentUserId && !map.has(currentUserId)) {
+      const m = memberById.get(currentUserId);
+      map.set(currentUserId, {
+        userId: currentUserId,
+        name: m?.nickname || m?.name || currentUserName || 'You',
+        avatarUrl: m?.avatarUrl ?? currentUserAvatar,
+      });
+    }
+
+    return Array.from(map.values());
+  }, [voiceQuery.data, memberById, isConnectedHere, currentUserId, currentUserName, currentUserAvatar]);
+
+  if (participants.length === 0) return null;
+
+  return (
+    <View className="pl-7 pr-3 pb-1.5 gap-1">
+      {participants.map((p) => (
+        <View key={p.userId} className="flex-row items-center gap-2 py-0.5">
+          <Avatar uri={p.avatarUrl} name={p.name} size="xs" />
+          <Text className="text-xs text-zinc-300 flex-1" numberOfLines={1}>
+            {p.name}
+          </Text>
+          {p.muted ? <MicOff size={11} color="#71717a" /> : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export default function SpaceChannelScreen() {
   const { spaceId, channelId } = useLocalSearchParams<{ spaceId: string; channelId: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const { data: profile } = useProfile();
+  const activeVoiceChannelId = useCallStore((s) => s.activeVoice?.channelId);
 
   const [body, setBody] = React.useState('');
   const [replyTo, setReplyTo] = React.useState<ChatMessage | null>(null);
@@ -584,6 +663,7 @@ export default function SpaceChannelScreen() {
   const renderChannelRow = (ch: SpaceChannel) => {
     const active = ch.id === channelId;
     const unread = unreadByChannelId.get(ch.id) || 0;
+    const isVoiceConnectedHere = activeVoiceChannelId === ch.id;
     const Icon =
       ch.kind === 'voice'
         ? Volume2
@@ -593,55 +673,72 @@ export default function SpaceChannelScreen() {
             ? MessageSquareText
             : Hash;
     return (
-      <Pressable
-        key={ch.id}
-        onPress={() => handleSelectChannel(ch)}
-        onLongPress={() => {
-          if (allowManageChannels) {
-            setShowChannelsDrawer(false);
-            openEditChannelModal(ch);
-          }
-        }}
-        className={`mx-2 mb-0.5 flex-row items-center justify-between rounded-lg px-2.5 py-2 ${
-          active ? 'bg-zinc-800' : 'active:bg-zinc-900'
-        }`}
-      >
-        <View className="flex-row items-center gap-2 flex-1">
-          <Icon size={16} color={active ? '#f4f4f5' : '#71717a'} />
-          <Text
-            className={`text-sm ${
-              active
-                ? 'font-semibold text-white'
-                : unread > 0
-                  ? 'font-semibold text-zinc-200'
-                  : 'text-zinc-400'
-            }`}
-            numberOfLines={1}
-          >
-            {ch.name}
-          </Text>
-        </View>
-        <View className="flex-row items-center gap-1.5">
-          {unread > 0 ? (
-            <View className="rounded-full bg-red-500 px-1.5 py-0.5">
-              <Text className="text-[10px] font-bold text-white">{unread}</Text>
-            </View>
-          ) : null}
-          {allowManageChannels ? (
-            <Pressable
-              onPress={() => {
-                setShowChannelsDrawer(false);
-                openEditChannelModal(ch);
-              }}
-              hitSlop={8}
-              className="p-1 rounded-md active:bg-zinc-700"
-              accessibilityLabel={`Settings for ${ch.name}`}
+      <View key={ch.id} className="mx-2 mb-0.5">
+        <Pressable
+          onPress={() => handleSelectChannel(ch)}
+          onLongPress={() => {
+            if (allowManageChannels) {
+              setShowChannelsDrawer(false);
+              openEditChannelModal(ch);
+            }
+          }}
+          className={`flex-row items-center justify-between rounded-lg px-2.5 py-2 ${
+            active || isVoiceConnectedHere ? 'bg-zinc-800' : 'active:bg-zinc-900'
+          }`}
+        >
+          <View className="flex-row items-center gap-2 flex-1">
+            <Icon
+              size={16}
+              color={isVoiceConnectedHere ? '#10b981' : active ? '#f4f4f5' : '#71717a'}
+            />
+            <Text
+              className={`text-sm ${
+                isVoiceConnectedHere
+                  ? 'font-semibold text-emerald-400'
+                  : active
+                    ? 'font-semibold text-white'
+                    : unread > 0
+                      ? 'font-semibold text-zinc-200'
+                      : 'text-zinc-400'
+              }`}
+              numberOfLines={1}
             >
-              <Settings size={13} color="#71717a" />
-            </Pressable>
-          ) : null}
-        </View>
-      </Pressable>
+              {ch.name}
+            </Text>
+          </View>
+          <View className="flex-row items-center gap-1.5">
+            {unread > 0 ? (
+              <View className="rounded-full bg-red-500 px-1.5 py-0.5">
+                <Text className="text-[10px] font-bold text-white">{unread}</Text>
+              </View>
+            ) : null}
+            {allowManageChannels ? (
+              <Pressable
+                onPress={() => {
+                  setShowChannelsDrawer(false);
+                  openEditChannelModal(ch);
+                }}
+                hitSlop={8}
+                className="p-1 rounded-md active:bg-zinc-700"
+                accessibilityLabel={`Settings for ${ch.name}`}
+              >
+                <Settings size={13} color="#71717a" />
+              </Pressable>
+            ) : null}
+          </View>
+        </Pressable>
+
+        {ch.kind === 'voice' ? (
+          <VoiceChannelMiniList
+            spaceId={spaceId}
+            channelId={ch.id}
+            memberById={memberById}
+            currentUserId={profile?.userId}
+            currentUserName={profile?.name || profile?.username}
+            currentUserAvatar={profile?.avatarUrl}
+          />
+        ) : null}
+      </View>
     );
   };
 

@@ -37,6 +37,7 @@ import {
 import { Avatar } from '@/components/ui/Avatar';
 import { Screen } from '@/components/ui/Screen';
 import { useToast } from '@/components/ui/Toast';
+import { useProfile } from '@/hooks/useProfile';
 import { profileApi } from '@/lib/profile-api';
 import { formatCallDuration } from '@/lib/voice-api';
 import { useCallStore } from '@/stores/call-store';
@@ -84,6 +85,7 @@ function ParticipantTile({
   isSpeaking: boolean;
   isMicEnabled: boolean;
 }) {
+  const { data: myProfile } = useProfile();
   const userQuery = useQuery({
     queryKey: ['user', identity],
     queryFn: () => profileApi.getUserById(identity),
@@ -91,32 +93,38 @@ function ParticipantTile({
     staleTime: 120_000,
   });
 
-  const display = isLocal
-    ? 'You'
+  const avatarUri = isLocal ? myProfile?.avatarUrl : userQuery.data?.avatarUrl;
+  const rawName = isLocal
+    ? myProfile?.name || myProfile?.username || 'You'
     : userQuery.data?.name || userQuery.data?.username || fallbackName || 'Participant';
+  const display = isLocal && rawName !== 'You' ? `${rawName} (You)` : rawName;
 
   return (
-    <View className="items-center w-28 gap-2">
+    <View
+      className={`min-w-[148px] flex-1 basis-[44%] rounded-3xl bg-zinc-900 p-5 items-center justify-center gap-3 border ${
+        isSpeaking ? 'border-emerald-500' : 'border-zinc-800/80'
+      }`}
+    >
       <View className="relative">
-        <View
-          className={`p-1 rounded-full border-2 ${
-            isSpeaking ? 'border-emerald-400' : 'border-zinc-800/80'
-          }`}
-        >
-          <Avatar uri={userQuery.data?.avatarUrl} name={display} size="lg" />
-        </View>
+        <Avatar uri={avatarUri} name={rawName} size="lg" />
         {!isMicEnabled ? (
-          <View className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-zinc-900 border border-zinc-700 items-center justify-center">
+          <View className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-zinc-950 border border-zinc-700 items-center justify-center">
             <MicOff size={11} color="#f87171" />
           </View>
         ) : null}
       </View>
-      <Text className="text-xs font-semibold text-zinc-100 text-center" numberOfLines={1}>
-        {display}
-      </Text>
-      {isSpeaking ? (
-        <Text className="text-[10px] font-medium text-emerald-400">Speaking</Text>
-      ) : null}
+      <View className="items-center gap-0.5 w-full">
+        <Text className="text-sm font-semibold text-zinc-100 text-center" numberOfLines={1}>
+          {display}
+        </Text>
+        <Text
+          className={`text-[11px] font-medium ${
+            isSpeaking ? 'text-emerald-400' : 'text-zinc-500'
+          }`}
+        >
+          {!isMicEnabled ? 'Muted' : isSpeaking ? 'Speaking' : 'In Voice'}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -297,16 +305,28 @@ function LiveRoomStage({
               <RemoteVideoTile key={`${tr.participant.identity}-${tr.source}`} trackRef={tr} />
             ))}
           </View>
+        ) : localTrack && camEnabled ? (
+          <View className="flex-1 rounded-3xl overflow-hidden bg-zinc-900">
+            <VideoTrack
+              trackRef={localTrack}
+              style={{ flex: 1 }}
+              objectFit="cover"
+              mirror={facingMode === 'user'}
+              zOrder={0}
+            />
+            <View className="absolute bottom-3 left-3 px-3 py-1 rounded-full bg-black/65">
+              <Text className="text-xs font-semibold text-white">Your Camera</Text>
+            </View>
+          </View>
         ) : (
           <ScrollView
             contentContainerStyle={{
               flexGrow: 1,
               justifyContent: 'center',
-              alignItems: 'center',
-              padding: 20,
+              padding: 12,
             }}
           >
-            <View className="flex-row flex-wrap justify-center gap-6">
+            <View className="flex-row flex-wrap gap-3">
               {participants.map((p) => (
                 <ParticipantTile
                   key={p.sid}
@@ -321,12 +341,12 @@ function LiveRoomStage({
           </ScrollView>
         )}
 
-        {/* Local Video PiP */}
-        {localTrack && camEnabled ? (
-          <View className="absolute bottom-4 right-5 w-28 h-40 rounded-2xl overflow-hidden border border-white/20 bg-zinc-900">
+        {/* Local Video PiP when viewing remote video */}
+        {remoteTracks.length > 0 && localTrack && camEnabled ? (
+          <View className="absolute bottom-4 right-5 w-28 h-40 rounded-2xl border border-white/25 bg-zinc-900">
             <VideoTrack
               trackRef={localTrack}
-              style={{ flex: 1 }}
+              style={{ flex: 1, borderRadius: 16 }}
               objectFit="cover"
               mirror={facingMode === 'user'}
               zOrder={1}

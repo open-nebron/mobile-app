@@ -183,6 +183,21 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
       }
     });
 
+    const offSpaceVoiceState = client.on(
+      'space.voice_state',
+      (payload: { spaceId?: string; channelId?: string; afkChannelId?: string }) => {
+        if (!payload?.spaceId || !payload?.channelId) return;
+        queryClient.invalidateQueries({
+          queryKey: ['space-voice-state', payload.spaceId, payload.channelId],
+        });
+        if (payload.afkChannelId) {
+          queryClient.invalidateQueries({
+            queryKey: ['space-voice-state', payload.spaceId, payload.afkChannelId],
+          });
+        }
+      }
+    );
+
     return () => {
       offStatus();
       offNew();
@@ -205,6 +220,7 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
       offCallTimedOut();
       offCallMissed();
       offCallMode();
+      offSpaceVoiceState();
     };
   }, [client, currentUserId, queryClient]);
 
