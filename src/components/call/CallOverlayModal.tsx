@@ -8,9 +8,10 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import {
+  AndroidAudioTypePresets,
   AudioSession,
   LiveKitRoom,
   VideoTrack,
@@ -18,6 +19,7 @@ import {
   useLocalParticipant,
   useParticipants,
   useTracks,
+  type TrackReference,
 } from '@livekit/react-native';
 import { Track } from 'livekit-client';
 import {
@@ -96,19 +98,52 @@ function ParticipantTile({
 
   return (
     <View className="items-center w-28 gap-2">
-      <View
-        className={`p-1 rounded-full border-2 ${
-          isSpeaking ? 'border-emerald-400' : 'border-zinc-800'
-        }`}
-      >
-        <Avatar uri={userQuery.data?.avatarUrl} name={display} size="lg" />
+      <View className="relative">
+        <View
+          className={`p-1 rounded-full border-2 ${
+            isSpeaking ? 'border-emerald-400' : 'border-zinc-800/80'
+          }`}
+        >
+          <Avatar uri={userQuery.data?.avatarUrl} name={display} size="lg" />
+        </View>
+        {!isMicEnabled ? (
+          <View className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-zinc-900 border border-zinc-700 items-center justify-center">
+            <MicOff size={11} color="#f87171" />
+          </View>
+        ) : null}
       </View>
       <Text className="text-xs font-semibold text-zinc-100 text-center" numberOfLines={1}>
         {display}
       </Text>
-      <Text className="text-[10px] text-zinc-500">
-        {!isMicEnabled ? 'Muted' : isSpeaking ? 'Speaking' : 'Connected'}
-      </Text>
+      {isSpeaking ? (
+        <Text className="text-[10px] font-medium text-emerald-400">Speaking</Text>
+      ) : null}
+    </View>
+  );
+}
+
+function RemoteVideoTile({ trackRef }: { trackRef: TrackReference }) {
+  const userQuery = useQuery({
+    queryKey: ['user', trackRef.participant.identity],
+    queryFn: () => profileApi.getUserById(trackRef.participant.identity),
+    enabled: Boolean(trackRef.participant.identity),
+    staleTime: 120_000,
+  });
+  const label =
+    userQuery.data?.name ||
+    userQuery.data?.username ||
+    trackRef.participant.name ||
+    'Participant';
+
+  return (
+    <View className="flex-1 rounded-3xl overflow-hidden bg-zinc-900">
+      <VideoTrack trackRef={trackRef} style={{ flex: 1 }} objectFit="cover" />
+      <View className="absolute bottom-3 left-3 flex-row items-center gap-1.5 px-3 py-1 rounded-full bg-black/65">
+        <Text className="text-xs font-semibold text-white">{label}</Text>
+        {!trackRef.participant.isMicrophoneEnabled ? (
+          <MicOff size={11} color="#f87171" />
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -132,30 +167,42 @@ function LiveRoomStage({
 }) {
   const { showToast } = useToast();
   const participants = useParticipants();
-  const { localParticipant } = useLocalParticipant();
+  const {
+    localParticipant,
+    isMicrophoneEnabled,
+    isCameraEnabled,
+  } = useLocalParticipant();
   const tracks = useTracks([Track.Source.Camera, Track.Source.ScreenShare], {
     onlySubscribed: false,
   });
 
-  const [muted, setMuted] = React.useState(!canPublish);
-  const [camEnabled, setCamEnabled] = React.useState(isVideoPreferred && canPublish);
   const [speakerOn, setSpeakerOn] = React.useState(isVideoPreferred);
   const [facingMode, setFacingMode] = React.useState<'user' | 'environment'>('user');
+  const [pendingMic, setPendingMic] = React.useState(false);
 
   const elapsed = useElapsedSeconds(undefined, true);
+  const muted = !isMicrophoneEnabled;
+  const camEnabled = isCameraEnabled;
 
   React.useEffect(() => {
     void AudioSession.selectAudioOutput(speakerOn ? 'speaker' : 'earpiece').catch(() => undefined);
   }, [speakerOn]);
 
   const toggleMic = async () => {
+    if (pendingMic) return;
     if (!canPublish) {
       showToast('Muted', 'You do not have speak permission in this channel.', 'error');
       return;
     }
-    const next = !muted;
-    setMuted(next);
-    await localParticipant.setMicrophoneEnabled(!next).catch(() => undefined);
+    setPendingMic(true);
+    try {
+      await ensureMediaPermissions(false);
+      await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
+    } catch {
+      showToast('Microphone Error', 'Could not toggle microphone.', 'error');
+    } finally {
+      setPendingMic(false);
+    }
   };
 
   const toggleCam = async () => {
@@ -167,7 +214,6 @@ function LiveRoomStage({
       if (st.kind === 'active' && st.mode === 'audio') {
         try {
           await useCallStore.getState().upgradeCallToVideo();
-          setCamEnabled(true);
           return;
         } catch (err) {
           showToast(
@@ -179,10 +225,7 @@ function LiveRoomStage({
         }
       }
     }
-    setCamEnabled(next);
-    await localParticipant.setCameraEnabled(next).catch(() => {
-      setCamEnabled(false);
-    });
+    await localParticipant.setCameraEnabled(next).catch(() => undefined);
   };
 
   const flipCamera = async () => {
@@ -195,7 +238,14 @@ function LiveRoomStage({
     }
   };
 
-  const activeTracks = tracks.filter(isTrackReference);
+  const activeTracks = tracks.filter(
+    (t): t is TrackReference =>
+      isTrackReference(t) &&
+      Boolean(t.publication?.track) &&
+      !t.publication?.isMuted &&
+      t.publication?.isEnabled !== false &&
+      (t.source !== Track.Source.Camera || t.participant.isCameraEnabled)
+  );
   const remoteTracks = activeTracks.filter((t) => !t.participant.isLocal);
   const localTrack = activeTracks.find(
     (t) => t.participant.isLocal && t.source === Track.Source.Camera
@@ -207,45 +257,45 @@ function LiveRoomStage({
 
   return (
     <Screen edges={['top', 'bottom', 'left', 'right']} className="bg-zinc-950">
-      {/* Top Bar */}
-      <View className="flex-row items-center justify-between px-4 py-3 border-b border-zinc-900">
+      {/* Sleek Floating Top Bar */}
+      <View className="flex-row items-center justify-between px-4 pt-2 pb-3">
         <Pressable
           onPress={onMinimize}
-          className="w-9 h-9 rounded-full bg-zinc-900 items-center justify-center"
+          className="w-10 h-10 rounded-full bg-zinc-900/90 items-center justify-center"
         >
           <ChevronDown size={20} color="#e4e4e7" />
         </Pressable>
+
         <View className="items-center flex-1 mx-3">
-          <Text className="text-sm font-bold text-zinc-100" numberOfLines={1}>
+          <Text className="text-base font-bold text-zinc-100" numberOfLines={1}>
             {title}
           </Text>
-          <Text className="text-xs text-emerald-400 font-medium">
-            {subtitle} · {formatCallDuration(elapsed)}
-          </Text>
+          <View className="flex-row items-center gap-1.5 mt-0.5">
+            <View className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            <Text className="text-xs font-medium text-zinc-400">
+              {subtitle} · {formatCallDuration(elapsed)}
+            </Text>
+          </View>
         </View>
-        <View className="px-2.5 py-1 rounded-full bg-zinc-900">
-          <Text className="text-[11px] font-semibold text-zinc-300">
-            {participants.length} {participants.length === 1 ? 'user' : 'users'}
-          </Text>
-        </View>
+
+        {camEnabled ? (
+          <Pressable
+            onPress={() => void flipCamera()}
+            className="w-10 h-10 rounded-full bg-zinc-900/90 items-center justify-center"
+          >
+            <SwitchCamera size={18} color="#e4e4e7" />
+          </Pressable>
+        ) : (
+          <View className="w-10 h-10" />
+        )}
       </View>
 
       {/* Main Stage */}
-      <View className="flex-1 bg-zinc-950">
+      <View className="flex-1 px-3 pb-2">
         {remoteTracks.length > 0 ? (
-          <View className="flex-1 p-3 gap-3">
+          <View className="flex-1 gap-2.5">
             {remoteTracks.map((tr) => (
-              <View
-                key={`${tr.participant.identity}-${tr.source}`}
-                className="flex-1 rounded-2xl overflow-hidden bg-zinc-900"
-              >
-                <VideoTrack trackRef={tr} style={{ flex: 1 }} objectFit="cover" />
-                <View className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-black/60">
-                  <Text className="text-xs font-medium text-white">
-                    {tr.participant.name || tr.participant.identity}
-                  </Text>
-                </View>
-              </View>
+              <RemoteVideoTile key={`${tr.participant.identity}-${tr.source}`} trackRef={tr} />
             ))}
           </View>
         ) : (
@@ -254,10 +304,10 @@ function LiveRoomStage({
               flexGrow: 1,
               justifyContent: 'center',
               alignItems: 'center',
-              padding: 24,
+              padding: 20,
             }}
           >
-            <View className="flex-row flex-wrap justify-center gap-5">
+            <View className="flex-row flex-wrap justify-center gap-6">
               {participants.map((p) => (
                 <ParticipantTile
                   key={p.sid}
@@ -274,7 +324,7 @@ function LiveRoomStage({
 
         {/* Local Video PiP */}
         {localTrack && camEnabled ? (
-          <View className="absolute top-4 right-4 w-28 h-40 rounded-2xl overflow-hidden border border-zinc-700 bg-zinc-900">
+          <View className="absolute bottom-4 right-5 w-28 h-40 rounded-2xl overflow-hidden border border-white/20 bg-zinc-900">
             <VideoTrack
               trackRef={localTrack}
               style={{ flex: 1 }}
@@ -286,60 +336,49 @@ function LiveRoomStage({
         ) : null}
       </View>
 
-      {/* Bottom Controls */}
-      <View className="px-6 py-5 bg-zinc-950 border-t border-zinc-900">
-        <View className="flex-row items-center justify-around">
-          <Pressable
-            onPress={() => void toggleMic()}
-            className={`w-12 h-12 rounded-full items-center justify-center p-3.5 ${
-              muted ? 'bg-zinc-100' : 'bg-zinc-900'
-            }`}
-          >
-            {muted ? <MicOff size={22} color="#09090b" /> : <Mic size={22} color="#fafafa" />}
-          </Pressable>
+      {/* Floating Pill Control Dock */}
+      <View className="mx-5 mb-4 mt-2 rounded-full bg-zinc-900/95 border border-zinc-800/80 px-5 py-3 flex-row items-center justify-between">
+        <Pressable
+          onPress={() => void toggleMic()}
+          className={`w-12 h-12 rounded-full items-center justify-center ${
+            muted ? 'bg-zinc-100' : 'bg-zinc-800'
+          }`}
+        >
+          {muted ? <MicOff size={21} color="#09090b" /> : <Mic size={21} color="#fafafa" />}
+        </Pressable>
 
-          <Pressable
-            onPress={() => setSpeakerOn((v) => !v)}
-            className={`w-12 h-12 rounded-full items-center justify-center p-3.5 ${
-              speakerOn ? 'bg-zinc-100' : 'bg-zinc-900'
-            }`}
-          >
-            {speakerOn ? (
-              <Volume2 size={22} color="#09090b" />
-            ) : (
-              <VolumeX size={22} color="#fafafa" />
-            )}
-          </Pressable>
+        <Pressable
+          onPress={() => setSpeakerOn((v) => !v)}
+          className={`w-12 h-12 rounded-full items-center justify-center ${
+            speakerOn ? 'bg-zinc-100' : 'bg-zinc-800'
+          }`}
+        >
+          {speakerOn ? (
+            <Volume2 size={21} color="#09090b" />
+          ) : (
+            <VolumeX size={21} color="#fafafa" />
+          )}
+        </Pressable>
 
-          <Pressable
-            onPress={() => void toggleCam()}
-            className={`w-12 h-12 rounded-full items-center justify-center p-3.5 ${
-              camEnabled ? 'bg-zinc-100' : 'bg-zinc-900'
-            }`}
-          >
-            {camEnabled ? (
-              <Video size={22} color="#09090b" />
-            ) : (
-              <VideoOff size={22} color="#fafafa" />
-            )}
-          </Pressable>
-
+        <Pressable
+          onPress={() => void toggleCam()}
+          className={`w-12 h-12 rounded-full items-center justify-center ${
+            camEnabled ? 'bg-zinc-100' : 'bg-zinc-800'
+          }`}
+        >
           {camEnabled ? (
-            <Pressable
-              onPress={() => void flipCamera()}
-              className="w-12 h-12 rounded-full items-center justify-center p-3.5 bg-zinc-900"
-            >
-              <SwitchCamera size={22} color="#fafafa" />
-            </Pressable>
-          ) : null}
+            <Video size={21} color="#09090b" />
+          ) : (
+            <VideoOff size={21} color="#fafafa" />
+          )}
+        </Pressable>
 
-          <Pressable
-            onPress={onLeave}
-            className="w-14 h-14 rounded-full items-center justify-center bg-red-600"
-          >
-            <PhoneOff size={22} color="#ffffff" />
-          </Pressable>
-        </View>
+        <Pressable
+          onPress={onLeave}
+          className="w-12 h-12 rounded-full items-center justify-center bg-red-600"
+        >
+          <PhoneOff size={21} color="#ffffff" />
+        </Pressable>
       </View>
     </Screen>
   );
@@ -347,6 +386,7 @@ function LiveRoomStage({
 
 export function CallOverlayModal() {
   const { showToast } = useToast();
+  const insets = useSafeAreaInsets();
   const callState = useCallStore((s) => s.callState);
   const activeVoice = useCallStore((s) => s.activeVoice);
   const minimized = useCallStore((s) => s.minimized);
@@ -393,6 +433,11 @@ export function CallOverlayModal() {
     void (async () => {
       await ensureMediaPermissions(liveVideo);
       if (active) {
+        await AudioSession.configureAudio({
+          android: {
+            audioTypeOptions: AndroidAudioTypePresets.communication,
+          },
+        }).catch(() => undefined);
         await AudioSession.startAudioSession().catch(() => undefined);
       }
     })();
@@ -535,18 +580,19 @@ export function CallOverlayModal() {
         </SafeAreaProvider>
       </Modal>
 
-      {/* Minimized Floating Pill */}
+      {/* Sleek Minimized Floating Pill */}
       {isLiveSession && minimized ? (
         <View
           pointerEvents="box-none"
-          className="absolute top-12 left-4 right-4 z-50 flex-row items-center justify-between rounded-2xl bg-zinc-900 border border-zinc-800 px-3.5 py-2.5"
+          style={{ top: Math.max(insets.top + 8, 44) }}
+          className="absolute left-4 right-4 z-50 flex-row items-center justify-between rounded-full bg-zinc-900/95 border border-zinc-800 px-3 py-2"
         >
           <Pressable
             onPress={() => setMinimized(false)}
             className="flex-row items-center gap-2.5 flex-1 mr-2"
           >
             <View className="w-8 h-8 rounded-full bg-emerald-500/20 items-center justify-center">
-              <Radio size={15} color="#10b981" />
+              <Radio size={14} color="#10b981" />
             </View>
             <View className="flex-1">
               <Text className="text-xs font-bold text-zinc-100" numberOfLines={1}>
@@ -556,7 +602,9 @@ export function CallOverlayModal() {
                     : peerName
                   : `#${activeVoice?.channelName}`}
               </Text>
-              <Text className="text-[11px] text-emerald-400">Tap to return</Text>
+              <Text className="text-[10px] text-emerald-400 font-medium">
+                Live · Tap to expand
+              </Text>
             </View>
           </Pressable>
           <Pressable
