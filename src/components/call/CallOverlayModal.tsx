@@ -28,7 +28,6 @@ import {
   MicOff,
   Phone,
   PhoneOff,
-  Radio,
   SwitchCamera,
   Video,
   VideoOff,
@@ -336,57 +335,145 @@ function LiveRoomStage({
         ) : null}
       </View>
 
-      {/* Floating Pill Control Dock */}
-      <View className="mx-5 mb-4 mt-2 rounded-full bg-zinc-900/95 border border-zinc-800/80 px-5 py-3 flex-row items-center justify-between">
+      {/* Bottom Control Dock with Labels */}
+      <View className="mx-4 mb-4 mt-2 rounded-3xl bg-zinc-900 px-5 py-3.5 flex-row items-center justify-around">
         <Pressable
           onPress={() => void toggleMic()}
-          className={`w-12 h-12 rounded-full items-center justify-center ${
-            muted ? 'bg-zinc-100' : 'bg-zinc-800'
-          }`}
+          className="items-center gap-1.5"
         >
-          {muted ? <MicOff size={21} color="#09090b" /> : <Mic size={21} color="#fafafa" />}
+          <View
+            className={`w-12 h-12 rounded-full items-center justify-center ${
+              muted ? 'bg-zinc-100' : 'bg-zinc-800'
+            }`}
+          >
+            {muted ? <MicOff size={20} color="#09090b" /> : <Mic size={20} color="#fafafa" />}
+          </View>
+          <Text className="text-[11px] font-medium text-zinc-400">
+            {muted ? 'Unmute' : 'Mute'}
+          </Text>
         </Pressable>
 
         <Pressable
           onPress={() => setSpeakerOn((v) => !v)}
-          className={`w-12 h-12 rounded-full items-center justify-center ${
-            speakerOn ? 'bg-zinc-100' : 'bg-zinc-800'
-          }`}
+          className="items-center gap-1.5"
         >
-          {speakerOn ? (
-            <Volume2 size={21} color="#09090b" />
-          ) : (
-            <VolumeX size={21} color="#fafafa" />
-          )}
+          <View
+            className={`w-12 h-12 rounded-full items-center justify-center ${
+              speakerOn ? 'bg-zinc-100' : 'bg-zinc-800'
+            }`}
+          >
+            {speakerOn ? (
+              <Volume2 size={20} color="#09090b" />
+            ) : (
+              <VolumeX size={20} color="#fafafa" />
+            )}
+          </View>
+          <Text className="text-[11px] font-medium text-zinc-400">
+            {speakerOn ? 'Speaker' : 'Phone'}
+          </Text>
         </Pressable>
 
         <Pressable
           onPress={() => void toggleCam()}
-          className={`w-12 h-12 rounded-full items-center justify-center ${
-            camEnabled ? 'bg-zinc-100' : 'bg-zinc-800'
-          }`}
+          className="items-center gap-1.5"
         >
-          {camEnabled ? (
-            <Video size={21} color="#09090b" />
-          ) : (
-            <VideoOff size={21} color="#fafafa" />
-          )}
+          <View
+            className={`w-12 h-12 rounded-full items-center justify-center ${
+              camEnabled ? 'bg-zinc-100' : 'bg-zinc-800'
+            }`}
+          >
+            {camEnabled ? (
+              <Video size={20} color="#09090b" />
+            ) : (
+              <VideoOff size={20} color="#fafafa" />
+            )}
+          </View>
+          <Text className="text-[11px] font-medium text-zinc-400">Camera</Text>
         </Pressable>
 
         <Pressable
           onPress={onLeave}
-          className="w-12 h-12 rounded-full items-center justify-center bg-red-600"
+          className="items-center gap-1.5"
         >
-          <PhoneOff size={21} color="#ffffff" />
+          <View className="w-12 h-12 rounded-full items-center justify-center bg-red-600">
+            <PhoneOff size={20} color="#ffffff" />
+          </View>
+          <Text className="text-[11px] font-medium text-red-400">End</Text>
         </Pressable>
       </View>
     </Screen>
   );
 }
 
+export function ActiveCallBanner() {
+  const insets = useSafeAreaInsets();
+  const callState = useCallStore((s) => s.callState);
+  const activeVoice = useCallStore((s) => s.activeVoice);
+  const minimized = useCallStore((s) => s.minimized);
+  const setMinimized = useCallStore((s) => s.setMinimized);
+  const hangUpCall = useCallStore((s) => s.hangUpCall);
+  const leaveSpaceVoice = useCallStore((s) => s.leaveSpaceVoice);
+
+  const isLiveSession = callState.kind === 'active' || Boolean(activeVoice);
+  const visible = isLiveSession && minimized;
+  const elapsed = useElapsedSeconds(
+    callState.kind === 'active' ? callState.startedAt : activeVoice?.startedAt,
+    visible
+  );
+
+  const peerId = callState.kind === 'active' ? callState.peerId : undefined;
+  const peerQuery = useQuery({
+    queryKey: ['user', peerId],
+    queryFn: () => profileApi.getUserById(peerId!),
+    enabled: Boolean(peerId) && visible,
+    staleTime: 120_000,
+  });
+
+  if (!visible) return null;
+
+  const title =
+    callState.kind === 'active'
+      ? callState.isGroup
+        ? 'Group Call'
+        : peerQuery.data?.name || peerQuery.data?.username || 'Active Call'
+      : `#${activeVoice?.channelName || 'Voice'}`;
+
+  return (
+    <View
+      style={{
+        paddingTop: Math.max(insets.top, 24) + 4,
+        backgroundColor: '#059669',
+      }}
+      className="px-4 pb-2.5 flex-row items-center justify-between"
+    >
+      <Pressable
+        onPress={() => setMinimized(false)}
+        className="flex-row items-center gap-2 flex-1 mr-3"
+      >
+        <View className="w-2 h-2 rounded-full bg-white" />
+        <Text className="text-xs font-bold text-white" numberOfLines={1}>
+          Tap to return · {title}
+        </Text>
+        <Text className="text-xs font-semibold text-emerald-100">
+          {formatCallDuration(elapsed)}
+        </Text>
+      </Pressable>
+
+      <Pressable
+        onPress={() => {
+          if (callState.kind === 'active') void hangUpCall();
+          else void leaveSpaceVoice();
+        }}
+        className="rounded-full bg-black/25 px-3 py-1"
+      >
+        <Text className="text-[11px] font-bold text-white">End</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function CallOverlayModal() {
   const { showToast } = useToast();
-  const insets = useSafeAreaInsets();
   const callState = useCallStore((s) => s.callState);
   const activeVoice = useCallStore((s) => s.activeVoice);
   const minimized = useCallStore((s) => s.minimized);
@@ -579,45 +666,6 @@ export function CallOverlayModal() {
           </Screen>
         </SafeAreaProvider>
       </Modal>
-
-      {/* Sleek Minimized Floating Pill */}
-      {isLiveSession && minimized ? (
-        <View
-          pointerEvents="box-none"
-          style={{ top: Math.max(insets.top + 8, 44) }}
-          className="absolute left-4 right-4 z-50 flex-row items-center justify-between rounded-full bg-zinc-900/95 border border-zinc-800 px-3 py-2"
-        >
-          <Pressable
-            onPress={() => setMinimized(false)}
-            className="flex-row items-center gap-2.5 flex-1 mr-2"
-          >
-            <View className="w-8 h-8 rounded-full bg-emerald-500/20 items-center justify-center">
-              <Radio size={14} color="#10b981" />
-            </View>
-            <View className="flex-1">
-              <Text className="text-xs font-bold text-zinc-100" numberOfLines={1}>
-                {callState.kind === 'active'
-                  ? callState.isGroup
-                    ? 'Group Call'
-                    : peerName
-                  : `#${activeVoice?.channelName}`}
-              </Text>
-              <Text className="text-[10px] text-emerald-400 font-medium">
-                Live · Tap to expand
-              </Text>
-            </View>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              if (callState.kind === 'active') void hangUpCall();
-              else void leaveSpaceVoice();
-            }}
-            className="w-8 h-8 rounded-full bg-red-600 items-center justify-center"
-          >
-            <PhoneOff size={14} color="#ffffff" />
-          </Pressable>
-        </View>
-      ) : null}
     </>
   );
 }

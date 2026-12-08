@@ -5,7 +5,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { registerGlobals } from '@livekit/react-native';
-import { CallOverlayModal } from '@/components/call/CallOverlayModal';
+import { ActiveCallBanner, CallOverlayModal } from '@/components/call/CallOverlayModal';
 import { useWsConnection } from '@/hooks/useWs';
 import { AppProviders } from '@/providers/AppProviders';
 import { bindMobileApiClient, useAuthStore } from '@/stores/auth-store';
@@ -65,6 +65,7 @@ export default function RootLayout() {
     <AppProviders>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <AuthNavigationGate>
+        <ActiveCallBanner />
         <Stack
           screenOptions={{
             headerShown: false,
