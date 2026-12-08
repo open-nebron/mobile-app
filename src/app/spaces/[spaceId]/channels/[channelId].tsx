@@ -700,13 +700,12 @@ export default function SpaceChannelScreen() {
 
     if (isSystem) {
       return (
-        <View className="my-2 px-4 flex-row items-center gap-2">
-          <Info size={13} color="#71717a" />
-          <Text className="text-xs text-zinc-500 flex-1">
-            {item.body}{' '}
-            <Text className="text-[10px] text-zinc-600">
-              {format(new Date(item.createdAt), 'HH:mm')}
-            </Text>
+        <View className="my-2 px-4 flex-row items-center justify-between gap-2">
+          <View className="flex-1">
+            <MessageRichBody message={item} isSelf={false} />
+          </View>
+          <Text className="text-[10px] text-zinc-600">
+            {format(new Date(item.createdAt), 'HH:mm')}
           </Text>
         </View>
       );
