@@ -4,7 +4,8 @@ export type NebronService =
   | 'chat'
   | 'voice'
   | 'spaces'
-  | 'recommendation';
+  | 'recommendation'
+  | 'notifications';
 
 export type ServerConnectionMode = 'gateway' | 'direct';
 
@@ -30,6 +31,7 @@ const DIRECT_SERVICE_PORTS: Record<NebronService, number> = {
   voice: 4004,
   spaces: 4005,
   recommendation: 4006,
+  notifications: 4008,
 };
 
 const GATEWAY_PREFIXES: Record<NebronService, string> = {
@@ -39,6 +41,7 @@ const GATEWAY_PREFIXES: Record<NebronService, string> = {
   voice: '/api/voice',
   spaces: '/api/spaces',
   recommendation: '/api/recommendation',
+  notifications: '/api/notifications',
 };
 
 export function trimTrailingSlash(url: string): string {

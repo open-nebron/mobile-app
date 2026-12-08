@@ -8,6 +8,10 @@ import { registerGlobals } from '@livekit/react-native';
 import { ActiveCallBanner, CallOverlayModal } from '@/components/call/CallOverlayModal';
 import { useWsConnection } from '@/hooks/useWs';
 import { AppProviders } from '@/providers/AppProviders';
+import {
+  initMobilePushOnLogin,
+  subscribeNotificationTaps,
+} from '@/lib/push-notifications';
 import { bindMobileApiClient, useAuthStore } from '@/stores/auth-store';
 import { useServerStore } from '@/stores/server-store';
 
@@ -28,6 +32,22 @@ function AuthNavigationGate({ children }: { children: React.ReactNode }) {
   const serverHydrated = useServerStore((s) => s.hydrated);
   const segments = useSegments();
   const router = useRouter();
+  const registeredPushSessionRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!serverHydrated || status !== 'authenticated') {
+      registeredPushSessionRef.current = false;
+      return;
+    }
+    if (!registeredPushSessionRef.current) {
+      registeredPushSessionRef.current = true;
+      initMobilePushOnLogin().catch(() => undefined);
+    }
+
+    return subscribeNotificationTaps((route) => {
+      router.push(route as never);
+    });
+  }, [serverHydrated, status, router]);
 
   React.useEffect(() => {
     let mounted = true;
