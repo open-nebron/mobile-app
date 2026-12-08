@@ -140,6 +140,13 @@ export const socialApi = {
     );
   },
 
+  async shareComment(id: string): Promise<{ url?: string; shareCount?: number }> {
+    return apiRequest<{ url?: string; shareCount?: number }>('core', '/share', {
+      method: 'POST',
+      body: JSON.stringify({ contentType: 'comment', contentId: id }),
+    });
+  },
+
   async getComments(
     postId: string,
     params: { limit?: number; before?: string; sort?: 'top' | 'new' } = {}

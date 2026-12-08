@@ -51,7 +51,7 @@ export const reelsApi = {
     });
   },
 
-  async shareReel(id: string): Promise<{ shareCount?: number }> {
+  async shareReel(id: string): Promise<{ url?: string; shareCount?: number }> {
     return apiRequest('core', '/share', {
       method: 'POST',
       body: JSON.stringify({ contentType: 'reel', contentId: id }),

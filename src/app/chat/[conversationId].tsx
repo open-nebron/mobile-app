@@ -5,7 +5,6 @@ import {
   Image,
   Modal,
   Pressable,
-  Share,
   Text,
   TextInput,
   View,
@@ -69,7 +68,9 @@ import { LocationShareModal } from '@/components/chat/LocationShareModal';
 import { ForwardMessageModal } from '@/components/chat/ForwardMessageModal';
 import { GroupSettingsModal } from '@/components/chat/GroupSettingsModal';
 import { ReportPostModal } from '@/components/feed/ReportPostModal';
+import { ShareSheetModal } from '@/components/share/ShareSheetModal';
 import { chatApi } from '@/lib/chat-api';
+import type { ShareTarget } from '@/lib/share-utils';
 import { socialApi } from '@/lib/social-api';
 import { ApiError } from '@/lib/api-client';
 import { CHAT_QUICK_REACTIONS, extractFirstUrl } from '@/lib/chat-markdown';
@@ -120,6 +121,7 @@ export default function ChatRoomScreen() {
   const [typingUser, setTypingUser] = React.useState<string | null>(null);
   const [actionMsg, setActionMsg] = React.useState<ChatMessage | null>(null);
   const [forwardMsg, setForwardMsg] = React.useState<ChatMessage | null>(null);
+  const [shareTarget, setShareTarget] = React.useState<ShareTarget | null>(null);
   const [reportTarget, setReportTarget] = React.useState<{
     type: 'message' | 'user';
     id: string;
@@ -565,10 +567,14 @@ export default function ChatRoomScreen() {
     ];
     if (actionMsg.body && !actionMsg.deleted) {
       actions.push({
-        label: 'Share / Copy text',
+        label: 'Share message',
         icon: <Share2 size={16} color="#71717a" />,
         onPress: () => {
-          void Share.share({ message: actionMsg.body });
+          setShareTarget({
+            kind: 'message',
+            body: actionMsg.body,
+            authorName: actionMsg.senderProfile?.name || actionMsg.senderProfile?.username,
+          });
         },
       });
       actions.push({
@@ -1670,6 +1676,8 @@ export default function ChatRoomScreen() {
         }}
         onClose={() => setEncryptFallbackBody(null)}
       />
+
+      <ShareSheetModal target={shareTarget} onClose={() => setShareTarget(null)} />
     </Screen>
   );
 }

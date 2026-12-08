@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Image, Pressable, Share, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { formatDistanceToNowStrict } from 'date-fns';
 import {
@@ -31,8 +31,10 @@ import { LightboxModal } from './LightboxModal';
 import { EditPostModal } from './EditPostModal';
 import { ReportPostModal } from './ReportPostModal';
 import { ShareToChatModal } from './ShareToChatModal';
+import { ShareSheetModal } from '@/components/share/ShareSheetModal';
 import { socialApi } from '@/lib/social-api';
 import { buildReelRoute } from '@/lib/reels-utils';
+import type { ShareTarget } from '@/lib/share-utils';
 import type { Post } from '@/types';
 
 export interface PostCardProps {
@@ -65,7 +67,7 @@ export function PostCard({
   const [lightboxUri, setLightboxUri] = React.useState<string | null>(null);
   const [editingPost, setEditingPost] = React.useState<Post | null>(null);
   const [reportPostId, setReportPostId] = React.useState<string | null>(null);
-  const [shareChatPost, setShareChatPost] = React.useState<Post | null>(null);
+  const [shareTarget, setShareTarget] = React.useState<ShareTarget | null>(null);
   const [expanded, setExpanded] = React.useState(false);
   const [hidden, setHidden] = React.useState(false);
 
@@ -128,29 +130,33 @@ export function PostCard({
     }
   };
 
-  const handleShare = async () => {
-    try {
-      await Share.share({
-        message: `${authorName}: ${post.body || 'Check out this post on Nebron'}`,
-      });
-      await socialApi.sharePost(post.id).catch(() => undefined);
-    } catch {
-      // Dismissed share sheet
-    }
+  const openShareModal = () => {
+    setShareTarget(
+      isReel
+        ? {
+            kind: 'reel',
+            id: post.id,
+            authorUsername: post.author?.username,
+            authorName: authorName,
+            previewText: post.body,
+            thumbnailUrl: post.imageUrl,
+          }
+        : {
+            kind: 'post',
+            id: post.id,
+            authorUsername: post.author?.username,
+            authorName: authorName,
+            previewText: post.body,
+            thumbnailUrl: post.imageUrl,
+          }
+    );
   };
 
   const sheetActions: CustomSheetAction[] = [
     {
-      label: 'Share / Copy post',
-      icon: <Copy size={16} color="#71717a" />,
-      onPress: () => {
-        void handleShare();
-      },
-    },
-    {
-      label: 'Share to chat',
-      icon: <Send size={16} color="#71717a" />,
-      onPress: () => setShareChatPost(post),
+      label: isReel ? 'Share reel' : 'Share post',
+      icon: <Share2 size={16} color="#71717a" />,
+      onPress: openShareModal,
     },
   ];
 
@@ -332,9 +338,7 @@ export function PostCard({
           </Pressable>
 
           <Pressable
-            onPress={() => {
-              void handleShare();
-            }}
+            onPress={openShareModal}
             className="flex-row items-center gap-1.5 py-1"
           >
             <Share2 size={18} color="#71717a" />
@@ -381,7 +385,7 @@ export function PostCard({
       <LightboxModal uri={lightboxUri} onClose={() => setLightboxUri(null)} />
       <EditPostModal post={editingPost} onClose={() => setEditingPost(null)} />
       <ReportPostModal postId={reportPostId} onClose={() => setReportPostId(null)} />
-      <ShareToChatModal post={shareChatPost} onClose={() => setShareChatPost(null)} />
+      <ShareSheetModal target={shareTarget} onClose={() => setShareTarget(null)} />
     </Pressable>
   );
 }

@@ -5,7 +5,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Share,
   Text,
   TextInput,
   View,
@@ -38,6 +37,7 @@ import {
   Search,
   Send,
   Settings,
+  Share2,
   Trash2,
   UserPlus,
   Users,
@@ -56,7 +56,9 @@ import {
 } from '@/components/ui/CustomSheet';
 import { useToast } from '@/components/ui/Toast';
 import { MessageRichBody } from '@/components/chat/MessageRichBody';
+import { ShareSheetModal } from '@/components/share/ShareSheetModal';
 import { SpaceAdminModal } from '@/components/spaces/SpaceAdminModal';
+import type { ShareTarget } from '@/lib/share-utils';
 import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
 import { ThreadChatModal } from '@/components/spaces/ThreadChatModal';
 import { chatApi } from '@/lib/chat-api';
@@ -236,6 +238,7 @@ export default function SpaceChannelScreen() {
   const [editChRoleId, setEditChRoleId] = React.useState<string>('');
   const [editingCategory, setEditingCategory] = React.useState<{ id: string; name: string } | null>(null);
   const [editCatName, setEditCatName] = React.useState('');
+  const [shareTarget, setShareTarget] = React.useState<ShareTarget | null>(null);
 
   const openEditChannelModal = (ch: SpaceChannel) => {
     setEditingChannel(ch);
@@ -390,14 +393,16 @@ export default function SpaceChannelScreen() {
 
   const inviteMutation = useMutation({
     mutationFn: () => spacesApi.createInvite(spaceId!),
-    onSuccess: async (invite) => {
-      try {
-        await Share.share({
-          message: `Join ${detailQuery.data?.space.name || 'this Space'} on Nebron with invite code: ${invite.code}`,
-        });
-      } catch {
-        showToast('Invite Created', `Share code: ${invite.code}`, 'success');
-      }
+    onSuccess: (invite) => {
+      void queryClient.invalidateQueries({ queryKey: ['space-invites', spaceId] });
+      setShowChannelsDrawer(false);
+      setShareTarget({
+        kind: 'space_invite',
+        spaceId,
+        spaceName: detailQuery.data?.space.name || 'this Server',
+        code: invite.code,
+        url: invite.url,
+      });
     },
     onError: (err: Error) => {
       showToast('Could not create invite', err.message || 'Permission denied.', 'error');
@@ -577,10 +582,15 @@ export default function SpaceChannelScreen() {
         },
       },
       {
-        label: 'Share / Copy Text',
-        icon: <Copy size={16} color="#71717a" />,
+        label: 'Share message',
+        icon: <Share2 size={16} color="#71717a" />,
         onPress: () => {
-          void Share.share({ message: activeActionMsg.body });
+          setShareTarget({
+            kind: 'message',
+            body: activeActionMsg.body,
+            authorName:
+              activeActionMsg.senderProfile?.name || activeActionMsg.senderProfile?.username,
+          });
         },
       },
     ];
@@ -2167,6 +2177,8 @@ export default function SpaceChannelScreen() {
           </View>
         </KeyboardShiftView>
       </Modal>
+
+      <ShareSheetModal target={shareTarget} onClose={() => setShareTarget(null)} />
     </Screen>
   );
 }

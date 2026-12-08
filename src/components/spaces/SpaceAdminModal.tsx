@@ -4,7 +4,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Share,
   Text,
   TextInput,
   View,
@@ -33,6 +32,8 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/CustomSheet';
 import { Screen } from '@/components/ui/Screen';
+import { ShareSheetModal } from '@/components/share/ShareSheetModal';
+import type { ShareTarget } from '@/lib/share-utils';
 import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { useToast } from '@/components/ui/Toast';
@@ -105,6 +106,7 @@ export function SpaceAdminModal({
     space.afkTimeoutSeconds || 300
   );
   const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false);
+  const [shareTarget, setShareTarget] = React.useState<ShareTarget | null>(null);
 
   const [newRoleName, setNewRoleName] = React.useState('');
   const [newRoleColor, setNewRoleColor] = React.useState(ROLE_COLORS[0]);
@@ -956,8 +958,12 @@ export function SpaceAdminModal({
                       <View className="flex-row items-center gap-2">
                         <Pressable
                           onPress={() => {
-                            void Share.share({
-                              message: `Join ${space.name} on Nebron using invite code: ${inv.code}`,
+                            setShareTarget({
+                              kind: 'space_invite',
+                              spaceId: space.id,
+                              spaceName: space.name,
+                              code: inv.code,
+                              url: inv.url,
                             });
                           }}
                           className="p-2 rounded-lg bg-zinc-200 dark:bg-zinc-800"
@@ -1347,6 +1353,8 @@ export function SpaceAdminModal({
         }}
         onClose={() => setConfirmDeleteOpen(false)}
       />
+
+      <ShareSheetModal target={shareTarget} onClose={() => setShareTarget(null)} />
     </Modal>
   );
 }

@@ -7,7 +7,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  Share,
   Text,
   TextInput,
   View,
@@ -48,11 +47,13 @@ import {
 import { useToast } from '@/components/ui/Toast';
 import { CommentsModal } from '@/components/feed/CommentsModal';
 import { RichText } from '@/components/feed/RichText';
+import { ShareSheetModal } from '@/components/share/ShareSheetModal';
 import { useProfile } from '@/hooks/useProfile';
 import { analyticsApi } from '@/lib/analytics-api';
 import { exploreApi } from '@/lib/explore-api';
 import { reelsApi } from '@/lib/reels-api';
 import { findReelInLists, mergeReelsWithTarget } from '@/lib/reels-utils';
+import type { ShareTarget } from '@/lib/share-utils';
 import { socialApi } from '@/lib/social-api';
 import type { Post, ReelItem, ReelsFeedResponse } from '@/types';
 
@@ -106,6 +107,7 @@ function ReelSlide({
   onToggleLike,
   onToggleSave,
   onOpenComments,
+  onOpenShare,
   onPressAuthor,
   onDeleteReel,
   onHidden,
@@ -122,6 +124,7 @@ function ReelSlide({
   onToggleLike: (reel: ReelItem) => void;
   onToggleSave: (reel: ReelItem) => void;
   onOpenComments: (reel: ReelItem) => void;
+  onOpenShare: (reel: ReelItem) => void;
   onPressAuthor: (authorId: string) => void;
   onDeleteReel: (reelId: string) => Promise<void>;
   onHidden: (reelId: string) => void;
@@ -268,15 +271,8 @@ function ReelSlide({
     lastTapRef.current = now;
   };
 
-  const handleShare = async () => {
-    try {
-      await Share.share({
-        message: `@${item.author?.username || 'creator'}: ${item.caption || 'Watch this Reel on Nebron'}`,
-      });
-      await reelsApi.shareReel(item.id).catch(() => undefined);
-    } catch {
-      // Dismissed
-    }
+  const handleShare = () => {
+    onOpenShare(item);
   };
 
   const sendFeedback = async (
@@ -309,9 +305,7 @@ function ReelSlide({
     {
       label: 'Share reel',
       icon: <Share2 size={16} color="#71717a" />,
-      onPress: () => {
-        void handleShare();
-      },
+      onPress: handleShare,
     },
   ];
 
@@ -402,9 +396,7 @@ function ReelSlide({
         </Pressable>
 
         <Pressable
-          onPress={() => {
-            void handleShare();
-          }}
+          onPress={handleShare}
           className="items-center gap-1"
         >
           <View className="w-11 h-11 rounded-full bg-black/45 items-center justify-center">
@@ -599,6 +591,7 @@ export function ReelsViewer({ mode, initialReelId, initialUserId }: ReelsViewerP
   const [activeId, setActiveId] = React.useState<string | null>(initialReelId ?? null);
   const [muted, setMuted] = React.useState(false);
   const [commentsReel, setCommentsReel] = React.useState<ReelItem | null>(null);
+  const [shareTarget, setShareTarget] = React.useState<ShareTarget | null>(null);
   const [hiddenIds, setHiddenIds] = React.useState<Set<string>>(new Set());
   const [followingOverrides, setFollowingOverrides] = React.useState<Map<string, boolean>>(
     new Map()
@@ -952,6 +945,16 @@ export function ReelsViewer({ mode, initialReelId, initialUserId }: ReelsViewerP
                   }
                 }}
                 onOpenComments={setCommentsReel}
+                onOpenShare={(r) =>
+                  setShareTarget({
+                    kind: 'reel',
+                    id: r.id,
+                    authorUsername: r.author?.username,
+                    authorName: r.author?.name,
+                    previewText: r.caption,
+                    thumbnailUrl: r.thumbnailUrl,
+                  })
+                }
                 onDeleteReel={async (reelId) => {
                   await reelsApi.deleteReel(reelId);
                   setHiddenIds((prev) => new Set(prev).add(reelId));
@@ -981,6 +984,8 @@ export function ReelsViewer({ mode, initialReelId, initialUserId }: ReelsViewerP
         post={commentsReel ? reelToCommentPost(commentsReel) : null}
         onClose={() => setCommentsReel(null)}
       />
+
+      <ShareSheetModal target={shareTarget} onClose={() => setShareTarget(null)} />
 
       {/* Upload Reel Modal */}
       <Modal

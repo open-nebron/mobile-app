@@ -35,6 +35,7 @@ import {
   Plus,
   Radio,
   Send,
+  Share2,
   Square,
   SwitchCamera,
   Video,
@@ -48,7 +49,9 @@ import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/CustomSheet';
 import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
+import { ShareSheetModal } from '@/components/share/ShareSheetModal';
 import { useToast } from '@/components/ui/Toast';
+import type { ShareTarget } from '@/lib/share-utils';
 import {
   formatCompactViewerCount,
   liveApi,
@@ -254,6 +257,7 @@ export default function LiveScreen() {
 
   const [endConfirmOpen, setEndConfirmOpen] = React.useState(false);
   const [endingStream, setEndingStream] = React.useState(false);
+  const [shareTarget, setShareTarget] = React.useState<ShareTarget | null>(null);
 
   const selectedCategory: LiveStreamCategory | undefined =
     activeTab !== 'all' && activeTab !== 'following' ? activeTab : undefined;
@@ -579,9 +583,27 @@ export default function LiveScreen() {
                 {selectedStream?.title}
               </Text>
             </View>
-            <Pressable onPress={() => setSelectedStream(null)} className="p-1.5">
-              <X size={20} color="#71717a" />
-            </Pressable>
+            <View className="flex-row items-center gap-1">
+              {selectedStream ? (
+                <Pressable
+                  onPress={() =>
+                    setShareTarget({
+                      kind: 'live',
+                      streamId: selectedStream.id,
+                      title: selectedStream.title,
+                      hostUsername: selectedStream.host?.username,
+                    })
+                  }
+                  accessibilityLabel="Share live stream"
+                  className="p-1.5"
+                >
+                  <Share2 size={18} color="#71717a" />
+                </Pressable>
+              ) : null}
+              <Pressable onPress={() => setSelectedStream(null)} className="p-1.5">
+                <X size={20} color="#71717a" />
+              </Pressable>
+            </View>
           </View>
 
           {watchTokenQuery.data?.token ? (
@@ -683,6 +705,8 @@ export default function LiveScreen() {
             </Pressable>
           </View>
         </KeyboardShiftView>
+
+        <ShareSheetModal target={shareTarget} onClose={() => setShareTarget(null)} />
       </Modal>
 
       {/* Go Live Setup Modal */}

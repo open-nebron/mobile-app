@@ -2,7 +2,6 @@ import * as React from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  Share,
   Text,
   TextInput,
   View,
@@ -22,6 +21,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Share2,
   SmilePlus,
   Trash2,
 } from 'lucide-react-native';
@@ -36,6 +36,8 @@ import { useProfile } from '@/hooks/useProfile';
 import { socialApi } from '@/lib/social-api';
 import { RichText } from './RichText';
 import { ReportPostModal } from './ReportPostModal';
+import { ShareSheetModal } from '@/components/share/ShareSheetModal';
+import type { ShareTarget } from '@/lib/share-utils';
 import type { Comment } from '@/types';
 
 const COMMENT_QUICK_REACTIONS = ['❤️', '👍', '😂', '😮', '😢', '🔥'];
@@ -73,6 +75,7 @@ export function CommentThreadItem({
   const [optionsOpen, setOptionsOpen] = React.useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false);
   const [reportOpen, setReportOpen] = React.useState(false);
+  const [shareTarget, setShareTarget] = React.useState<ShareTarget | null>(null);
   const [isEditing, setIsEditing] = React.useState(false);
   const [editBody, setEditBody] = React.useState(comment.body);
 
@@ -163,9 +166,16 @@ export function CommentThreadItem({
     },
     {
       label: 'Share comment',
-      icon: <Copy size={17} color="#71717a" />,
+      icon: <Share2 size={17} color="#71717a" />,
       onPress: () => {
-        void Share.share({ message: comment.body }).catch(() => undefined);
+        setShareTarget({
+          kind: 'comment',
+          commentId: comment.id,
+          parentId: targetId,
+          parentType: targetType,
+          authorUsername: comment.author?.username,
+          body: comment.body,
+        });
       },
     },
     ...(isContentAuthor && targetType === 'post' && !isReply
@@ -477,6 +487,8 @@ export function CommentThreadItem({
         title="Report comment"
         onClose={() => setReportOpen(false)}
       />
+
+      <ShareSheetModal target={shareTarget} onClose={() => setShareTarget(null)} />
     </View>
   );
 }

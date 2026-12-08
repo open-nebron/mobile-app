@@ -7,7 +7,6 @@ import {
   Image,
   Modal,
   Pressable,
-  Share,
   Text,
   TextInput,
   View,
@@ -36,9 +35,11 @@ import {
 import { Avatar } from '@/components/ui/Avatar';
 import { ConfirmModal } from '@/components/ui/CustomSheet';
 import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
+import { ShareSheetModal } from '@/components/share/ShareSheetModal';
 import { useToast } from '@/components/ui/Toast';
 import { chatApi } from '@/lib/chat-api';
 import { storiesApi } from '@/lib/stories-api';
+import type { ShareTarget } from '@/lib/share-utils';
 import type { StoryGroup } from '@/types';
 
 function StoryVideoPlayer({
@@ -99,6 +100,7 @@ export function StoryViewerModal({
   const [isMuted, setIsMuted] = React.useState(false);
   const [viewersOpen, setViewersOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [shareTarget, setShareTarget] = React.useState<ShareTarget | null>(null);
   const [deleting, setDeleting] = React.useState(false);
   const [replyText, setReplyText] = React.useState('');
   const [replyFocused, setReplyFocused] = React.useState(false);
@@ -166,7 +168,8 @@ export function StoryViewerModal({
     }
   }, [groupIndex, groups, storyIndex]);
 
-  const effectivelyPaused = isPaused || isHolding || viewersOpen || deleteOpen || replyFocused;
+  const effectivelyPaused =
+    isPaused || isHolding || viewersOpen || deleteOpen || replyFocused || Boolean(shareTarget);
 
   // Progress bar animation for image stories
   React.useEffect(() => {
@@ -250,15 +253,15 @@ export function StoryViewerModal({
     }
   };
 
-  const handleShareStory = async () => {
+  const handleShareStory = () => {
     if (!activeGroup || !activeStory) return;
-    try {
-      await Share.share({
-        message: `Check out @${activeGroup.username}'s story on Nebron`,
-      });
-    } catch {
-      // cancelled
-    }
+    setShareTarget({
+      kind: 'story',
+      storyId: activeStory.id,
+      userId: activeGroup.userId,
+      username: activeGroup.username,
+      caption: activeStory.caption,
+    });
   };
 
   const handleDeleteStory = async () => {
@@ -631,6 +634,8 @@ export function StoryViewerModal({
         }}
         onClose={() => setDeleteOpen(false)}
       />
+
+      <ShareSheetModal target={shareTarget} onClose={() => setShareTarget(null)} />
     </Modal>
   );
 }

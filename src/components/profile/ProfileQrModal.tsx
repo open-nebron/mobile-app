@@ -1,10 +1,13 @@
 import * as React from 'react';
-import { Modal, Pressable, Share, Text, View } from 'react-native';
+import { Modal, Pressable, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { Lock, Share2, X } from 'lucide-react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Check, Copy, Lock, Share2, X } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
-import { getProfileShareUrl } from '@/lib/analytics-api';
+import { ShareSheetModal } from '@/components/share/ShareSheetModal';
+import { useToast } from '@/components/ui/Toast';
+import { buildShareLink, type ShareTarget } from '@/lib/share-utils';
 import { useServerStore } from '@/stores/server-store';
 import type { UserProfile } from '@/types';
 
@@ -18,21 +21,43 @@ export interface ProfileQrModalProps {
 }
 
 export function ProfileQrModal({ visible, onClose, profile }: ProfileQrModalProps) {
+  const { showToast } = useToast();
   const serverConfig = useServerStore((s) => s.config);
+  const [shareTarget, setShareTarget] = React.useState<ShareTarget | null>(null);
+  const [copied, setCopied] = React.useState(false);
+
   const shareUrl = React.useMemo(
-    () => getProfileShareUrl(profile, serverConfig),
+    () =>
+      buildShareLink(
+        {
+          kind: 'profile',
+          userId: profile.userId,
+          username: profile.username,
+          name: profile.name,
+          avatarUrl: profile.avatarUrl,
+          isPrivate: profile.isPrivate,
+        },
+        serverConfig
+      ),
     [profile, serverConfig]
   );
 
-  const handleShare = async () => {
-    try {
-      await Share.share({
-        message: `Connect with @${profile.username} on Nebron: ${shareUrl}`,
-        url: shareUrl,
-      });
-    } catch {
-      // Cancelled share sheet
-    }
+  const handleOpenShareSheet = () => {
+    setShareTarget({
+      kind: 'profile',
+      userId: profile.userId,
+      username: profile.username,
+      name: profile.name,
+      avatarUrl: profile.avatarUrl,
+      isPrivate: profile.isPrivate,
+    });
+  };
+
+  const handleCopy = async () => {
+    await Clipboard.setStringAsync(shareUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+    showToast('Link copied', shareUrl, 'success');
   };
 
   return (
@@ -65,22 +90,39 @@ export function ProfileQrModal({ visible, onClose, profile }: ProfileQrModalProp
             {shareUrl}
           </Text>
 
-          <Button
-            variant="primary"
-            className="mt-4 w-full"
-            onPress={() => {
-              void handleShare();
-            }}
-          >
-            <View className="flex-row items-center gap-2">
-              <Share2 size={15} color="#71717a" />
-              <Text className="text-sm font-semibold text-white dark:text-zinc-950">
-                Share Profile Link
-              </Text>
-            </View>
-          </Button>
+          <View className="mt-4 w-full flex-row gap-2">
+            <Button
+              variant="secondary"
+              className="flex-1"
+              onPress={() => {
+                void handleCopy();
+              }}
+            >
+              <View className="flex-row items-center gap-1.5">
+                {copied ? <Check size={15} color="#10b981" /> : <Copy size={15} color="#71717a" />}
+                <Text className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  {copied ? 'Copied' : 'Copy Link'}
+                </Text>
+              </View>
+            </Button>
+
+            <Button
+              variant="primary"
+              className="flex-1"
+              onPress={handleOpenShareSheet}
+            >
+              <View className="flex-row items-center gap-1.5">
+                <Share2 size={15} color="#3b82f6" />
+                <Text className="text-xs font-semibold text-white dark:text-zinc-950">
+                  Share Profile
+                </Text>
+              </View>
+            </Button>
+          </View>
         </View>
       </View>
+
+      <ShareSheetModal target={shareTarget} onClose={() => setShareTarget(null)} />
     </Modal>
   );
 }

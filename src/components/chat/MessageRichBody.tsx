@@ -1,10 +1,27 @@
 import * as React from 'react';
 import { Image, Linking, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ExternalLink, Hash, LogOut, MapPin, PhoneCall, Pin, Shield, UserMinus, UserPlus } from 'lucide-react-native';
+import {
+  ChevronRight,
+  ExternalLink,
+  FileText,
+  Film,
+  Hash,
+  Layers,
+  LogOut,
+  MapPin,
+  PhoneCall,
+  Pin,
+  Radio,
+  Shield,
+  User,
+  UserMinus,
+  UserPlus,
+} from 'lucide-react-native';
 import { useToast } from '@/components/ui/Toast';
 import { profileApi } from '@/lib/profile-api';
 import { normalizeMediaUrl } from '@/lib/server-config';
+import { parseNebronLink, type NebronLinkTarget } from '@/lib/share-utils';
 import { useServerStore } from '@/stores/server-store';
 import {
   parseLocationMessageBody,
@@ -274,6 +291,19 @@ export function MessageRichBody({
 
   const normalizedBody = replaceEmojiShortcodes(message.body || '');
   const segments = normalizedBody.split(/(```[\s\S]*?```)/g);
+  const detectedNebronLinks: NebronLinkTarget[] = [];
+  const seenLinkRoutes = new Set<string>();
+  for (const line of normalizedBody.split('\n')) {
+    for (const p of tokenizeInline(line)) {
+      if (p.type === 'url') {
+        const parsed = parseNebronLink(p.url);
+        if (parsed && !seenLinkRoutes.has(parsed.route) && detectedNebronLinks.length < 2) {
+          seenLinkRoutes.add(parsed.route);
+          detectedNebronLinks.push(parsed);
+        }
+      }
+    }
+  }
 
   const openMention = async (username: string) => {
     try {
@@ -337,11 +367,16 @@ export function MessageRichBody({
                   );
                 }
                 if (p.type === 'url') {
+                  const inApp = parseNebronLink(p.url);
                   return (
                     <Text
                       key={pIdx}
                       onPress={() => {
-                        Linking.openURL(p.url).catch(() => undefined);
+                        if (inApp) {
+                          router.push(inApp.route as never);
+                        } else {
+                          Linking.openURL(p.url).catch(() => undefined);
+                        }
                       }}
                       className={`underline font-medium ${linkColor}`}
                     >
@@ -397,6 +432,51 @@ export function MessageRichBody({
           }
           return textEl;
         });
+      })}
+
+      {detectedNebronLinks.map((link) => {
+        const CardIcon =
+          link.kind === 'reel'
+            ? Film
+            : link.kind === 'space_invite'
+              ? Layers
+              : link.kind === 'profile'
+                ? User
+                : link.kind === 'live'
+                  ? Radio
+                  : FileText;
+        const iconColor =
+          link.kind === 'space_invite'
+            ? '#10b981'
+            : link.kind === 'live'
+              ? '#ef4444'
+              : '#3b82f6';
+        return (
+          <Pressable
+            key={link.route}
+            onPress={() => router.push(link.route as never)}
+            className="mt-1 rounded-xl border border-zinc-300/40 dark:border-zinc-700/60 bg-black/10 dark:bg-black/25 px-3 py-2.5 flex-row items-center gap-2.5 min-w-[205px]"
+          >
+            <View className="w-8 h-8 rounded-lg bg-black/15 dark:bg-white/10 items-center justify-center">
+              <CardIcon size={16} color={iconColor} />
+            </View>
+            <View className="flex-1 min-w-0">
+              <Text
+                className={`text-xs font-semibold ${baseColor}`}
+                numberOfLines={1}
+              >
+                {link.label}
+              </Text>
+              <Text
+                className={`text-[11px] font-medium ${linkColor}`}
+                numberOfLines={1}
+              >
+                {link.cta}
+              </Text>
+            </View>
+            <ChevronRight size={15} color="#71717a" />
+          </Pressable>
+        );
       })}
     </View>
   );

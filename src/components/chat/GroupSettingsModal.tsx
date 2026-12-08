@@ -4,7 +4,6 @@ import {
   FlatList,
   Modal,
   Pressable,
-  Share,
   Text,
   View,
 } from 'react-native';
@@ -30,7 +29,9 @@ import {
   type CustomSheetAction,
 } from '@/components/ui/CustomSheet';
 import { useToast } from '@/components/ui/Toast';
+import { ShareSheetModal } from '@/components/share/ShareSheetModal';
 import { chatApi } from '@/lib/chat-api';
+import type { ShareTarget } from '@/lib/share-utils';
 import { socialApi } from '@/lib/social-api';
 import { useProfile } from '@/hooks/useProfile';
 import type { Conversation, ConversationMember, UserFollowItem } from '@/types';
@@ -58,6 +59,7 @@ export function GroupSettingsModal({
   const [selectedAdd, setSelectedAdd] = React.useState<UserFollowItem[]>([]);
   const [actionMember, setActionMember] = React.useState<ConversationMember | null>(null);
   const [leaveConfirm, setLeaveConfirm] = React.useState(false);
+  const [shareTarget, setShareTarget] = React.useState<ShareTarget | null>(null);
 
   React.useEffect(() => {
     if (visible) {
@@ -139,13 +141,15 @@ export function GroupSettingsModal({
 
   const createInviteMutation = useMutation({
     mutationFn: () => chatApi.createInvite(conversation.id, { expiresInHours: 168 }),
-    onSuccess: async (inv) => {
+    onSuccess: (inv) => {
       queryClient.invalidateQueries({ queryKey: ['chat-invites', conversation.id] });
-      try {
-        await Share.share({ message: inv.url || inv.code });
-      } catch {
-        showToast('Invite created', `Code: ${inv.code}`, 'success');
-      }
+      setShareTarget({
+        kind: 'group_invite',
+        conversationId: conversation.id,
+        groupName: conversation.name || 'Group Chat',
+        code: inv.code,
+        url: inv.url,
+      });
     },
     onError: (err: Error) => {
       showToast('Invite failed', err.message || 'Could not create invite', 'error');
@@ -399,7 +403,13 @@ export function GroupSettingsModal({
                     </View>
                     <Pressable
                       onPress={() => {
-                        void Share.share({ message: item.url || item.code });
+                        setShareTarget({
+                          kind: 'group_invite',
+                          conversationId: conversation.id,
+                          groupName: conversation.name || 'Group Chat',
+                          code: item.code,
+                          url: item.url,
+                        });
                       }}
                       className="p-2"
                     >
@@ -445,6 +455,8 @@ export function GroupSettingsModal({
         }}
         onClose={() => setLeaveConfirm(false)}
       />
+
+      <ShareSheetModal target={shareTarget} onClose={() => setShareTarget(null)} />
     </Modal>
   );
 }
