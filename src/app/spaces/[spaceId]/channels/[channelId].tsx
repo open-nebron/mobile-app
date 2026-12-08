@@ -56,6 +56,7 @@ import {
 } from '@/components/ui/CustomSheet';
 import { useToast } from '@/components/ui/Toast';
 import { MessageRichBody } from '@/components/chat/MessageRichBody';
+import { SlashCommandBar } from '@/components/chat/SlashCommandBar';
 import { ShareSheetModal } from '@/components/share/ShareSheetModal';
 import { SpaceAdminModal } from '@/components/spaces/SpaceAdminModal';
 import type { ShareTarget } from '@/lib/share-utils';
@@ -1127,6 +1128,14 @@ export default function SpaceChannelScreen() {
 
           {/* Composer */}
           <View className="bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 px-3 py-2.5">
+            {!editingMsg && (
+              <SlashCommandBar
+                conversationId={conversationId}
+                body={body}
+                isEncrypted={detailQuery.data?.space.encryptionEnabled}
+                onClearText={() => setBody('')}
+              />
+            )}
             {replyTo || editingMsg ? (
               <View className="mb-2 flex-row items-center justify-between rounded-lg bg-zinc-100 dark:bg-zinc-900 px-3 py-1.5">
                 <Text className="text-xs text-zinc-600 dark:text-zinc-300 flex-1" numberOfLines={1}>

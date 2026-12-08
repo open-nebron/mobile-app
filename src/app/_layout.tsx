@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { registerGlobals } from '@livekit/react-native';
 import { ActiveCallBanner, CallOverlayModal } from '@/components/call/CallOverlayModal';
+import { BotModalOverlay } from '@/components/chat/BotModalOverlay';
 import { InAppMessageBanner } from '@/components/chat/InAppMessageBanner';
 import { useWsConnection } from '@/hooks/useWs';
 import { AppProviders } from '@/providers/AppProviders';
@@ -100,6 +101,7 @@ export default function RootLayout() {
           }}
         />
         <CallOverlayModal />
+        <BotModalOverlay />
       </AuthNavigationGate>
     </AppProviders>
   );

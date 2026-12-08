@@ -1,9 +1,13 @@
 import * as React from 'react';
-import { Image, Linking, Pressable, Text, View } from 'react-native';
+import { Image, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import {
+  Bot,
+  ChevronDown,
   ChevronRight,
   ExternalLink,
+  EyeOff,
   FileText,
   Film,
   Hash,
@@ -17,8 +21,19 @@ import {
   User,
   UserMinus,
   UserPlus,
+  X,
 } from 'lucide-react-native';
 import { useToast } from '@/components/ui/Toast';
+import {
+  normalizeEmbedColor,
+  parseBotMessagePayload,
+  sendBotInteraction,
+  type BotActionRow,
+  type BotButtonComponent,
+  type BotComponentItem,
+  type BotEmbed,
+  type BotSelectComponent,
+} from '@/lib/bot-interactions-api';
 import { profileApi } from '@/lib/profile-api';
 import { normalizeMediaUrl } from '@/lib/server-config';
 import { parseNebronLink, type NebronLinkTarget } from '@/lib/share-utils';
@@ -120,8 +135,11 @@ export function MessageRichBody({
   onStickerPress,
 }: Props) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { showToast } = useToast();
   const serverConfig = useServerStore((s) => s.config);
+  const [busyCustomId, setBusyCustomId] = React.useState<string | null>(null);
+  const [activeSelect, setActiveSelect] = React.useState<BotSelectComponent | null>(null);
 
   if (message.deleted) {
     return (
@@ -281,6 +299,266 @@ export function MessageRichBody({
           {loc.lat.toFixed(4)}, {loc.lng.toFixed(4)} • Open in Maps
         </Text>
       </Pressable>
+    );
+  }
+
+  const botPayload = parseBotMessagePayload(message);
+  if (botPayload.isBotPayload || message.ephemeral) {
+    const dismissEphemeral = () => {
+      queryClient.setQueryData(
+        ['messages', message.conversationId],
+        (old: { data?: ChatMessage[]; hasMore?: boolean } | undefined) => {
+          if (!old?.data) return old;
+          return { ...old, data: old.data.filter((m) => m.id !== message.id) };
+        }
+      );
+    };
+
+    const triggerButton = async (btn: BotButtonComponent) => {
+      const customId = btn.customId ?? btn.custom_id ?? '';
+      if (!customId || !message.senderId) return;
+      setBusyCustomId(customId);
+      try {
+        await sendBotInteraction({
+          type: 'button',
+          botId: message.senderId,
+          conversationId: message.conversationId,
+          messageId: message.id,
+          customId,
+        });
+      } catch (err: any) {
+        showToast('Interaction failed', err?.message || 'Could not reach bot', 'error');
+      } finally {
+        setBusyCustomId(null);
+      }
+    };
+
+    const triggerSelect = async (sel: BotSelectComponent, val: string) => {
+      const customId = sel.customId ?? sel.custom_id ?? '';
+      setActiveSelect(null);
+      if (!customId || !val || !message.senderId) return;
+      setBusyCustomId(customId);
+      try {
+        await sendBotInteraction({
+          type: 'select',
+          botId: message.senderId,
+          conversationId: message.conversationId,
+          messageId: message.id,
+          customId,
+          values: [val],
+        });
+      } catch (err: any) {
+        showToast('Selection failed', err?.message || 'Could not send selection', 'error');
+      } finally {
+        setBusyCustomId(null);
+      }
+    };
+
+    const buttonBg = (style?: BotButtonComponent['style']) => {
+      const norm = typeof style === 'string' ? style.toLowerCase() : style;
+      if (norm === 'danger' || norm === 4) return 'bg-red-600 border-red-700';
+      if (norm === 'secondary' || norm === 2) return 'bg-zinc-600 border-zinc-700';
+      if (norm === 'link' || norm === 5) return 'bg-zinc-200 dark:bg-zinc-800 border-zinc-400 dark:border-zinc-700';
+      return 'bg-indigo-600 border-indigo-700';
+    };
+
+    const buttonTextClass = (style?: BotButtonComponent['style']) => {
+      const norm = typeof style === 'string' ? style.toLowerCase() : style;
+      if (norm === 'link' || norm === 5) return 'text-zinc-900 dark:text-zinc-100';
+      return 'text-white';
+    };
+
+    return (
+      <View className="gap-2 min-w-[200px]">
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="flex-row items-center gap-1.5 flex-wrap">
+            {botPayload.isBotPayload && (
+              <View className="flex-row items-center gap-1 rounded bg-indigo-600 px-1.5 py-0.5">
+                <Bot size={11} color="#ffffff" />
+                <Text className="text-[10px] font-bold text-white uppercase">
+                  {botPayload.botName ? `${botPayload.botName} • BOT` : 'BOT'}
+                </Text>
+              </View>
+            )}
+            {Boolean(message.ephemeral) && (
+              <View className="flex-row items-center gap-1">
+                <EyeOff size={11} color="#71717a" />
+                <Text className="text-[10px] font-medium text-zinc-500">
+                  Only you can see this
+                </Text>
+              </View>
+            )}
+          </View>
+          {Boolean(message.ephemeral) && (
+            <Pressable onPress={dismissEphemeral} className="flex-row items-center gap-0.5 p-0.5">
+              <X size={11} color="#71717a" />
+              <Text className="text-[10px] text-zinc-500">Dismiss</Text>
+            </Pressable>
+          )}
+        </View>
+
+        {Boolean(botPayload.text) && (
+          <Text
+            className={`text-sm leading-5 ${
+              isSelf ? 'text-white dark:text-zinc-950' : 'text-zinc-900 dark:text-zinc-100'
+            }`}
+          >
+            {botPayload.text}
+          </Text>
+        )}
+
+        {botPayload.embeds.map((embed: BotEmbed, idx: number) => {
+          const borderColor = normalizeEmbedColor(embed.color);
+          const imageUrl = typeof embed.image === 'string' ? embed.image : embed.image?.url;
+          const footerText = typeof embed.footer === 'string' ? embed.footer : embed.footer?.text;
+          return (
+            <View
+              key={idx}
+              style={{ borderLeftWidth: 4, borderLeftColor: borderColor }}
+              className="rounded-lg border border-zinc-300/60 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-900 p-2.5 gap-1.5"
+            >
+              {Boolean(embed.title) && (
+                <Text
+                  onPress={() => {
+                    if (embed.url) Linking.openURL(embed.url).catch(() => undefined);
+                  }}
+                  className={`text-xs font-bold ${
+                    embed.url ? 'text-blue-500 underline' : 'text-zinc-900 dark:text-zinc-100'
+                  }`}
+                >
+                  {embed.title}
+                </Text>
+              )}
+              {Boolean(embed.description) && (
+                <Text className="text-xs text-zinc-600 dark:text-zinc-300 leading-4">
+                  {embed.description}
+                </Text>
+              )}
+              {Array.isArray(embed.fields) && embed.fields.length > 0 && (
+                <View className="flex-row flex-wrap gap-2 pt-1">
+                  {embed.fields.map((field, fIdx) => (
+                    <View key={fIdx} className={field.inline ? 'min-w-[44%] flex-1' : 'w-full'}>
+                      <Text className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100">
+                        {field.name}
+                      </Text>
+                      <Text className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {field.value}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+              {Boolean(imageUrl) && (
+                <Image
+                  source={{ uri: imageUrl }}
+                  className="w-full h-36 rounded-md bg-zinc-200 dark:bg-zinc-800"
+                  resizeMode="cover"
+                />
+              )}
+              {Boolean(footerText) && (
+                <Text className="text-[10px] text-zinc-500 pt-1 border-t border-zinc-200 dark:border-zinc-800">
+                  {footerText}
+                </Text>
+              )}
+            </View>
+          );
+        })}
+
+        {botPayload.components.map((row: BotActionRow, rowIdx: number) => (
+          <View key={rowIdx} className="flex-row flex-wrap items-center gap-1.5 pt-0.5">
+            {(row.components || []).map((comp: BotComponentItem, cIdx: number) => {
+              const isSel =
+                comp.type === 3 ||
+                comp.type === 'select' ||
+                Array.isArray((comp as BotSelectComponent).options);
+              if (isSel) {
+                const sel = comp as BotSelectComponent;
+                const cId = sel.customId ?? sel.custom_id ?? `sel_${rowIdx}_${cIdx}`;
+                return (
+                  <Pressable
+                    key={cId}
+                    disabled={Boolean(sel.disabled) || busyCustomId === cId}
+                    onPress={() => setActiveSelect(sel)}
+                    className="flex-row items-center justify-between gap-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1.5 min-w-[165px]"
+                  >
+                    <Text className="text-xs text-zinc-700 dark:text-zinc-200 flex-1" numberOfLines={1}>
+                      {sel.placeholder || 'Select an option...'}
+                    </Text>
+                    <ChevronDown size={13} color="#71717a" />
+                  </Pressable>
+                );
+              }
+
+              const btn = comp as BotButtonComponent;
+              const cId = btn.customId ?? btn.custom_id ?? `btn_${rowIdx}_${cIdx}`;
+              const norm = typeof btn.style === 'string' ? btn.style.toLowerCase() : btn.style;
+              const linkMode = (norm === 'link' || norm === 5) && Boolean(btn.url);
+              const isBusy = busyCustomId === cId;
+
+              return (
+                <Pressable
+                  key={cId}
+                  disabled={Boolean(btn.disabled) || isBusy}
+                  onPress={() => {
+                    if (linkMode && btn.url) {
+                      Linking.openURL(btn.url).catch(() => undefined);
+                    } else {
+                      void triggerButton(btn);
+                    }
+                  }}
+                  className={`flex-row items-center gap-1 rounded-lg border px-2.5 py-1.5 ${buttonBg(btn.style)} ${
+                    btn.disabled || isBusy ? 'opacity-50' : ''
+                  }`}
+                >
+                  <Text className={`text-xs font-semibold ${buttonTextClass(btn.style)}`}>
+                    {isBusy ? 'Sending...' : btn.label}
+                  </Text>
+                  {linkMode && <ExternalLink size={11} color="#71717a" />}
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+
+        <Modal
+          visible={Boolean(activeSelect)}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setActiveSelect(null)}
+        >
+          <Pressable
+            onPress={() => setActiveSelect(null)}
+            className="flex-1 bg-black/60 justify-end"
+          >
+            <View className="rounded-t-2xl bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 p-4 max-h-[60%]">
+              <View className="flex-row items-center justify-between mb-3">
+                <Text className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                  {activeSelect?.placeholder || 'Select an option'}
+                </Text>
+                <Pressable onPress={() => setActiveSelect(null)} className="p-1">
+                  <X size={18} color="#71717a" />
+                </Pressable>
+              </View>
+              <ScrollView>
+                {(activeSelect?.options || []).map((opt) => (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => activeSelect && void triggerSelect(activeSelect, opt.value)}
+                    className="py-2.5 px-2 border-b border-zinc-200 dark:border-zinc-800"
+                  >
+                    <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                      {opt.label}
+                    </Text>
+                    {Boolean(opt.description) && (
+                      <Text className="text-xs text-zinc-500 mt-0.5">{opt.description}</Text>
+                    )}
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          </Pressable>
+        </Modal>
+      </View>
     );
   }
 

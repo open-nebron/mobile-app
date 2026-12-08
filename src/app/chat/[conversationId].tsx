@@ -62,6 +62,7 @@ import {
 } from '@/components/ui/CustomSheet';
 import { useToast } from '@/components/ui/Toast';
 import { MessageRichBody } from '@/components/chat/MessageRichBody';
+import { SlashCommandBar } from '@/components/chat/SlashCommandBar';
 import { StickerPickerModal } from '@/components/chat/StickerPickerModal';
 import { EmojiPickerModal } from '@/components/chat/EmojiPickerModal';
 import { LocationShareModal } from '@/components/chat/LocationShareModal';
@@ -1313,6 +1314,19 @@ export default function ChatRoomScreen() {
                 <X size={14} color="#f59e0b" />
               </Pressable>
             </View>
+          )}
+
+          {/* / Slash Command autocomplete & options */}
+          {!editingMsg && !isBlocked && (
+            <SlashCommandBar
+              conversationId={conversationId}
+              body={body}
+              isEncrypted={conversation?.encryptionLocked}
+              onClearText={() => {
+                setBody('');
+                if (conversationId) clearDraft(conversationId);
+              }}
+            />
           )}
 
           {/* @mention autocomplete */}

@@ -19,6 +19,13 @@ export interface MessageSummary {
   createdAt: string;
   encrypted?: boolean;
   encryptionStatus?: EncryptionStatus;
+  isBot?: boolean;
+  botName?: string | null;
+  botAvatarUrl?: string | null;
+  ephemeral?: boolean;
+  embeds?: Array<Record<string, unknown>>;
+  components?: Array<Record<string, unknown>>;
+  interactionId?: string | null;
 }
 
 export interface Conversation {
@@ -94,6 +101,13 @@ export interface ChatMessage {
   threadSummary?: ThreadSummary | null;
   encrypted?: boolean;
   encryptionStatus?: EncryptionStatus;
+  isBot?: boolean;
+  botName?: string | null;
+  botAvatarUrl?: string | null;
+  ephemeral?: boolean;
+  embeds?: Array<Record<string, unknown>>;
+  components?: Array<Record<string, unknown>>;
+  interactionId?: string | null;
 }
 
 export interface SpaceThread {
