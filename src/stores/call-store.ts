@@ -70,6 +70,7 @@ interface CallStoreState {
   acceptIncomingCall: () => Promise<void>;
   rejectIncomingCall: () => Promise<void>;
   hangUpCall: () => Promise<void>;
+  upgradeCallToVideo: () => Promise<void>;
   joinSpaceVoice: (params: {
     spaceId: string;
     spaceName: string;
@@ -263,6 +264,20 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
       return;
     }
     await voiceApi.endCall(st.callId).catch(() => undefined);
+  },
+
+  async upgradeCallToVideo() {
+    const st = get().callState;
+    if (st.kind !== 'active' || st.mode === 'video') return;
+    const res = await voiceApi.updateCallMode(st.callId, 'video');
+    set({
+      callState: {
+        ...st,
+        mode: 'video',
+        token: res.token || st.token,
+        livekitUrl: resolveLkUrl(res.livekitUrl || st.livekitUrl),
+      },
+    });
   },
 
   async joinSpaceVoice({ spaceId, spaceName, channelId, channelName, initialVideo = false }) {

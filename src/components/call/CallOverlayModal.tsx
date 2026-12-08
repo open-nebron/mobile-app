@@ -70,6 +70,49 @@ function useElapsedSeconds(startedAt?: string | null, active = false): number {
   return elapsed;
 }
 
+function ParticipantTile({
+  identity,
+  fallbackName,
+  isLocal,
+  isSpeaking,
+  isMicEnabled,
+}: {
+  identity: string;
+  fallbackName?: string;
+  isLocal: boolean;
+  isSpeaking: boolean;
+  isMicEnabled: boolean;
+}) {
+  const userQuery = useQuery({
+    queryKey: ['user', identity],
+    queryFn: () => profileApi.getUserById(identity),
+    enabled: Boolean(identity) && !isLocal,
+    staleTime: 120_000,
+  });
+
+  const display = isLocal
+    ? 'You'
+    : userQuery.data?.name || userQuery.data?.username || fallbackName || 'Participant';
+
+  return (
+    <View className="items-center w-28 gap-2">
+      <View
+        className={`p-1 rounded-full border-2 ${
+          isSpeaking ? 'border-emerald-400' : 'border-zinc-800'
+        }`}
+      >
+        <Avatar uri={userQuery.data?.avatarUrl} name={display} size="lg" />
+      </View>
+      <Text className="text-xs font-semibold text-zinc-100 text-center" numberOfLines={1}>
+        {display}
+      </Text>
+      <Text className="text-[10px] text-zinc-500">
+        {!isMicEnabled ? 'Muted' : isSpeaking ? 'Speaking' : 'Connected'}
+      </Text>
+    </View>
+  );
+}
+
 function LiveRoomStage({
   title,
   subtitle,
@@ -117,10 +160,25 @@ function LiveRoomStage({
 
   const toggleCam = async () => {
     if (!canPublish) return;
-    if (!camEnabled) {
-      await ensureMediaPermissions(true);
-    }
     const next = !camEnabled;
+    if (next) {
+      await ensureMediaPermissions(true);
+      const st = useCallStore.getState().callState;
+      if (st.kind === 'active' && st.mode === 'audio') {
+        try {
+          await useCallStore.getState().upgradeCallToVideo();
+          setCamEnabled(true);
+          return;
+        } catch (err) {
+          showToast(
+            'Camera Unavailable',
+            err instanceof Error ? err.message : 'Could not switch call to video.',
+            'error'
+          );
+          return;
+        }
+      }
+    }
     setCamEnabled(next);
     await localParticipant.setCameraEnabled(next).catch(() => {
       setCamEnabled(false);
@@ -200,26 +258,16 @@ function LiveRoomStage({
             }}
           >
             <View className="flex-row flex-wrap justify-center gap-5">
-              {participants.map((p) => {
-                const display = p.name || p.identity || 'Participant';
-                return (
-                  <View key={p.sid} className="items-center w-28 gap-2">
-                    <View
-                      className={`p-1 rounded-full border-2 ${
-                        p.isSpeaking ? 'border-emerald-400' : 'border-zinc-800'
-                      }`}
-                    >
-                      <Avatar name={display} size="lg" />
-                    </View>
-                    <Text className="text-xs font-semibold text-zinc-100 text-center" numberOfLines={1}>
-                      {p.isLocal ? 'You' : display}
-                    </Text>
-                    <Text className="text-[10px] text-zinc-500">
-                      {!p.isMicrophoneEnabled ? 'Muted' : p.isSpeaking ? 'Speaking' : 'Connected'}
-                    </Text>
-                  </View>
-                );
-              })}
+              {participants.map((p) => (
+                <ParticipantTile
+                  key={p.sid}
+                  identity={p.identity}
+                  fallbackName={p.name}
+                  isLocal={p.isLocal}
+                  isSpeaking={p.isSpeaking}
+                  isMicEnabled={p.isMicrophoneEnabled}
+                />
+              ))}
             </View>
           </ScrollView>
         )}
@@ -371,15 +419,19 @@ export function CallOverlayModal() {
         >
           <SafeAreaProvider style={{ flex: 1, backgroundColor: '#09090b' }}>
             <LiveKitRoom
+              key={liveToken}
               serverUrl={liveUrl}
               token={liveToken}
               connect={true}
               audio={canPublish}
               video={liveVideo && canPublish}
               onDisconnected={() => {
-                if (callState.kind === 'active') {
-                  void hangUpCall();
-                } else if (activeVoice) {
+                const st = useCallStore.getState();
+                if (st.callState.kind === 'active') {
+                  if (st.callState.token === liveToken) {
+                    void hangUpCall();
+                  }
+                } else if (st.activeVoice && st.activeVoice.token === liveToken) {
                   void leaveSpaceVoice();
                 }
               }}

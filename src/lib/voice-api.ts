@@ -181,11 +181,11 @@ export const voiceApi = {
   async updateCallMode(
     callId: string,
     mode: CallMode
-  ): Promise<{ callerToken: string; calleeToken: string; livekitUrl: string; call: CallRecord }> {
+  ): Promise<{ token: string; livekitUrl: string; roomName: string; call: CallRecord }> {
     const res = await apiRequest<{
-      callerToken: string;
-      calleeToken: string;
+      token: string;
       livekitUrl: string;
+      roomName: string;
       call: RawCallRecord;
     }>('voice', `/calls/${encodeURIComponent(callId)}/mode`, {
       method: 'POST',
