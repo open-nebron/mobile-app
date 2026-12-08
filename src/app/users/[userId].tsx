@@ -32,6 +32,7 @@ import {
 import { chatApi } from '@/lib/chat-api';
 import { profileApi } from '@/lib/profile-api';
 import { reelsApi } from '@/lib/reels-api';
+import { buildReelRoute } from '@/lib/reels-utils';
 import { socialApi } from '@/lib/social-api';
 import { useProfile } from '@/hooks/useProfile';
 import type { Post, ReelItem } from '@/types';
@@ -263,7 +264,7 @@ export default function UserProfileScreen() {
             <ProfileReelsGrid
               reels={reels}
               isLoading={reelsQuery.isLoading}
-              onPressReel={() => router.push('/(tabs)/reels' as never)}
+              onPressReel={(reel) => router.push(buildReelRoute(reel.id, userId) as never)}
             />
           ) : tab === 'about' ? (
             <ProfileAboutSection profile={user} isOwnProfile={false} />

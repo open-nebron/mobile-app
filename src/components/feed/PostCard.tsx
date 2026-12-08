@@ -32,6 +32,7 @@ import { EditPostModal } from './EditPostModal';
 import { ReportPostModal } from './ReportPostModal';
 import { ShareToChatModal } from './ShareToChatModal';
 import { socialApi } from '@/lib/social-api';
+import { buildReelRoute } from '@/lib/reels-utils';
 import type { Post } from '@/types';
 
 export interface PostCardProps {
@@ -222,7 +223,7 @@ export function PostCard({
   const openDetail = () => {
     if (disableDetailNav) return;
     if (isReel) {
-      router.push('/(tabs)/reels' as never);
+      router.push(buildReelRoute(post.id, post.author?.userId) as never);
     } else {
       router.push(`/posts/${post.id}` as never);
     }
@@ -287,7 +288,7 @@ export function PostCard({
       {Boolean(post.imageUrl) ? (
         <Pressable
           onPress={() => {
-            if (isReel) router.push('/(tabs)/reels' as never);
+            if (isReel) router.push(buildReelRoute(post.id, post.author?.userId) as never);
             else setLightboxUri(post.imageUrl as string);
           }}
           className="rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 relative"

@@ -2,8 +2,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { configureApiClient } from '../api-client';
 import { exploreApi } from '../explore-api';
 import { reelsApi } from '../reels-api';
+import { buildReelRoute, findReelInLists, mergeReelsWithTarget } from '../reels-utils';
 import { socialApi } from '../social-api';
 import { spacesApi } from '../spaces-api';
+import type { ReelItem } from '@/types';
 
 describe('exploreApi & reelsApi', () => {
   const serverConfig = {
@@ -144,12 +146,65 @@ describe('exploreApi & reelsApi', () => {
       fetchImpl: fetchMock as unknown as typeof fetch,
     });
 
+    await reelsApi.getReelById('reel-10');
     await reelsApi.shareReel('reel-10');
     await reelsApi.deleteReel('reel-10');
 
+    expect(calls.some((c) => c.method === 'GET' && c.url.endsWith(':4002/reels/reel-10'))).toBe(
+      true
+    );
     expect(calls.some((c) => c.method === 'POST' && c.url.endsWith(':4002/share'))).toBe(true);
     expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith(':4002/reels/reel-10'))).toBe(
       true
     );
+  });
+
+  it('builds exact reel routes and merges target + user reels ahead of general feed without duplicates', () => {
+    const mk = (id: string, authorId = 'u1'): ReelItem => ({
+      id,
+      authorId,
+      caption: id,
+      videoUrl: `https://cdn.example/${id}.mp4`,
+      thumbnailUrl: null,
+      duration: 10,
+      viewCount: 0,
+      likeCount: 0,
+      commentCount: 0,
+      saveCount: 0,
+      shareCount: 0,
+      likedByMe: false,
+      savedByViewer: false,
+      createdAt: '2026-12-08T00:00:00.000Z',
+      updatedAt: '2026-12-08T00:00:00.000Z',
+      author: {
+        userId: authorId,
+        username: authorId,
+        name: authorId,
+        avatarUrl: null,
+        verified: false,
+        isFollowing: false,
+      },
+    });
+
+    const route = buildReelRoute('r2', 'u1');
+    expect(route.pathname).toBe('/(tabs)/reels');
+    expect(route.params.reelId).toBe('r2');
+    expect(route.params.userId).toBe('u1');
+    expect(route.params.openAt).toBeTruthy();
+
+    const r1 = mk('r1', 'u1');
+    const r2 = mk('r2', 'u1');
+    const r3 = mk('r3', 'u1');
+    const oldOther = mk('old-1', 'u2');
+
+    expect(findReelInLists('r2', [r1, r2], [oldOther])?.id).toBe('r2');
+
+    const merged = mergeReelsWithTarget({
+      targetReel: r2,
+      userReels: [r1, r2, r3],
+      feedReels: [oldOther, r2, r1],
+      hiddenIds: new Set(['hidden-1']),
+    });
+    expect(merged.map((r) => r.id)).toEqual(['r2', 'r3', 'r1', 'old-1']);
   });
 });

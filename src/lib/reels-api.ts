@@ -17,6 +17,10 @@ export const reelsApi = {
     );
   },
 
+  async getReelById(id: string): Promise<ReelItem> {
+    return apiRequest<ReelItem>('core', `/reels/${encodeURIComponent(id)}`);
+  },
+
   async recordView(id: string): Promise<void> {
     await apiRequest('core', `/reels/${encodeURIComponent(id)}/view`, {
       method: 'POST',

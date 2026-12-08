@@ -19,6 +19,7 @@ import { PostCard } from '@/components/feed/PostCard';
 import { CommentThreadItem } from '@/components/feed/CommentThreadItem';
 import { useProfile } from '@/hooks/useProfile';
 import { socialApi } from '@/lib/social-api';
+import { buildReelRoute } from '@/lib/reels-utils';
 import { detectTrailingSocialToken, replaceTrailingSocialToken } from '@/lib/social-tokens';
 import type { Comment, Post } from '@/types';
 
@@ -207,7 +208,7 @@ export default function PostDetailScreen() {
                           key={`${item.contentType}-${c.id}`}
                           onPress={() => {
                             if (item.contentType === 'reel') {
-                              router.push('/(tabs)/reels' as never);
+                              router.push(buildReelRoute(c.id) as never);
                             } else {
                               router.push(`/posts/${c.id}` as never);
                             }

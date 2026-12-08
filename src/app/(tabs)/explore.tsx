@@ -38,6 +38,7 @@ import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
 import { useProfile } from '@/hooks/useProfile';
 import { analyticsApi } from '@/lib/analytics-api';
 import { exploreApi } from '@/lib/explore-api';
+import { buildReelRoute } from '@/lib/reels-utils';
 import { socialApi } from '@/lib/social-api';
 import { spacesApi } from '@/lib/spaces-api';
 import type { DiscoverSpaceItem, Post, ReelItem } from '@/types';
@@ -708,7 +709,9 @@ export default function ExploreTabScreen() {
                 <View className="flex-1">
                   <ExploreReelTile
                     reel={item}
-                    onPress={() => router.push('/(tabs)/reels' as never)}
+                    onPress={() =>
+                      router.push(buildReelRoute(item.id, item.author?.userId) as never)
+                    }
                   />
                 </View>
               )}
@@ -807,7 +810,7 @@ export default function ExploreTabScreen() {
                   <ExploreReelTile
                     key={r.id}
                     reel={r}
-                    onPress={() => router.push('/(tabs)/reels' as never)}
+                    onPress={() => router.push(buildReelRoute(r.id, r.author?.userId) as never)}
                   />
                 ))}
               </ScrollView>

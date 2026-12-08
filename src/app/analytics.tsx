@@ -43,6 +43,7 @@ import {
   computeEngagementTotal,
   isCreatorStudioEligible,
 } from '@/lib/analytics-api';
+import { buildReelRoute } from '@/lib/reels-utils';
 import { useProfile } from '@/hooks/useProfile';
 import type {
   AnalyticsContentType,
@@ -636,7 +637,7 @@ export default function AnalyticsDashboardScreen() {
               {(reelsQuery.data ?? []).map((row) => (
                 <Pressable
                   key={row.reelId}
-                  onPress={() => router.push('/(tabs)/reels' as never)}
+                  onPress={() => router.push(buildReelRoute(row.reelId) as never)}
                   className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-3.5 gap-2"
                 >
                   <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100" numberOfLines={2}>

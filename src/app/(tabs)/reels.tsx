@@ -14,11 +14,12 @@ import {
   type GestureResponderEvent,
 } from 'react-native';
 import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
-import { useIsFocused, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import * as ImagePicker from 'expo-image-picker';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowLeft,
   BadgeCheck,
   Bookmark,
   Eye,
@@ -50,8 +51,9 @@ import { useProfile } from '@/hooks/useProfile';
 import { analyticsApi } from '@/lib/analytics-api';
 import { exploreApi } from '@/lib/explore-api';
 import { reelsApi } from '@/lib/reels-api';
+import { findReelInLists, mergeReelsWithTarget } from '@/lib/reels-utils';
 import { socialApi } from '@/lib/social-api';
-import type { Post, ReelItem } from '@/types';
+import type { Post, ReelItem, ReelsFeedResponse } from '@/types';
 
 const { height: WINDOW_HEIGHT } = Dimensions.get('window');
 
@@ -566,6 +568,15 @@ function ReelSlide({
 
 export default function ReelsTabScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{
+    reelId?: string | string[];
+    userId?: string | string[];
+    openAt?: string | string[];
+  }>();
+  const requestedReelId = Array.isArray(params.reelId) ? params.reelId[0] : params.reelId;
+  const requestedUserId = Array.isArray(params.userId) ? params.userId[0] : params.userId;
+  const requestedOpenAt = Array.isArray(params.openAt) ? params.openAt[0] : params.openAt;
+
   const isFocused = useIsFocused();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -581,6 +592,12 @@ export default function ReelsTabScreen() {
   const screenFocused = isFocused && appActive;
 
   const [tab, setTab] = React.useState<ReelsTab>('for_you');
+  const [pinnedReelId, setPinnedReelId] = React.useState<string | null>(null);
+  const [pinnedUserId, setPinnedUserId] = React.useState<string | null>(null);
+  const [pinnedKey, setPinnedKey] = React.useState<string>('feed-for_you');
+  const handledOpenKeyRef = React.useRef<string | null>(null);
+  const listRef = React.useRef<FlatList<ReelItem> | null>(null);
+
   const [slideHeight, setSlideHeight] = React.useState(WINDOW_HEIGHT - 70);
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [muted, setMuted] = React.useState(false);
@@ -589,6 +606,26 @@ export default function ReelsTabScreen() {
   const [followingOverrides, setFollowingOverrides] = React.useState<Map<string, boolean>>(
     new Map()
   );
+
+  React.useEffect(() => {
+    if (!requestedReelId) return;
+    const openKey = `${requestedReelId}:${requestedOpenAt ?? ''}`;
+    if (handledOpenKeyRef.current === openKey) return;
+    handledOpenKeyRef.current = openKey;
+    setPinnedReelId(requestedReelId);
+    setPinnedUserId(requestedUserId ?? null);
+    setPinnedKey(`pinned-${openKey}`);
+    setActiveId(requestedReelId);
+    setHiddenIds((prev) => {
+      if (!prev.has(requestedReelId)) return prev;
+      const next = new Set(prev);
+      next.delete(requestedReelId);
+      return next;
+    });
+    requestAnimationFrame(() => {
+      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    });
+  }, [requestedReelId, requestedUserId, requestedOpenAt]);
 
   // Upload Reel Modal state
   const [uploadModalOpen, setUploadModalOpen] = React.useState(false);
@@ -611,20 +648,57 @@ export default function ReelsTabScreen() {
     },
   });
 
+  const pinnedUserReelsQuery = useQuery({
+    queryKey: ['user-reels', pinnedUserId],
+    queryFn: () => reelsApi.getUserReels(pinnedUserId!, 20),
+    enabled: Boolean(pinnedUserId),
+  });
+
+  const cachedPinnedReel = React.useMemo(() => {
+    if (!pinnedReelId) return undefined;
+    const userReels = pinnedUserId
+      ? queryClient.getQueryData<ReelsFeedResponse>(['user-reels', pinnedUserId])?.items
+      : undefined;
+    const forYouReels = queryClient.getQueryData<ReelItem[]>(['reels-for-you']);
+    const followingPages = queryClient
+      .getQueryData<{ pages: ReelsFeedResponse[] }>(['reels-feed'])
+      ?.pages.flatMap((p) => p.items || []);
+    return findReelInLists(pinnedReelId, userReels, forYouReels, followingPages);
+  }, [pinnedReelId, pinnedUserId, queryClient, pinnedUserReelsQuery.data]);
+
+  const pinnedReelQuery = useQuery({
+    queryKey: ['reel', pinnedReelId],
+    queryFn: () => reelsApi.getReelById(pinnedReelId!),
+    enabled: Boolean(pinnedReelId),
+    initialData: cachedPinnedReel,
+  });
+
+  const targetReel = pinnedReelQuery.data ?? cachedPinnedReel ?? null;
+  const waitingForPinnedReel = Boolean(pinnedReelId && !targetReel && pinnedReelQuery.isLoading);
+
   const reels = React.useMemo(() => {
     const followingItems = (followingFeed.data?.pages || []).flatMap((p) => p.items || []);
-    const list =
+    const feedItems =
       tab === 'for_you'
         ? (forYouFeed.data && forYouFeed.data.length > 0 ? forYouFeed.data : followingItems)
         : followingItems;
-    return list.filter((r) => !hiddenIds.has(r.id));
-  }, [tab, forYouFeed.data, followingFeed.data, hiddenIds]);
+    if (pinnedReelId) {
+      return mergeReelsWithTarget({
+        targetReel,
+        userReels: pinnedUserReelsQuery.data?.items,
+        feedReels: feedItems,
+        hiddenIds,
+      });
+    }
+    return feedItems.filter((r) => !hiddenIds.has(r.id));
+  }, [tab, forYouFeed.data, followingFeed.data, hiddenIds, pinnedReelId, targetReel, pinnedUserReelsQuery.data]);
 
   React.useEffect(() => {
+    if (waitingForPinnedReel) return;
     if (reels.length > 0 && (!activeId || !reels.some((r) => r.id === activeId))) {
       setActiveId(reels[0].id);
     }
-  }, [activeId, reels]);
+  }, [activeId, reels, waitingForPinnedReel]);
 
   const onViewableItemsChanged = React.useRef(
     ({ viewableItems }: { viewableItems: Array<{ item?: ReelItem }> }) => {
@@ -660,7 +734,7 @@ export default function ReelsTabScreen() {
     if (!pickedAsset) return;
     setUploading(true);
     try {
-      await reelsApi.publishReelAsset(
+      const created = await reelsApi.publishReelAsset(
         {
           uri: pickedAsset.uri,
           name: pickedAsset.fileName,
@@ -675,6 +749,12 @@ export default function ReelsTabScreen() {
       setCaption('');
       queryClient.invalidateQueries({ queryKey: ['reels-feed'] });
       queryClient.invalidateQueries({ queryKey: ['reels-for-you'] });
+      queryClient.invalidateQueries({ queryKey: ['user-reels'] });
+      queryClient.invalidateQueries({ queryKey: ['profile'] });
+      setPinnedReelId(created.id);
+      setPinnedUserId(created.authorId);
+      setPinnedKey(`pinned-${created.id}-${Date.now()}`);
+      setActiveId(created.id);
       showToast('Reel published', 'Your Reel is now live.', 'success');
     } catch (err) {
       showToast('Upload failed', (err as Error).message || 'Could not publish Reel.', 'error');
@@ -684,9 +764,11 @@ export default function ReelsTabScreen() {
   };
 
   const isLoading =
-    tab === 'for_you'
-      ? forYouFeed.isLoading && followingFeed.isLoading
-      : followingFeed.isLoading;
+    waitingForPinnedReel ||
+    (!pinnedReelId &&
+      (tab === 'for_you'
+        ? forYouFeed.isLoading && followingFeed.isLoading
+        : followingFeed.isLoading));
 
   return (
     <View
@@ -696,32 +778,53 @@ export default function ReelsTabScreen() {
         if (h > 200) setSlideHeight(h);
       }}
     >
-      {/* Top Overlay Header: Title + For You / Following + Create */}
+      {/* Top Overlay Header: Back (when opened from a card/grid) + For You / Following + Create */}
       <View className="absolute top-12 left-4 right-4 z-20 flex-row items-center justify-between gap-2">
-        <View className="flex-row items-center rounded-full bg-black/55 border border-white/15 p-0.5">
-          {(
-            [
-              { key: 'for_you', label: 'For you' },
-              { key: 'following', label: 'Following' },
-            ] as const
-          ).map(({ key, label }) => {
-            const active = tab === key;
-            return (
-              <Pressable
-                key={key}
-                onPress={() => setTab(key)}
-                className={`px-3.5 py-1.5 rounded-full ${active ? 'bg-white' : ''}`}
-              >
-                <Text
-                  className={`text-xs font-semibold ${
-                    active ? 'text-zinc-950' : 'text-white/80'
-                  }`}
+        <View className="flex-row items-center gap-2">
+          {pinnedReelId && router.canGoBack() ? (
+            <Pressable
+              onPress={() => router.back()}
+              accessibilityLabel="Go back"
+              className="w-8 h-8 rounded-full bg-black/55 border border-white/15 items-center justify-center"
+            >
+              <ArrowLeft size={16} color="#ffffff" />
+            </Pressable>
+          ) : null}
+          <View className="flex-row items-center rounded-full bg-black/55 border border-white/15 p-0.5">
+            {(
+              [
+                { key: 'for_you', label: 'For you' },
+                { key: 'following', label: 'Following' },
+              ] as const
+            ).map(({ key, label }) => {
+              const active = !pinnedReelId && tab === key;
+              return (
+                <Pressable
+                  key={key}
+                  onPress={() => {
+                    setTab(key);
+                    setPinnedReelId(null);
+                    setPinnedUserId(null);
+                    setPinnedKey(`feed-${key}`);
+                    setActiveId(null);
+                    router.setParams({ reelId: undefined, userId: undefined, openAt: undefined });
+                    requestAnimationFrame(() => {
+                      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+                    });
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full ${active ? 'bg-white' : ''}`}
                 >
-                  {label}
-                </Text>
-              </Pressable>
-            );
-          })}
+                  <Text
+                    className={`text-xs font-semibold ${
+                      active ? 'text-zinc-950' : 'text-white/80'
+                    }`}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
         <Pressable
@@ -752,11 +855,18 @@ export default function ReelsTabScreen() {
         </View>
       ) : (
         <FlatList
+          ref={listRef}
+          key={pinnedKey}
           data={reels}
           keyExtractor={(item) => item.id}
           pagingEnabled
           showsVerticalScrollIndicator={false}
           snapToInterval={slideHeight}
+          getItemLayout={(_data, index) => ({
+            length: slideHeight,
+            offset: slideHeight * index,
+            index,
+          })}
           decelerationRate="fast"
           windowSize={3}
           maxToRenderPerBatch={2}
@@ -807,6 +917,11 @@ export default function ReelsTabScreen() {
                 onDeleteReel={async (reelId) => {
                   await reelsApi.deleteReel(reelId);
                   setHiddenIds((prev) => new Set(prev).add(reelId));
+                  if (pinnedReelId === reelId) setPinnedReelId(null);
+                  queryClient.invalidateQueries({ queryKey: ['reels-feed'] });
+                  queryClient.invalidateQueries({ queryKey: ['reels-for-you'] });
+                  queryClient.invalidateQueries({ queryKey: ['user-reels'] });
+                  queryClient.invalidateQueries({ queryKey: ['profile'] });
                   showToast('Reel deleted', undefined, 'success');
                 }}
                 onHidden={(reelId) => {

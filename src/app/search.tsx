@@ -27,6 +27,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
 import { exploreApi } from '@/lib/explore-api';
+import { buildReelRoute } from '@/lib/reels-utils';
 import { socialApi } from '@/lib/social-api';
 import { spacesApi } from '@/lib/spaces-api';
 import type { LiveStreamDTO } from '@/lib/live-api';
@@ -428,7 +429,9 @@ export default function GlobalSearchScreen() {
                         <View className="h-[1px] bg-zinc-200/70 dark:bg-zinc-800/80 ml-14" />
                       ) : null}
                       <Pressable
-                        onPress={() => router.push('/(tabs)/reels' as never)}
+                        onPress={() =>
+                          router.push(buildReelRoute(reel.id, reel.author?.userId) as never)
+                        }
                         className="flex-row items-center gap-3 px-3.5 py-3"
                       >
                         <Avatar
