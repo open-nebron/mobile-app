@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { registerGlobals } from '@livekit/react-native';
 import { CallOverlayModal } from '@/components/call/CallOverlayModal';
+import { useWsConnection } from '@/hooks/useWs';
 import { AppProviders } from '@/providers/AppProviders';
 import { bindMobileApiClient, useAuthStore } from '@/stores/auth-store';
 import { useServerStore } from '@/stores/server-store';
@@ -20,6 +21,7 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined);
 bindMobileApiClient();
 
 function AuthNavigationGate({ children }: { children: React.ReactNode }) {
+  useWsConnection();
   const status = useAuthStore((s) => s.status);
   const hydrateAuth = useAuthStore((s) => s.hydrate);
   const hydrateServer = useServerStore((s) => s.hydrate);

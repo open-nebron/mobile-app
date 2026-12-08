@@ -4,7 +4,6 @@ import { Animated, useColorScheme, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import { Compass, Film, Home, Layers, MessageSquare } from 'lucide-react-native';
-import { useWsConnection } from '@/hooks/useWs';
 
 const TAB_ROUTES = ['/', '/explore', '/reels', '/spaces', '/chat'] as const;
 
@@ -15,7 +14,6 @@ function resolveTabIndex(pathname: string): number {
 }
 
 export default function TabsLayout() {
-  useWsConnection();
   const isDark = useColorScheme() === 'dark';
   const bg = isDark ? '#09090b' : '#ffffff';
   const pathname = usePathname();

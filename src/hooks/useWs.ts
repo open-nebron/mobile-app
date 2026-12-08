@@ -28,16 +28,43 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
     useChatPrefsStore.getState().hydrate().catch(() => undefined);
 
     const offStatus = client.on('status', (s: WsStatus) => setStatus(s));
-    const invalidateChat = (payload?: { conversationId?: string }) => {
+    const resolveConvId = (payload?: {
+      conversationId?: string;
+      message?: { conversationId?: string };
+    }) => payload?.conversationId || payload?.message?.conversationId;
+
+    const invalidateChat = (payload?: {
+      conversationId?: string;
+      message?: { conversationId?: string };
+    }) => {
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
-      if (payload?.conversationId) {
+      const convId = resolveConvId(payload);
+      if (convId) {
         queryClient.invalidateQueries({
-          queryKey: ['messages', payload.conversationId],
+          queryKey: ['messages', convId],
         });
+      } else {
+        queryClient.invalidateQueries({ queryKey: ['messages'] });
       }
     };
 
-    const offNew = client.on('message.new', invalidateChat);
+    const offNew = client.on(
+      'message.new',
+      (payload?: { conversationId?: string; message?: any }) => {
+        const convId = resolveConvId(payload);
+        if (convId && payload?.message?.id) {
+          queryClient.setQueryData(
+            ['messages', convId],
+            (old: { data?: any[]; hasMore?: boolean } | undefined) => {
+              if (!old?.data) return old;
+              if (old.data.some((m) => m.id === payload.message.id)) return old;
+              return { ...old, data: [...old.data, payload.message] };
+            }
+          );
+        }
+        invalidateChat(payload);
+      }
+    );
     const offEdited = client.on('message.edited', invalidateChat);
     const offDeleted = client.on('message.deleted', invalidateChat);
     const offRead = client.on(
