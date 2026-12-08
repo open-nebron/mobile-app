@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { registerGlobals } from '@livekit/react-native';
 import { ActiveCallBanner, CallOverlayModal } from '@/components/call/CallOverlayModal';
+import { InAppMessageBanner } from '@/components/chat/InAppMessageBanner';
 import { useWsConnection } from '@/hooks/useWs';
 import { AppProviders } from '@/providers/AppProviders';
 import {
@@ -85,6 +86,7 @@ export default function RootLayout() {
     <AppProviders>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <AuthNavigationGate>
+        <InAppMessageBanner />
         <ActiveCallBanner />
         <Stack
           screenOptions={{

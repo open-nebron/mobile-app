@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Tabs, usePathname, useRouter } from 'expo-router';
 import { Animated, useColorScheme, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import { Compass, Film, Home, Layers, MessageSquare } from 'lucide-react-native';
+import { chatApi } from '@/lib/chat-api';
+import { computeTotalUnreadChats } from '@/lib/in-app-notifications';
+import { useAuthStore } from '@/stores/auth-store';
+import { useChatPrefsStore } from '@/stores/chat-store';
 
 const TAB_ROUTES = ['/', '/explore', '/reels', '/spaces', '/chat'] as const;
 
@@ -21,6 +26,20 @@ export default function TabsLayout() {
   const translateX = useRef(new Animated.Value(0)).current;
   const currentIndex = resolveTabIndex(pathname);
   const currentIndexRef = useRef(currentIndex);
+  const authStatus = useAuthStore((s) => s.status);
+  const locallyUnreadConversationIds = useChatPrefsStore((s) => s.locallyUnreadConversationIds);
+
+  const conversationsQuery = useQuery({
+    queryKey: ['conversations', 'all'],
+    queryFn: () => chatApi.listConversations({ kind: 'all', limit: 50 }),
+    enabled: authStatus === 'authenticated',
+    staleTime: 15_000,
+  });
+
+  const totalUnreadChats = useMemo(
+    () => computeTotalUnreadChats(conversationsQuery.data, locallyUnreadConversationIds),
+    [conversationsQuery.data, locallyUnreadConversationIds]
+  );
 
   useEffect(() => {
     currentIndexRef.current = currentIndex;
@@ -139,6 +158,18 @@ export default function TabsLayout() {
             name="chat"
             options={{
               title: 'Messages',
+              tabBarBadge:
+                totalUnreadChats > 0
+                  ? totalUnreadChats > 99
+                    ? '99+'
+                    : totalUnreadChats
+                  : undefined,
+              tabBarBadgeStyle: {
+                backgroundColor: '#3b82f6',
+                color: '#ffffff',
+                fontSize: 10,
+                fontWeight: '700',
+              },
               tabBarIcon: ({ color, size }) => <MessageSquare size={size} color={color} />,
             }}
           />

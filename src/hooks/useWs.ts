@@ -183,6 +183,11 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
       }
     });
 
+    const offNotificationCreated = client.on('notification.created', () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications', 'unread-count'] });
+    });
+
     const offSpaceVoiceState = client.on(
       'space.voice_state',
       (payload: { spaceId?: string; channelId?: string; afkChannelId?: string }) => {
@@ -220,6 +225,7 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
       offCallTimedOut();
       offCallMissed();
       offCallMode();
+      offNotificationCreated();
       offSpaceVoiceState();
     };
   }, [client, currentUserId, queryClient]);
