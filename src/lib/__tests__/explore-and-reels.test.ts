@@ -187,10 +187,8 @@ describe('exploreApi & reelsApi', () => {
     });
 
     const route = buildReelRoute('r2', 'u1');
-    expect(route.pathname).toBe('/(tabs)/reels');
-    expect(route.params.reelId).toBe('r2');
-    expect(route.params.userId).toBe('u1');
-    expect(route.params.openAt).toBeTruthy();
+    expect(route).toBe('/reels/r2?userId=u1');
+    expect(buildReelRoute('r2')).toBe('/reels/r2');
 
     const r1 = mk('r1', 'u1');
     const r2 = mk('r2', 'u1');

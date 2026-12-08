@@ -1,18 +1,14 @@
 import type { ReelItem } from '@/types';
 
 /**
- * Builds an Expo Router target that opens the Reels player focused on a specific reel
- * (and optionally prioritized within an author's reels list).
+ * Builds an Expo Router route that opens the dedicated Reels viewer focused on a specific reel
+ * (and optionally prioritized within an author's reels list), preserving the Back stack.
  */
 export function buildReelRoute(reelId: string, userId?: string) {
-  return {
-    pathname: '/(tabs)/reels' as const,
-    params: {
-      reelId,
-      ...(userId ? { userId } : {}),
-      openAt: String(Date.now()),
-    },
-  };
+  const encodedId = encodeURIComponent(reelId);
+  return userId
+    ? (`/reels/${encodedId}?userId=${encodeURIComponent(userId)}` as const)
+    : (`/reels/${encodedId}` as const);
 }
 
 /**
