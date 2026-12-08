@@ -1165,10 +1165,17 @@ export default function ChatRoomScreen() {
                       )}
 
                       <View className={`flex-1 ${isSelf ? 'items-end' : 'items-start'}`}>
-                        {showGroupSenderName && (
-                          <Text className="text-[11px] font-medium text-zinc-500 ml-1 mb-0.5">
-                            {senderLabel}
-                          </Text>
+                        {(showGroupSenderName || item.isBot || item.kind === 'bot') && (
+                          <View className="flex-row items-center gap-1.5 ml-1 mb-0.5">
+                            <Text className="text-[11px] font-medium text-zinc-500">
+                              {item.botName || senderLabel}
+                            </Text>
+                            {(item.isBot || item.kind === 'bot') && (
+                              <View className="rounded bg-indigo-600 px-1.5 py-0.5">
+                                <Text className="text-[9px] font-bold text-white uppercase">[BOT]</Text>
+                              </View>
+                            )}
+                          </View>
                         )}
 
                         <Pressable

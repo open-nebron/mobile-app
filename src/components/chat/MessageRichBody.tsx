@@ -376,7 +376,7 @@ export function MessageRichBody({
               <View className="flex-row items-center gap-1 rounded bg-indigo-600 px-1.5 py-0.5">
                 <Bot size={11} color="#ffffff" />
                 <Text className="text-[10px] font-bold text-white uppercase">
-                  {botPayload.botName ? `${botPayload.botName} • BOT` : 'BOT'}
+                  {botPayload.botName ? `${botPayload.botName} [BOT]` : '[BOT]'}
                 </Text>
               </View>
             )}

@@ -867,6 +867,11 @@ export default function SpaceChannelScreen() {
                 >
                   {authorName}
                 </Text>
+                {(item.isBot || item.kind === 'bot') && (
+                  <View className="rounded bg-indigo-600 px-1.5 py-0.5">
+                    <Text className="text-[9px] font-bold text-white uppercase">[BOT]</Text>
+                  </View>
+                )}
                 <Text className="text-[11px] text-zinc-500">
                   {format(new Date(item.createdAt), 'HH:mm')}
                 </Text>
