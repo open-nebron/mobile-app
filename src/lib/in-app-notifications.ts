@@ -41,6 +41,8 @@ export function shouldShowInAppMessageToast(params: {
   return true;
 }
 
+import { parseBotMessagePayload } from './bot-interactions-api';
+
 export function formatInAppMessageSnippet(message: {
   encrypted?: boolean;
   body?: string | null;
@@ -48,6 +50,21 @@ export function formatInAppMessageSnippet(message: {
 }): string {
   if (message.encrypted) return 'Encrypted message';
   if (message.kind === 'sticker') return 'Sent a sticker';
+  if (
+    message.kind === 'bot' ||
+    (typeof message.body === 'string' && message.body.trim().startsWith('{"type":"bot_message"'))
+  ) {
+    const parsed = parseBotMessagePayload(message);
+    if (parsed.isBotPayload) {
+      const botText = (parsed.text || parsed.embeds[0]?.title || parsed.embeds[0]?.description || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (botText) {
+        return botText.length > 90 ? `${botText.slice(0, 87).trimEnd()}...` : botText;
+      }
+      return 'Sent an interactive message';
+    }
+  }
   const clean = typeof message.body === 'string' ? message.body.replace(/\s+/g, ' ').trim() : '';
   if (!clean) return 'Sent a message';
   return clean.length > 90 ? `${clean.slice(0, 87).trimEnd()}...` : clean;

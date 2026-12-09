@@ -199,3 +199,74 @@ export async function sendBotInteraction(payload: {
     }
   );
 }
+
+export interface PublicBotProfile {
+  id: string;
+  name: string;
+  description?: string | null;
+  avatarUrl: string | null;
+  ownerId: string;
+  flags: number;
+  isVerified: boolean;
+  isBot: true;
+  createdAt?: string;
+}
+
+const GATEWAY_INTENT_LABELS: Array<{ bit: number; label: string }> = [
+  { bit: 1 << 0, label: 'Guilds / Spaces' },
+  { bit: 1 << 1, label: 'Space Members' },
+  { bit: 1 << 2, label: 'Channel Messages' },
+  { bit: 1 << 3, label: 'Message Content' },
+  { bit: 1 << 4, label: 'Direct Messages' },
+  { bit: 1 << 5, label: 'Reactions' },
+  { bit: 1 << 6, label: 'Slash Commands & Interactions' },
+];
+
+export function decodeBotIntents(flags: number): string[] {
+  const res: string[] = [];
+  for (const item of GATEWAY_INTENT_LABELS) {
+    if ((flags & item.bit) === item.bit) {
+      res.push(item.label);
+    }
+  }
+  return res;
+}
+
+export async function getPublicBotProfile(botId: string): Promise<PublicBotProfile> {
+  const res = await apiRequest<{ bot: PublicBotProfile }>(
+    'bots',
+    `/bots/${encodeURIComponent(botId)}`
+  );
+  return res.bot;
+}
+
+export async function listBotCommandsByBot(botId: string): Promise<BotCommandItem[]> {
+  try {
+    const res = await apiRequest<{ commands?: BotCommandItem[] }>(
+      'bots',
+      `/bots/${encodeURIComponent(botId)}/commands`
+    );
+    return res?.commands ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function installBotInSpace(
+  botId: string,
+  spaceId: string,
+  permissions: string = '22273'
+): Promise<{ spaceEncryptionEnabled?: boolean }> {
+  return apiRequest<{ spaceEncryptionEnabled?: boolean }>(
+    'bots',
+    `/bots/${encodeURIComponent(botId)}/install`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        targetId: spaceId,
+        targetType: 'space',
+        permissions,
+      }),
+    }
+  );
+}

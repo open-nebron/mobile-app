@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MessageSquare, X } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { getWsClient } from '@/hooks/useWs';
+import { getPublicBotProfile } from '@/lib/bot-interactions-api';
 import { profileApi } from '@/lib/profile-api';
 import {
   formatInAppMessageSnippet,
@@ -77,18 +78,32 @@ export function InAppMessageBanner() {
           return;
         }
 
-        let senderName = 'New message';
-        let avatarUrl: string | null = null;
-        try {
-          const profile = await queryClient.ensureQueryData({
-            queryKey: ['user-by-id', senderId],
-            queryFn: () => profileApi.getUserById(senderId),
-            staleTime: 60_000,
-          });
-          senderName = profile?.name || (profile?.username ? `@${profile.username}` : 'New message');
-          avatarUrl = profile?.avatarUrl ?? null;
-        } catch {
-          // Keep fallback senderName
+        let senderName = msg?.botName || 'New message';
+        let avatarUrl: string | null = msg?.botAvatarUrl ?? null;
+        if (msg?.isBot || msg?.kind === 'bot') {
+          try {
+            const bot = await queryClient.ensureQueryData({
+              queryKey: ['bot-profile', senderId],
+              queryFn: () => getPublicBotProfile(senderId),
+              staleTime: 60_000,
+            });
+            senderName = bot?.name || senderName;
+            avatarUrl = bot?.avatarUrl ?? avatarUrl;
+          } catch {
+            // Keep fallback botName
+          }
+        } else {
+          try {
+            const profile = await queryClient.ensureQueryData({
+              queryKey: ['user-by-id', senderId],
+              queryFn: () => profileApi.getUserById(senderId),
+              staleTime: 60_000,
+            });
+            senderName = profile?.name || (profile?.username ? `@${profile.username}` : 'New message');
+            avatarUrl = profile?.avatarUrl ?? null;
+          } catch {
+            // Keep fallback senderName
+          }
         }
 
         if (timerRef.current) {

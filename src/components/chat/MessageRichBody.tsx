@@ -50,6 +50,7 @@ interface Props {
   isSelf: boolean;
   highlightQuery?: string;
   onStickerPress?: (stickerId: string) => void;
+  showBotHeader?: boolean;
 }
 
 type InlinePiece =
@@ -133,6 +134,7 @@ export function MessageRichBody({
   isSelf,
   highlightQuery,
   onStickerPress,
+  showBotHeader = true,
 }: Props) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -372,7 +374,7 @@ export function MessageRichBody({
       <View className="gap-2 min-w-[200px]">
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row items-center gap-1.5 flex-wrap">
-            {botPayload.isBotPayload && (
+            {botPayload.isBotPayload && showBotHeader && (
               <View className="flex-row items-center gap-1 rounded bg-indigo-600 px-1.5 py-0.5">
                 <Bot size={11} color="#ffffff" />
                 <Text className="text-[10px] font-bold text-white uppercase">

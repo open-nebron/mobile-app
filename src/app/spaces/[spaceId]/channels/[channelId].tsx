@@ -847,7 +847,7 @@ export default function SpaceChannelScreen() {
 
         {grouped ? (
           <View className="pl-[52px]">
-            <MessageRichBody message={item} isSelf={false} />
+            <MessageRichBody message={item} isSelf={false} showBotHeader={false} />
             {item.editedAt && !item.deleted ? (
               <Text className="text-[10px] text-zinc-500">(edited)</Text>
             ) : null}
@@ -862,12 +862,14 @@ export default function SpaceChannelScreen() {
             </Pressable>
             <View className="flex-1">
               <View className="flex-row items-baseline gap-2">
-                <Text
-                  className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
-                  style={roleColor ? { color: roleColor } : undefined}
-                >
-                  {authorName}
-                </Text>
+                <Pressable onPress={() => router.push(`/users/${item.senderId}`)}>
+                  <Text
+                    className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+                    style={roleColor ? { color: roleColor } : undefined}
+                  >
+                    {authorName}
+                  </Text>
+                </Pressable>
                 {(item.isBot || item.kind === 'bot') && (
                   <View className="rounded bg-indigo-600 px-1.5 py-0.5">
                     <Text className="text-[9px] font-bold text-white uppercase">[BOT]</Text>
@@ -879,7 +881,7 @@ export default function SpaceChannelScreen() {
                 {item.pinnedAt ? <Pin size={11} color="#f59e0b" /> : null}
               </View>
               <View className="mt-0.5">
-                <MessageRichBody message={item} isSelf={false} />
+                <MessageRichBody message={item} isSelf={false} showBotHeader={false} />
                 {item.editedAt && !item.deleted ? (
                   <Text className="text-[10px] text-zinc-500">(edited)</Text>
                 ) : null}
