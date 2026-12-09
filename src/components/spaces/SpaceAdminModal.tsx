@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {
+  ActivityIndicator,
   Image,
   Modal,
   Pressable,
@@ -43,7 +44,9 @@ import {
   hasBit,
   togglePermissionBit,
 } from '@/lib/permissions';
-import { spacesApi } from '@/lib/spaces-api';
+import { resolveSpaceAssetUri, spacesApi } from '@/lib/spaces-api';
+import { uploadPresignedAsset } from '@/lib/upload-helper';
+import { useServerStore } from '@/stores/server-store';
 import type { Space, SpaceChannel, SpaceRole, SpaceVisibility } from '@/types';
 
 type AdminTab =
@@ -94,6 +97,7 @@ export function SpaceAdminModal({
 }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const serverConfig = useServerStore((s) => s.config);
   const [tab, setTab] = React.useState<AdminTab>(canManageSpace ? 'overview' : 'invites');
   const [name, setName] = React.useState(space.name);
   const [description, setDescription] = React.useState(space.description || '');
@@ -130,6 +134,7 @@ export function SpaceAdminModal({
 
   const [emojiName, setEmojiName] = React.useState('');
   const [uploadingEmoji, setUploadingEmoji] = React.useState(false);
+  const [uploadingAsset, setUploadingAsset] = React.useState<'icon' | 'banner' | null>(null);
   const [analyticsPeriod, setAnalyticsPeriod] = React.useState<'7d' | '30d' | '90d'>('30d');
 
   React.useEffect(() => {
@@ -315,6 +320,83 @@ export function SpaceAdminModal({
     [channels]
   );
 
+  const handleUploadSpaceAsset = async (kind: 'icon' | 'banner') => {
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: kind === 'icon' ? [1, 1] : [16, 9],
+      quality: 0.85,
+    });
+    if (picked.canceled || !picked.assets[0]) return;
+    const asset = picked.assets[0];
+    setUploadingAsset(kind);
+    try {
+      const objectKey = await spacesApi.uploadSpaceAsset(
+        space.id,
+        kind,
+        {
+          uri: asset.uri,
+          name: asset.fileName,
+          mimeType: asset.mimeType,
+          fileSize: asset.fileSize,
+        },
+        serverConfig
+      );
+      await spacesApi.editSpace(space.id, {
+        [kind === 'icon' ? 'iconKey' : 'bannerKey']: objectKey,
+      });
+      if (kind === 'icon') {
+        setIconKey(objectKey);
+      } else {
+        setBannerKey(objectKey);
+      }
+      void queryClient.invalidateQueries({ queryKey: ['space', space.id] });
+      void queryClient.invalidateQueries({ queryKey: ['spaces', 'mine'] });
+      showToast(
+        kind === 'icon' ? 'Space icon updated' : 'Space banner updated',
+        undefined,
+        'success'
+      );
+    } catch (err) {
+      showToast(
+        'Upload failed',
+        err instanceof Error ? err.message : `Could not upload ${kind}.`,
+        'error'
+      );
+    } finally {
+      setUploadingAsset(null);
+    }
+  };
+
+  const handleRemoveSpaceAsset = async (kind: 'icon' | 'banner') => {
+    setUploadingAsset(kind);
+    try {
+      await spacesApi.editSpace(space.id, {
+        [kind === 'icon' ? 'iconKey' : 'bannerKey']: null,
+      });
+      if (kind === 'icon') {
+        setIconKey('');
+      } else {
+        setBannerKey('');
+      }
+      void queryClient.invalidateQueries({ queryKey: ['space', space.id] });
+      void queryClient.invalidateQueries({ queryKey: ['spaces', 'mine'] });
+      showToast(
+        kind === 'icon' ? 'Space icon removed' : 'Space banner removed',
+        undefined,
+        'success'
+      );
+    } catch (err) {
+      showToast(
+        'Remove failed',
+        err instanceof Error ? err.message : `Could not remove ${kind}.`,
+        'error'
+      );
+    } finally {
+      setUploadingAsset(null);
+    }
+  };
+
   const handleUploadEmoji = async () => {
     const cleaned = emojiName.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
     if (cleaned.length < 2 || cleaned.length > 32) {
@@ -339,17 +421,16 @@ export function SpaceAdminModal({
         contentType,
         contentLength,
       });
-      const form = new FormData();
-      Object.entries(slot.fields).forEach(([k, v]) => form.append(k, v));
-      form.append('file', {
-        uri: asset.uri,
-        name: asset.fileName || `${cleaned}.${isGif ? 'gif' : 'png'}`,
-        type: contentType,
-      } as unknown as Blob);
-      const up = await fetch(slot.uploadUrl, { method: 'POST', body: form });
-      if (!up.ok && up.status !== 204) {
-        throw new Error(`Upload failed (${up.status})`);
-      }
+      await uploadPresignedAsset(
+        slot,
+        {
+          uri: asset.uri,
+          name: asset.fileName || `${cleaned}.${isGif ? 'gif' : 'png'}`,
+          mimeType: contentType,
+          fileSize: asset.fileSize,
+        },
+        serverConfig
+      );
       await spacesApi.confirmEmoji(space.id, { name: cleaned, objectKey: slot.objectKey });
       setEmojiName('');
       void queryClient.invalidateQueries({ queryKey: ['space-emojis', space.id] });
@@ -492,29 +573,80 @@ export function SpaceAdminModal({
                 </View>
 
                 <View>
-                  <SectionLabel title="Icon URL or Key" />
-                  <TextInput
-                    value={iconKey}
-                    onChangeText={setIconKey}
-                    placeholder="https://... or spaces/icon.png"
-                    placeholderTextColor="#71717a"
-                    autoCapitalize="none"
-                    maxLength={256}
-                    className="rounded-xl bg-zinc-100 dark:bg-zinc-900/70 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100"
-                  />
+                  <SectionLabel title="Space Icon" />
+                  <View className="flex-row items-center gap-3 rounded-xl bg-zinc-100 dark:bg-zinc-900/70 p-3">
+                    <SpaceIconBadge
+                      space={{
+                        name: name || space.name,
+                        iconKey: iconKey.trim() || null,
+                        iconUrl: iconKey.trim() ? undefined : space.iconUrl,
+                      }}
+                      size="md"
+                    />
+                    <Pressable
+                      disabled={uploadingAsset !== null}
+                      onPress={() => void handleUploadSpaceAsset('icon')}
+                      className="flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 py-2.5 px-3"
+                    >
+                      {uploadingAsset === 'icon' ? (
+                        <ActivityIndicator size="small" color="#71717a" />
+                      ) : (
+                        <ImagePlus size={15} color="#71717a" />
+                      )}
+                      <Text className="text-xs font-semibold text-white dark:text-zinc-950">
+                        {uploadingAsset === 'icon' ? 'Uploading...' : 'Upload from Gallery'}
+                      </Text>
+                    </Pressable>
+                    {iconKey.trim() || space.iconUrl ? (
+                      <Pressable
+                        disabled={uploadingAsset !== null}
+                        onPress={() => void handleRemoveSpaceAsset('icon')}
+                        className="rounded-xl bg-red-500/10 p-2.5"
+                      >
+                        <Trash2 size={15} color="#ef4444" />
+                      </Pressable>
+                    ) : null}
+                  </View>
                 </View>
 
                 <View>
-                  <SectionLabel title="Banner URL or Key" />
-                  <TextInput
-                    value={bannerKey}
-                    onChangeText={setBannerKey}
-                    placeholder="https://... or spaces/banner.png"
-                    placeholderTextColor="#71717a"
-                    autoCapitalize="none"
-                    maxLength={256}
-                    className="rounded-xl bg-zinc-100 dark:bg-zinc-900/70 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100"
-                  />
+                  <SectionLabel title="Space Banner" />
+                  <View className="rounded-xl bg-zinc-100 dark:bg-zinc-900/70 p-3 gap-3">
+                    {resolveSpaceAssetUri(bannerKey.trim() || space.bannerUrl, serverConfig) ? (
+                      <Image
+                        source={{
+                          uri: resolveSpaceAssetUri(bannerKey.trim() || space.bannerUrl, serverConfig)!,
+                        }}
+                        className="w-full h-28 rounded-xl bg-zinc-200 dark:bg-zinc-800"
+                        resizeMode="cover"
+                      />
+                    ) : null}
+                    <View className="flex-row items-center gap-2">
+                      <Pressable
+                        disabled={uploadingAsset !== null}
+                        onPress={() => void handleUploadSpaceAsset('banner')}
+                        className="flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 py-2.5 px-3"
+                      >
+                        {uploadingAsset === 'banner' ? (
+                          <ActivityIndicator size="small" color="#71717a" />
+                        ) : (
+                          <ImagePlus size={15} color="#71717a" />
+                        )}
+                        <Text className="text-xs font-semibold text-white dark:text-zinc-950">
+                          {uploadingAsset === 'banner' ? 'Uploading...' : 'Upload Banner from Gallery'}
+                        </Text>
+                      </Pressable>
+                      {bannerKey.trim() || space.bannerUrl ? (
+                        <Pressable
+                          disabled={uploadingAsset !== null}
+                          onPress={() => void handleRemoveSpaceAsset('banner')}
+                          className="rounded-xl bg-red-500/10 p-2.5"
+                        >
+                          <Trash2 size={15} color="#ef4444" />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  </View>
                 </View>
 
                 <View>
@@ -1304,7 +1436,7 @@ export function SpaceAdminModal({
                     >
                       <View className="flex-row items-center gap-3">
                         <Image
-                          source={{ uri: em.imageUrl }}
+                          source={{ uri: resolveSpaceAssetUri(em.imageUrl, serverConfig) || em.imageUrl }}
                           className="w-8 h-8 rounded-lg"
                           resizeMode="contain"
                         />

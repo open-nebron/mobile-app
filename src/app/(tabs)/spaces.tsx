@@ -12,13 +12,16 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as ImagePicker from 'expo-image-picker';
 import {
   BadgeCheck,
   ChevronRight,
   Compass,
+  ImagePlus,
   Lock,
   Plus,
   Ticket,
+  Trash2,
   Users,
   X,
 } from 'lucide-react-native';
@@ -29,6 +32,8 @@ import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { useToast } from '@/components/ui/Toast';
 import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
 import { spacesApi } from '@/lib/spaces-api';
+import type { MobileFileAsset } from '@/lib/upload-helper';
+import { useServerStore } from '@/stores/server-store';
 import {
   SPACE_TEMPLATE_CATALOG,
   type Space,
@@ -40,14 +45,34 @@ export default function SpacesTabScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const serverConfig = useServerStore((s) => s.config);
   const [showCreate, setShowCreate] = React.useState(false);
   const [showJoin, setShowJoin] = React.useState(false);
+  const [manualRefreshing, setManualRefreshing] = React.useState(false);
 
   const [templateId, setTemplateId] = React.useState<SpaceTemplateId | 'blank'>('blank');
   const [newName, setNewName] = React.useState('');
   const [newDescription, setNewDescription] = React.useState('');
   const [newVisibility, setNewVisibility] = React.useState<SpaceVisibility>('public');
+  const [newIconAsset, setNewIconAsset] = React.useState<MobileFileAsset | null>(null);
   const [inviteCode, setInviteCode] = React.useState('');
+
+  const handlePickNewSpaceIcon = async () => {
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.85,
+    });
+    if (picked.canceled || !picked.assets[0]) return;
+    const asset = picked.assets[0];
+    setNewIconAsset({
+      uri: asset.uri,
+      name: asset.fileName,
+      mimeType: asset.mimeType,
+      fileSize: asset.fileSize,
+    });
+  };
 
   const spacesQuery = useQuery({
     queryKey: ['spaces', 'mine'],
@@ -55,19 +80,35 @@ export default function SpacesTabScreen() {
   });
 
   const createMutation = useMutation({
-    mutationFn: () =>
-      templateId !== 'blank'
-        ? spacesApi.createFromTemplate({
-            templateId,
-            name: newName.trim(),
-            description: newDescription.trim() || null,
-            visibility: newVisibility,
-          })
-        : spacesApi.createSpace({
-            name: newName.trim(),
-            description: newDescription.trim() || null,
-            visibility: newVisibility,
-          }),
+    mutationFn: async () => {
+      const created =
+        templateId !== 'blank'
+          ? await spacesApi.createFromTemplate({
+              templateId,
+              name: newName.trim(),
+              description: newDescription.trim() || null,
+              visibility: newVisibility,
+            })
+          : await spacesApi.createSpace({
+              name: newName.trim(),
+              description: newDescription.trim() || null,
+              visibility: newVisibility,
+            });
+      if (newIconAsset) {
+        try {
+          const objectKey = await spacesApi.uploadSpaceAsset(
+            created.space.id,
+            'icon',
+            newIconAsset,
+            serverConfig
+          );
+          await spacesApi.editSpace(created.space.id, { iconKey: objectKey });
+        } catch {
+          // Space was created; ignore optional icon upload error here
+        }
+      }
+      return created;
+    },
     onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ['spaces', 'mine'] });
       setShowCreate(false);
@@ -75,6 +116,7 @@ export default function SpacesTabScreen() {
       setNewName('');
       setNewDescription('');
       setNewVisibility('public');
+      setNewIconAsset(null);
       showToast('Space created', `Welcome to ${created.space.name}!`, 'success');
       router.push(`/spaces/${created.space.id}`);
     },
@@ -184,9 +226,14 @@ export default function SpacesTabScreen() {
           contentContainerStyle={{ paddingTop: 12, paddingBottom: 32, flexGrow: 1 }}
           refreshControl={
             <RefreshControl
-              refreshing={spacesQuery.isRefetching}
-              onRefresh={() => {
-                void spacesQuery.refetch();
+              refreshing={manualRefreshing}
+              onRefresh={async () => {
+                setManualRefreshing(true);
+                try {
+                  await spacesQuery.refetch();
+                } finally {
+                  setManualRefreshing(false);
+                }
               }}
             />
           }
@@ -295,6 +342,36 @@ export default function SpacesTabScreen() {
                 placeholderTextColor="#71717a"
                 className="rounded-xl bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-3"
               />
+
+              <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                Space Icon (optional)
+              </Text>
+              <View className="flex-row items-center gap-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 p-2.5 mb-3">
+                <SpaceIconBadge
+                  space={{
+                    name: newName || 'Space',
+                    iconUrl: newIconAsset?.uri || null,
+                  }}
+                  size="sm"
+                />
+                <Pressable
+                  onPress={() => void handlePickNewSpaceIcon()}
+                  className="flex-1 flex-row items-center justify-center gap-2 rounded-lg bg-zinc-900 dark:bg-zinc-100 py-2 px-3"
+                >
+                  <ImagePlus size={14} color="#71717a" />
+                  <Text className="text-xs font-semibold text-white dark:text-zinc-900">
+                    {newIconAsset ? 'Change Icon from Gallery' : 'Pick Icon from Gallery'}
+                  </Text>
+                </Pressable>
+                {newIconAsset ? (
+                  <Pressable
+                    onPress={() => setNewIconAsset(null)}
+                    className="rounded-lg bg-red-500/10 p-2"
+                  >
+                    <Trash2 size={14} color="#ef4444" />
+                  </Pressable>
+                ) : null}
+              </View>
 
               <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
                 Description (optional)

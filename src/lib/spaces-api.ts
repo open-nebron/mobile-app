@@ -1,6 +1,7 @@
 import type {
   DiscoverSpaceItem,
   MuteDuration,
+  PresignedUploadSlot,
   Space,
   SpaceAnalyticsResponse,
   SpaceAuditLogEntry,
@@ -24,6 +25,11 @@ import type {
 } from '@/types';
 import { apiRequest } from './api-client';
 import { normalizeMediaUrl, type ServerConfig } from './server-config';
+import {
+  normalizeAssetMime,
+  uploadPresignedAsset,
+  type MobileFileAsset,
+} from './upload-helper';
 
 export interface SpaceIconLike {
   name?: string | null;
@@ -41,11 +47,11 @@ export function getSpaceInitials(name?: string | null): string {
   return clean.slice(0, 2).toUpperCase() || 'S';
 }
 
-export function resolveSpaceIconUri(
-  space: SpaceIconLike | null | undefined,
+export function resolveSpaceAssetUri(
+  keyOrUrl: string | null | undefined,
   config: ServerConfig
 ): string | null {
-  const raw = (space?.iconUrl || space?.iconKey || '').trim();
+  const raw = (keyOrUrl || '').trim();
   if (!raw) return null;
   if (
     raw.startsWith('http://') ||
@@ -58,6 +64,13 @@ export function resolveSpaceIconUri(
     return normalizeMediaUrl(raw, config) || null;
   }
   return normalizeMediaUrl(`/nebron-media/${raw.replace(/^\/+/, '')}`, config) || null;
+}
+
+export function resolveSpaceIconUri(
+  space: SpaceIconLike | null | undefined,
+  config: ServerConfig
+): string | null {
+  return resolveSpaceAssetUri(space?.iconUrl || space?.iconKey, config);
 }
 
 export function extractInviteCode(raw: string): string {
@@ -558,10 +571,52 @@ export const spacesApi = {
     );
   },
 
+  async getSpaceAssetUploadUrl(
+    spaceId: string,
+    input: {
+      kind: 'icon' | 'banner';
+      contentType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+      contentLength?: number;
+    }
+  ): Promise<PresignedUploadSlot & { objectKey: string }> {
+    return apiRequest(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/assets/upload-url`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    );
+  },
+
+  async uploadSpaceAsset(
+    spaceId: string,
+    kind: 'icon' | 'banner',
+    asset: MobileFileAsset,
+    serverConfig: ServerConfig
+  ): Promise<string> {
+    const rawMime = normalizeAssetMime(asset);
+    const contentType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' =
+      rawMime === 'image/png' ||
+      rawMime === 'image/jpeg' ||
+      rawMime === 'image/webp' ||
+      rawMime === 'image/gif'
+        ? rawMime
+        : 'image/jpeg';
+    const contentLength = Math.min(5 * 1024 * 1024, Math.max(1024, asset.fileSize || 65536));
+    const slot = await this.getSpaceAssetUploadUrl(spaceId, {
+      kind,
+      contentType,
+      contentLength,
+    });
+    await uploadPresignedAsset(slot, { ...asset, mimeType: contentType }, serverConfig);
+    return slot.objectKey;
+  },
+
   async getEmojiUploadUrl(
     spaceId: string,
     input: { contentType: 'image/png' | 'image/gif'; contentLength: number }
-  ): Promise<{ uploadUrl: string; fields: Record<string, string>; objectKey: string }> {
+  ): Promise<PresignedUploadSlot & { objectKey: string }> {
     return apiRequest(
       'spaces',
       `/spaces/${encodeURIComponent(spaceId)}/emojis/upload-url`,
@@ -578,7 +633,7 @@ export const spacesApi = {
   ): Promise<SpaceCustomEmoji> {
     const res = await apiRequest<{ emoji: SpaceCustomEmoji }>(
       'spaces',
-      `/spaces/${encodeURIComponent(spaceId)}/emojis`,
+      `/spaces/${encodeURIComponent(spaceId)}/emojis/confirm`,
       {
         method: 'POST',
         body: JSON.stringify(input),

@@ -259,6 +259,7 @@ export default function SpaceChannelScreen() {
 
   const [memberSearch, setMemberSearch] = React.useState('');
   const [modMember, setModMember] = React.useState<SpaceMember | null>(null);
+  const [manualRefreshing, setManualRefreshing] = React.useState(false);
 
   const detailQuery = useQuery({
     queryKey: ['space', spaceId],
@@ -1124,10 +1125,15 @@ export default function SpaceChannelScreen() {
               keyboardDismissMode="on-drag"
               ListHeaderComponent={welcomeHeader}
               contentContainerStyle={{ paddingBottom: 16 }}
-              onRefresh={() => {
-                void messagesQuery.refetch();
+              onRefresh={async () => {
+                setManualRefreshing(true);
+                try {
+                  await messagesQuery.refetch();
+                } finally {
+                  setManualRefreshing(false);
+                }
               }}
-              refreshing={messagesQuery.isRefetching}
+              refreshing={manualRefreshing}
             />
           )}
 
