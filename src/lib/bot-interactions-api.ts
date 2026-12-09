@@ -70,7 +70,21 @@ export interface BotCommandItem {
   botAvatarUrl: string | null;
   name: string;
   description: string;
+  type?: 'slash' | 'message_context' | 'user_context';
   options: BotCommandOptionItem[];
+}
+
+export interface BotPresenceEntry {
+  status: 'online' | 'idle' | 'dnd' | 'offline';
+  activity: string | null;
+  updatedAt: string | null;
+}
+
+export interface InstalledSpaceBot {
+  botId: string;
+  name: string;
+  avatarUrl: string | null;
+  permissions?: string;
 }
 
 export interface BotModalFieldPrompt {
@@ -203,12 +217,44 @@ export async function listChannelCommands(conversationId: string): Promise<BotCo
   }
 }
 
+export async function listSpaceBots(spaceId: string): Promise<InstalledSpaceBot[]> {
+  try {
+    const res = await apiRequest<{ bots?: InstalledSpaceBot[] }>(
+      'spaces',
+      `/spaces/${encodeURIComponent(spaceId)}/bots`
+    );
+    return res?.bots ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function getBotPresences(
+  botIds: string[]
+): Promise<Record<string, BotPresenceEntry>> {
+  const clean = botIds.filter(Boolean);
+  if (clean.length === 0) return {};
+  try {
+    const res = await apiRequest<{ presences?: Record<string, BotPresenceEntry> }>(
+      'bots',
+      `/bots/presence?botIds=${encodeURIComponent(clean.join(','))}`
+    );
+    return res?.presences ?? {};
+  } catch {
+    return {};
+  }
+}
+
 export async function sendBotInteraction(payload: {
   type:
     | 'clickable'
     | 'dropdown'
     | 'trigger'
     | 'form_submit'
+    | 'context_message'
+    | 'context_user'
+    | 'message_context'
+    | 'user_context'
     | 'button'
     | 'select'
     | 'command'
@@ -216,6 +262,8 @@ export async function sendBotInteraction(payload: {
   botId: string;
   conversationId: string;
   messageId?: string;
+  targetMessageId?: string;
+  targetUserId?: string;
   id?: string;
   customId?: string;
   values?: string[];
@@ -255,6 +303,7 @@ const GATEWAY_INTENT_LABELS: Array<{ bit: number; label: string }> = [
   { bit: 1 << 4, label: 'Direct Messages' },
   { bit: 1 << 5, label: 'Reactions' },
   { bit: 1 << 6, label: 'Slash Commands & Interactions' },
+  { bit: 1 << 7, label: 'Connect to Voice Channels (voice.connect)' },
 ];
 
 export function decodeBotIntents(flags: number): string[] {

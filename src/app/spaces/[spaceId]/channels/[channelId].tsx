@@ -17,6 +17,7 @@ import { format } from 'date-fns';
 import {
   ArrowLeft,
   BellOff,
+  Bot,
   Copy,
   Crown,
   FolderPlus,
@@ -58,6 +59,14 @@ import { useToast } from '@/components/ui/Toast';
 import { MessageRichBody } from '@/components/chat/MessageRichBody';
 import { SlashCommandBar } from '@/components/chat/SlashCommandBar';
 import { ShareSheetModal } from '@/components/share/ShareSheetModal';
+import {
+  getBotPresences,
+  listChannelCommands,
+  listSpaceBots,
+  sendBotInteraction,
+  type BotCommandItem,
+  type BotPresenceEntry,
+} from '@/lib/bot-interactions-api';
 import { SpaceAdminModal } from '@/components/spaces/SpaceAdminModal';
 import type { ShareTarget } from '@/lib/share-utils';
 import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
@@ -261,12 +270,36 @@ export default function SpaceChannelScreen() {
 
   const [memberSearch, setMemberSearch] = React.useState('');
   const [modMember, setModMember] = React.useState<SpaceMember | null>(null);
+  const [appsTarget, setAppsTarget] = React.useState<{
+    commands: BotCommandItem[];
+    messageId?: string;
+    userId?: string;
+    title: string;
+  } | null>(null);
   const [manualRefreshing, setManualRefreshing] = React.useState(false);
 
   const detailQuery = useQuery({
     queryKey: ['space', spaceId],
     queryFn: () => spacesApi.getSpaceDetail(spaceId!),
     enabled: Boolean(spaceId),
+  });
+
+  const spaceBotsQuery = useQuery({
+    queryKey: ['space-bots', spaceId],
+    queryFn: () => listSpaceBots(spaceId!),
+    enabled: Boolean(spaceId),
+    staleTime: 30_000,
+  });
+  const installedBots = React.useMemo(() => spaceBotsQuery.data ?? [], [spaceBotsQuery.data]);
+  const installedBotIds = React.useMemo(
+    () => installedBots.map((b) => b.botId).filter(Boolean),
+    [installedBots]
+  );
+  const botPresencesQuery = useQuery<Record<string, BotPresenceEntry>>({
+    queryKey: ['bot-presences', installedBotIds.join(',')],
+    queryFn: () => getBotPresences(installedBotIds),
+    enabled: installedBotIds.length > 0,
+    refetchInterval: 15_000,
   });
 
   const mySpacesQuery = useQuery({
@@ -300,6 +333,24 @@ export default function SpaceChannelScreen() {
 
   const conversationId = channel?.conversationId || null;
   const isForumChannel = channel?.kind === 'forum';
+
+  const channelCommandsQuery = useQuery({
+    queryKey: ['channel-commands', conversationId],
+    queryFn: () => listChannelCommands(conversationId!),
+    enabled: Boolean(conversationId),
+    staleTime: 30_000,
+  });
+  const messageContextApps = React.useMemo(
+    () =>
+      (channelCommandsQuery.data ?? []).filter(
+        (c) => c.type === 'message_context' || c.type === 'user_context'
+      ),
+    [channelCommandsQuery.data]
+  );
+  const userContextApps = React.useMemo(
+    () => (channelCommandsQuery.data ?? []).filter((c) => c.type === 'user_context'),
+    [channelCommandsQuery.data]
+  );
 
   const perms = React.useMemo(
     () => parsePermissions(detailQuery.data?.myPermissions),
@@ -627,6 +678,21 @@ export default function SpaceChannelScreen() {
       });
     }
 
+    if (messageContextApps.length > 0) {
+      actions.push({
+        label: `Apps (${messageContextApps.length})`,
+        icon: <Bot size={16} color="#6366f1" />,
+        onPress: () => {
+          setAppsTarget({
+            commands: messageContextApps,
+            messageId: activeActionMsg.id,
+            userId: activeActionMsg.senderId,
+            title: 'Apps',
+          });
+        },
+      });
+    }
+
     if (activeActionMsg.senderId === profile?.userId || allowManageMessages) {
       if (activeActionMsg.senderId === profile?.userId) {
         actions.push({
@@ -652,7 +718,7 @@ export default function SpaceChannelScreen() {
     }
 
     return actions;
-  }, [activeActionMsg, allowManageMessages, conversationId, profile?.userId, queryClient]);
+  }, [activeActionMsg, allowManageMessages, conversationId, messageContextApps, profile?.userId, queryClient]);
 
   const muteSheetActions: CustomSheetAction[] = [
     {
@@ -781,7 +847,15 @@ export default function SpaceChannelScreen() {
           router.push(`/users/${member.userId}`);
         }}
         onLongPress={() => {
-          if (canModerate) setModMember(member);
+          if (canModerate) {
+            setModMember(member);
+          } else if (userContextApps.length > 0) {
+            setAppsTarget({
+              commands: userContextApps,
+              userId: member.userId,
+              title: `Apps • ${displayName}`,
+            });
+          }
         }}
         className={`flex-row items-center gap-3 px-4 py-2 ${offline ? 'opacity-55' : ''}`}
       >
@@ -1437,6 +1511,65 @@ export default function SpaceChannelScreen() {
                     {offlineMembers.map((m) => renderMemberRow(m, true))}
                   </View>
                 ) : null}
+
+                {installedBots.length > 0 ? (
+                  <View className="mt-4 pb-6">
+                    <Text className="px-4 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                      Bots — {installedBots.length}
+                    </Text>
+                    {installedBots.map((bot) => {
+                      const pres = botPresencesQuery.data?.[bot.botId];
+                      const status = pres?.status ?? 'offline';
+                      const dotClass =
+                        status === 'online'
+                          ? 'bg-emerald-500'
+                          : status === 'idle'
+                            ? 'bg-amber-400'
+                            : status === 'dnd'
+                              ? 'bg-rose-500'
+                              : 'bg-zinc-500';
+                      return (
+                        <Pressable
+                          key={bot.botId}
+                          onPress={() => {
+                            if (userContextApps.length > 0) {
+                              setAppsTarget({
+                                commands: userContextApps,
+                                userId: bot.botId,
+                                title: `Apps • ${bot.name}`,
+                              });
+                            }
+                          }}
+                          className="flex-row items-center gap-3 px-4 py-2"
+                        >
+                          <View className="relative">
+                            <Avatar uri={bot.avatarUrl || null} name={bot.name} size="sm" />
+                            <View
+                              className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-zinc-950 ${dotClass}`}
+                            />
+                          </View>
+                          <View className="flex-1">
+                            <View className="flex-row items-center gap-1.5">
+                              <Text className="text-sm font-medium text-zinc-100 shrink" numberOfLines={1}>
+                                {bot.name}
+                              </Text>
+                              <View className="rounded bg-indigo-600 px-1.5 py-0.5">
+                                <Text className="text-[9px] font-bold text-white uppercase">
+                                  [BOT]
+                                </Text>
+                              </View>
+                            </View>
+                            {pres?.activity ? (
+                              <Text className="text-[11px] text-zinc-400" numberOfLines={1}>
+                                {pres.activity}
+                              </Text>
+                            ) : null}
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
               </ScrollView>
             )}
         </View>
@@ -1777,6 +1910,22 @@ export default function SpaceChannelScreen() {
                 },
               ]
             : []),
+          ...(modMember && userContextApps.length > 0
+            ? [
+                {
+                  label: `Apps (${userContextApps.length})`,
+                  icon: <Bot size={16} color="#6366f1" />,
+                  onPress: () => {
+                    const target = modMember;
+                    setAppsTarget({
+                      commands: userContextApps,
+                      userId: target.userId,
+                      title: `Apps • ${target.nickname || target.name || target.username || 'User'}`,
+                    });
+                  },
+                },
+              ]
+            : []),
           ...(allowBan && modMember
             ? [
                 {
@@ -1794,6 +1943,35 @@ export default function SpaceChannelScreen() {
             : []),
         ]}
         onClose={() => setModMember(null)}
+      />
+
+      <ActionSheetModal
+        visible={Boolean(appsTarget)}
+        title={appsTarget?.title || 'Apps'}
+        actions={(appsTarget?.commands || []).map((cmd) => ({
+          label: `${cmd.name} (${cmd.botName})`,
+          icon: <Bot size={16} color="#6366f1" />,
+          onPress: () => {
+            if (!conversationId || !appsTarget) return;
+            void sendBotInteraction({
+              type: cmd.type === 'user_context' ? 'context_user' : 'context_message',
+              botId: cmd.botId,
+              conversationId,
+              messageId: appsTarget.messageId,
+              targetMessageId: appsTarget.messageId,
+              targetUserId: appsTarget.userId,
+              triggerName: cmd.name,
+              commandName: cmd.name,
+            })
+              .then(() => {
+                showToast(`Triggered ${cmd.name}`, `Sent to ${cmd.botName}`, 'success');
+              })
+              .catch((err: Error) => {
+                showToast('App action failed', err.message || 'Could not trigger app', 'error');
+              });
+          },
+        }))}
+        onClose={() => setAppsTarget(null)}
       />
 
       <ConfirmModal
