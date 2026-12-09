@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import {
   BadgeCheck,
+  Bot,
   ChevronRight,
   Compass,
   ImagePlus,
@@ -193,6 +194,13 @@ export default function SpacesTabScreen() {
           <Text className="text-xs text-zinc-500">Communities & channels</Text>
         </View>
         <View className="flex-row items-center gap-2">
+          <Pressable
+            onPress={() => router.push('/apps' as never)}
+            className="flex-row items-center gap-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2.5 py-2"
+          >
+            <Bot size={15} color="#6366f1" />
+            <Text className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">Apps</Text>
+          </Pressable>
           <Pressable
             onPress={() => router.push('/(tabs)/explore' as never)}
             className="flex-row items-center gap-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2.5 py-2"

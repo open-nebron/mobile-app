@@ -89,6 +89,8 @@ export interface Comment {
   savedByViewer?: boolean;
   pinned?: boolean;
   editedAt?: string | null;
+  viaBotId?: string | null;
+  viaBotName?: string | null;
   deleted?: boolean;
   createdAt: string;
   author: PostAuthor;
@@ -113,6 +115,8 @@ export interface Post {
   shareCount?: number;
   likedByViewer: boolean;
   savedByViewer?: boolean;
+  viaBotId?: string | null;
+  viaBotName?: string | null;
   createdAt: string;
   updatedAt?: string | null;
   author: PostAuthor;
@@ -283,6 +287,8 @@ export interface ReelItem {
   shareCount?: number;
   likedByMe: boolean;
   savedByViewer?: boolean;
+  viaBotId?: string | null;
+  viaBotName?: string | null;
   createdAt: string;
   updatedAt: string;
   author: ReelAuthor;

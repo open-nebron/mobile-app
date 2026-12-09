@@ -259,6 +259,7 @@ export function PostCard({
             </View>
             <Text className="text-xs text-zinc-500" numberOfLines={1}>
               @{post.author?.username || 'user'} · {timeAgo}
+              {post.viaBotId ? ` [via ${post.viaBotName || 'App'}]` : ''}
               {isEdited ? ' · Edited' : ''}
             </Text>
           </View>

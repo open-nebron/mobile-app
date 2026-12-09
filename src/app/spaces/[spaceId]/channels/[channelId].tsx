@@ -334,22 +334,28 @@ export default function SpaceChannelScreen() {
   const conversationId = channel?.conversationId || null;
   const isForumChannel = channel?.kind === 'forum';
 
+  const isSpaceEncrypted = Boolean(detailQuery.data?.space.encryptionEnabled);
   const channelCommandsQuery = useQuery({
     queryKey: ['channel-commands', conversationId],
     queryFn: () => listChannelCommands(conversationId!),
-    enabled: Boolean(conversationId),
+    enabled: Boolean(conversationId && !isSpaceEncrypted),
     staleTime: 30_000,
   });
   const messageContextApps = React.useMemo(
     () =>
-      (channelCommandsQuery.data ?? []).filter(
-        (c) => c.type === 'message_context' || c.type === 'user_context'
-      ),
-    [channelCommandsQuery.data]
+      isSpaceEncrypted
+        ? []
+        : (channelCommandsQuery.data ?? []).filter(
+            (c) => c.type === 'message_context' || c.type === 'user_context'
+          ),
+    [channelCommandsQuery.data, isSpaceEncrypted]
   );
   const userContextApps = React.useMemo(
-    () => (channelCommandsQuery.data ?? []).filter((c) => c.type === 'user_context'),
-    [channelCommandsQuery.data]
+    () =>
+      isSpaceEncrypted
+        ? []
+        : (channelCommandsQuery.data ?? []).filter((c) => c.type === 'user_context'),
+    [channelCommandsQuery.data, isSpaceEncrypted]
   );
 
   const perms = React.useMemo(

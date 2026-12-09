@@ -274,6 +274,7 @@ export function CommentThreadItem({
                 {comment.createdAt
                   ? formatDistanceToNowStrict(new Date(comment.createdAt), { addSuffix: true })
                   : ''}
+                {comment.viaBotId ? ` [via ${comment.viaBotName || 'App'}]` : ''}
                 {comment.editedAt ? ' · edited' : ''}
               </Text>
             </View>
