@@ -56,7 +56,7 @@ export function formatInAppMessageSnippet(message: {
   ) {
     const parsed = parseBotMessagePayload(message);
     if (parsed.isBotPayload) {
-      const botText = (parsed.text || parsed.embeds[0]?.title || parsed.embeds[0]?.description || '')
+      const botText = (parsed.text || parsed.cards[0]?.title || parsed.cards[0]?.description || '')
         .replace(/\s+/g, ' ')
         .trim();
       if (botText) {

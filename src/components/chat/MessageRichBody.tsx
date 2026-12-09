@@ -321,15 +321,16 @@ export function MessageRichBody({
     };
 
     const triggerButton = async (btn: BotButtonComponent) => {
-      const customId = btn.customId ?? btn.custom_id ?? '';
+      const customId = btn.id ?? btn.customId ?? btn.custom_id ?? '';
       if (!customId || !message.senderId) return;
       setBusyCustomId(customId);
       try {
         await sendBotInteraction({
-          type: 'button',
+          type: 'clickable',
           botId: message.senderId,
           conversationId: message.conversationId,
           messageId: message.id,
+          id: customId,
           customId,
         });
       } catch (err: any) {
@@ -340,16 +341,17 @@ export function MessageRichBody({
     };
 
     const triggerSelect = async (sel: BotSelectComponent, val: string) => {
-      const customId = sel.customId ?? sel.custom_id ?? '';
+      const customId = sel.id ?? sel.customId ?? sel.custom_id ?? '';
       setActiveSelect(null);
       if (!customId || !val || !message.senderId) return;
       setBusyCustomId(customId);
       try {
         await sendBotInteraction({
-          type: 'select',
+          type: 'dropdown',
           botId: message.senderId,
           conversationId: message.conversationId,
           messageId: message.id,
+          id: customId,
           customId,
           values: [val],
         });
@@ -413,7 +415,7 @@ export function MessageRichBody({
           </Text>
         )}
 
-        {botPayload.embeds.map((embed: BotEmbed, idx: number) => {
+        {botPayload.cards.map((embed: BotEmbed, idx: number) => {
           const borderColor = normalizeEmbedColor(embed.color);
           const imageUrl = typeof embed.image === 'string' ? embed.image : embed.image?.url;
           const footerText = typeof embed.footer === 'string' ? embed.footer : embed.footer?.text;
@@ -470,16 +472,17 @@ export function MessageRichBody({
           );
         })}
 
-        {botPayload.components.map((row: BotActionRow, rowIdx: number) => (
+        {botPayload.panels.map((row: BotActionRow, rowIdx: number) => (
           <View key={rowIdx} className="flex-row flex-wrap items-center gap-1.5 pt-0.5">
             {(row.components || []).map((comp: BotComponentItem, cIdx: number) => {
               const isSel =
+                comp.type === 'dropdown' ||
                 comp.type === 3 ||
                 comp.type === 'select' ||
                 Array.isArray((comp as BotSelectComponent).options);
               if (isSel) {
                 const sel = comp as BotSelectComponent;
-                const cId = sel.customId ?? sel.custom_id ?? `sel_${rowIdx}_${cIdx}`;
+                const cId = sel.id ?? sel.customId ?? sel.custom_id ?? `sel_${rowIdx}_${cIdx}`;
                 return (
                   <Pressable
                     key={cId}
@@ -496,7 +499,7 @@ export function MessageRichBody({
               }
 
               const btn = comp as BotButtonComponent;
-              const cId = btn.customId ?? btn.custom_id ?? `btn_${rowIdx}_${cIdx}`;
+              const cId = btn.id ?? btn.customId ?? btn.custom_id ?? `btn_${rowIdx}_${cIdx}`;
               const norm = typeof btn.style === 'string' ? btn.style.toLowerCase() : btn.style;
               const linkMode = (norm === 'link' || norm === 5) && Boolean(btn.url);
               const isBusy = busyCustomId === cId;

@@ -1,23 +1,26 @@
 import { apiRequest } from './api-client';
 
-export interface BotEmbedField {
+export interface BotCardField {
   name: string;
   value: string;
   inline?: boolean;
 }
+export type BotEmbedField = BotCardField;
 
-export interface BotEmbed {
+export interface BotCard {
   title?: string;
   description?: string;
   url?: string;
   color?: string | number;
-  fields?: BotEmbedField[];
+  fields?: BotCardField[];
   image?: { url: string } | string;
   footer?: { text: string; iconUrl?: string } | string;
 }
+export type BotEmbed = BotCard;
 
-export interface BotButtonComponent {
-  type: 2 | 'button';
+export interface BotClickableComponent {
+  type: 'clickable' | 2 | 'button';
+  id?: string;
   customId?: string;
   custom_id?: string;
   label: string;
@@ -25,28 +28,33 @@ export interface BotButtonComponent {
   url?: string;
   disabled?: boolean;
 }
+export type BotButtonComponent = BotClickableComponent;
 
-export interface BotSelectOption {
+export interface BotDropdownOption {
   label: string;
   value: string;
   description?: string;
 }
+export type BotSelectOption = BotDropdownOption;
 
-export interface BotSelectComponent {
-  type: 3 | 'select';
+export interface BotDropdownComponent {
+  type: 'dropdown' | 3 | 'select';
+  id?: string;
   customId?: string;
   custom_id?: string;
   placeholder?: string;
-  options: BotSelectOption[];
+  options: BotDropdownOption[];
   disabled?: boolean;
 }
+export type BotSelectComponent = BotDropdownComponent;
 
-export type BotComponentItem = BotButtonComponent | BotSelectComponent;
+export type BotComponentItem = BotClickableComponent | BotDropdownComponent;
 
-export interface BotActionRow {
-  type?: 1 | 'action_row';
+export interface BotPanel {
+  type?: 'panel' | 1 | 'action_row';
   components: BotComponentItem[];
 }
+export type BotActionRow = BotPanel;
 
 export interface BotCommandOptionItem {
   name: string;
@@ -66,7 +74,8 @@ export interface BotCommandItem {
 }
 
 export interface BotModalFieldPrompt {
-  customId: string;
+  id?: string;
+  customId?: string;
   label: string;
   style?: 'short' | 'paragraph';
   placeholder?: string;
@@ -82,16 +91,24 @@ export interface BotModalPrompt {
   botId: string;
   botName?: string;
   conversationId: string;
-  customId: string;
+  id?: string;
+  customId?: string;
   title: string;
   fields: BotModalFieldPrompt[];
+  form?: {
+    id?: string;
+    title?: string;
+    fields?: BotModalFieldPrompt[];
+  };
 }
 
 export interface ParsedBotPayload {
   isBotPayload: boolean;
   text: string;
-  embeds: BotEmbed[];
-  components: BotActionRow[];
+  cards: BotCard[];
+  panels: BotPanel[];
+  embeds: BotCard[];
+  components: BotPanel[];
   botName?: string | null;
   interactionId?: string | null;
 }
@@ -100,25 +117,29 @@ export function parseBotMessagePayload(message: {
   body?: string | null;
   kind?: string | null;
   isBot?: boolean;
+  cards?: Array<Record<string, unknown>>;
+  panels?: Array<Record<string, unknown>>;
   embeds?: Array<Record<string, unknown>>;
   components?: Array<Record<string, unknown>>;
   interactionId?: string | null;
   botName?: string | null;
 }): ParsedBotPayload {
   let text = message.body ?? '';
-  let embeds: BotEmbed[] = Array.isArray(message.embeds)
-    ? (message.embeds as unknown as BotEmbed[])
+  const initialCards = message.cards ?? message.embeds;
+  const initialPanels = message.panels ?? message.components;
+  let cards: BotCard[] = Array.isArray(initialCards)
+    ? (initialCards as unknown as BotCard[])
     : [];
-  let components: BotActionRow[] = Array.isArray(message.components)
-    ? (message.components as unknown as BotActionRow[])
+  let panels: BotPanel[] = Array.isArray(initialPanels)
+    ? (initialPanels as unknown as BotPanel[])
     : [];
   let botName = message.botName ?? null;
   let interactionId = message.interactionId ?? null;
   let isBotPayload = Boolean(
     message.isBot ||
       message.kind === 'bot' ||
-      embeds.length > 0 ||
-      components.length > 0
+      cards.length > 0 ||
+      panels.length > 0
   );
 
   if (typeof message.body === 'string' && message.body.trim().startsWith('{')) {
@@ -127,11 +148,13 @@ export function parseBotMessagePayload(message: {
       if (parsed && typeof parsed === 'object' && parsed.type === 'bot_message') {
         isBotPayload = true;
         text = typeof parsed.text === 'string' ? parsed.text : '';
-        if (embeds.length === 0 && Array.isArray(parsed.embeds)) {
-          embeds = parsed.embeds as BotEmbed[];
+        const parsedCards = parsed.cards ?? parsed.embeds;
+        const parsedPanels = parsed.panels ?? parsed.components;
+        if (cards.length === 0 && Array.isArray(parsedCards)) {
+          cards = parsedCards as BotCard[];
         }
-        if (components.length === 0 && Array.isArray(parsed.components)) {
-          components = parsed.components as BotActionRow[];
+        if (panels.length === 0 && Array.isArray(parsedPanels)) {
+          panels = parsedPanels as BotPanel[];
         }
         if (!botName && typeof parsed.botName === 'string') {
           botName = parsed.botName;
@@ -148,8 +171,10 @@ export function parseBotMessagePayload(message: {
   return {
     isBotPayload,
     text,
-    embeds,
-    components,
+    cards,
+    panels,
+    embeds: cards,
+    components: panels,
     botName,
     interactionId,
   };
@@ -179,12 +204,22 @@ export async function listChannelCommands(conversationId: string): Promise<BotCo
 }
 
 export async function sendBotInteraction(payload: {
-  type: 'button' | 'select' | 'command' | 'modal_submit';
+  type:
+    | 'clickable'
+    | 'dropdown'
+    | 'trigger'
+    | 'form_submit'
+    | 'button'
+    | 'select'
+    | 'command'
+    | 'modal_submit';
   botId: string;
   conversationId: string;
   messageId?: string;
+  id?: string;
   customId?: string;
   values?: string[];
+  triggerName?: string;
   commandName?: string;
   options?: Record<string, unknown>;
   fields?: Record<string, unknown>;

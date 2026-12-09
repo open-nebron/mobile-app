@@ -23,6 +23,8 @@ export interface MessageSummary {
   botName?: string | null;
   botAvatarUrl?: string | null;
   ephemeral?: boolean;
+  cards?: Array<Record<string, unknown>>;
+  panels?: Array<Record<string, unknown>>;
   embeds?: Array<Record<string, unknown>>;
   components?: Array<Record<string, unknown>>;
   interactionId?: string | null;
@@ -105,6 +107,8 @@ export interface ChatMessage {
   botName?: string | null;
   botAvatarUrl?: string | null;
   ephemeral?: boolean;
+  cards?: Array<Record<string, unknown>>;
+  panels?: Array<Record<string, unknown>>;
   embeds?: Array<Record<string, unknown>>;
   components?: Array<Record<string, unknown>>;
   interactionId?: string | null;

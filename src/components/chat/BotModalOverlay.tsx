@@ -27,13 +27,20 @@ export function BotModalOverlay() {
     const ws = getWsClient();
     const off = ws.on('bot.modal.open', (raw: any) => {
       const payload = (raw?.payload ?? raw) as BotModalPrompt | undefined;
-      if (!payload?.interactionId || !Array.isArray(payload.fields)) return;
+      const rawFields = payload?.form?.fields ?? payload?.fields;
+      if (!payload?.interactionId || !Array.isArray(rawFields)) return;
       const initial: Record<string, string> = {};
-      for (const f of payload.fields) {
-        initial[f.customId] = f.value ?? '';
+      for (const f of rawFields) {
+        const fid = f.id ?? f.customId ?? '';
+        if (fid) initial[fid] = f.value ?? '';
       }
       setValues(initial);
-      setModalPrompt(payload);
+      setModalPrompt({
+        ...payload,
+        title: payload.form?.title ?? payload.title,
+        id: payload.id ?? payload.form?.id ?? payload.customId,
+        fields: rawFields,
+      });
     });
     return () => {
       off();
@@ -43,7 +50,8 @@ export function BotModalOverlay() {
   const handleSubmit = async () => {
     if (!modalPrompt) return;
     for (const f of modalPrompt.fields) {
-      if (f.required && !(values[f.customId] || '').trim()) {
+      const fid = f.id ?? f.customId ?? '';
+      if (f.required && !(values[fid] || '').trim()) {
         showToast('Missing field', `${f.label} is required`, 'error');
         return;
       }
@@ -51,11 +59,13 @@ export function BotModalOverlay() {
 
     setSubmitting(true);
     try {
+      const formId = modalPrompt.id ?? modalPrompt.customId ?? `form_${modalPrompt.interactionId}`;
       await sendBotInteraction({
-        type: 'modal_submit',
+        type: 'form_submit',
         botId: modalPrompt.botId,
         conversationId: modalPrompt.conversationId,
-        customId: modalPrompt.customId,
+        id: formId,
+        customId: formId,
         fields: values,
         parentInteractionId: modalPrompt.interactionId,
       });
@@ -93,16 +103,18 @@ export function BotModalOverlay() {
         </View>
 
         <ScrollView className="flex-1 p-4" contentContainerClassName="gap-4">
-          {(modalPrompt?.fields || []).map((field) => (
-            <View key={field.customId} className="gap-1.5">
+          {(modalPrompt?.fields || []).map((field) => {
+            const fid = field.id ?? field.customId ?? field.label;
+            return (
+            <View key={fid} className="gap-1.5">
               <Text className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                 {field.label}
                 {field.required ? ' *' : ''}
               </Text>
               <TextInput
-                value={values[field.customId] ?? ''}
+                value={values[fid] ?? ''}
                 onChangeText={(txt) =>
-                  setValues((prev) => ({ ...prev, [field.customId]: txt }))
+                  setValues((prev) => ({ ...prev, [fid]: txt }))
                 }
                 placeholder={field.placeholder || ''}
                 placeholderTextColor="#71717a"
@@ -113,7 +125,8 @@ export function BotModalOverlay() {
                 }`}
               />
             </View>
-          ))}
+            );
+          })}
         </ScrollView>
 
         <View className="p-4 border-t border-zinc-200 dark:border-zinc-800 flex-row gap-3">
