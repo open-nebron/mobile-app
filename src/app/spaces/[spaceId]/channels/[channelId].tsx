@@ -81,6 +81,7 @@ import { groupChannelsByCategory, spacesApi } from '@/lib/spaces-api';
 import { useProfile } from '@/hooks/useProfile';
 import { getWsClient } from '@/hooks/useWs';
 import { useCallStore } from '@/stores/call-store';
+import { useChatPrefsStore } from '@/stores/chat-store';
 import type {
   ChatMessage,
   MuteDuration,
@@ -92,6 +93,7 @@ import type {
 
 function isGroupedMessage(curr: ChatMessage, prev?: ChatMessage): boolean {
   if (!prev) return false;
+  if (curr.ephemeral || prev.ephemeral) return false;
   if (curr.kind === 'system' || prev.kind === 'system') return false;
   if (curr.kind?.startsWith('system') || prev.kind?.startsWith('system')) return false;
   if (curr.senderId !== prev.senderId) return false;
@@ -350,12 +352,23 @@ export default function SpaceChannelScreen() {
     return map;
   }, [members]);
 
+  const ephemeralList = useChatPrefsStore((s) =>
+    conversationId ? s.ephemeralMessagesByConversation[conversationId] : undefined
+  );
+
   const messages = React.useMemo(() => {
     const raw = messagesQuery.data?.data || [];
-    return [...raw].sort(
+    const byId = new Map<string, ChatMessage>();
+    for (const m of raw) {
+      if (m.id) byId.set(m.id, m);
+    }
+    for (const em of ephemeralList || []) {
+      if (em.id) byId.set(em.id, em);
+    }
+    return Array.from(byId.values()).sort(
       (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
     );
-  }, [messagesQuery.data]);
+  }, [messagesQuery.data, ephemeralList]);
 
   React.useEffect(() => {
     if (!conversationId) return;
@@ -827,9 +840,10 @@ export default function SpaceChannelScreen() {
       member?.name ||
       item.senderProfile?.name ||
       item.senderProfile?.username ||
+      item.botName ||
       member?.username ||
       'Member';
-    const avatarUri = item.senderProfile?.avatarUrl ?? member?.avatarUrl ?? null;
+    const avatarUri = item.senderProfile?.avatarUrl ?? item.botAvatarUrl ?? member?.avatarUrl ?? null;
     const roleColor = member?.topRole?.color || undefined;
 
     return (

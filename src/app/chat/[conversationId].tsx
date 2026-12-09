@@ -107,6 +107,7 @@ export default function ChatRoomScreen() {
     onlineUserIds,
     peerReadMessageIds,
     drafts,
+    ephemeralMessagesByConversation,
     setDraft,
     clearDraft,
     clearLocallyUnreadConversation,
@@ -272,6 +273,10 @@ export default function ChatRoomScreen() {
     [starredQuery.data]
   );
 
+  const ephemeralList = conversationId
+    ? ephemeralMessagesByConversation[conversationId]
+    : undefined;
+
   const messages = React.useMemo(() => {
     const latest = messagesQuery.data?.data || [];
     const byId = new Map<string, ChatMessage>();
@@ -281,10 +286,13 @@ export default function ChatRoomScreen() {
     for (const m of latest) {
       if (m.id) byId.set(m.id, m);
     }
+    for (const em of ephemeralList || []) {
+      if (em.id) byId.set(em.id, em);
+    }
     return Array.from(byId.values()).sort(
       (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
     );
-  }, [messagesQuery.data, olderMessages]);
+  }, [messagesQuery.data, olderMessages, ephemeralList]);
 
   // Capture initial unread boundary once when entering
   if (

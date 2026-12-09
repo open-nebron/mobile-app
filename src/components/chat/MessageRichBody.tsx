@@ -37,6 +37,7 @@ import {
 import { profileApi } from '@/lib/profile-api';
 import { normalizeMediaUrl } from '@/lib/server-config';
 import { parseNebronLink, type NebronLinkTarget } from '@/lib/share-utils';
+import { useChatPrefsStore } from '@/stores/chat-store';
 import { useServerStore } from '@/stores/server-store';
 import {
   parseLocationMessageBody,
@@ -307,6 +308,9 @@ export function MessageRichBody({
   const botPayload = parseBotMessagePayload(message);
   if (botPayload.isBotPayload || message.ephemeral) {
     const dismissEphemeral = () => {
+      useChatPrefsStore
+        .getState()
+        .dismissEphemeralMessage(message.conversationId, message.id);
       queryClient.setQueryData(
         ['messages', message.conversationId],
         (old: { data?: ChatMessage[]; hasMore?: boolean } | undefined) => {

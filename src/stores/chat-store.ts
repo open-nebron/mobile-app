@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
+import type { ChatMessage } from '@/types/chat';
 
 const PINNED_KEY = 'nebron.chat.pinned.v1';
 const UNREAD_KEY = 'nebron.chat.unread.v1';
@@ -13,6 +14,7 @@ interface ChatPrefsState {
   onlineUserIds: Record<string, boolean>;
   typingByConversation: Record<string, Record<string, boolean>>;
   peerReadMessageIds: Record<string, string>;
+  ephemeralMessagesByConversation: Record<string, ChatMessage[]>;
   hydrate: () => Promise<void>;
   togglePinConversation: (conversationId: string) => boolean;
   toggleLocallyUnreadConversation: (conversationId: string) => boolean;
@@ -22,6 +24,8 @@ interface ChatPrefsState {
   setPresence: (userId: string, online: boolean) => void;
   setTyping: (conversationId: string, userId: string, typing: boolean) => void;
   setPeerReadMessage: (conversationId: string, messageId: string) => void;
+  addEphemeralMessage: (conversationId: string, message: ChatMessage) => void;
+  dismissEphemeralMessage: (conversationId: string, messageId: string) => void;
 }
 
 function persistJson(key: string, value: unknown): void {
@@ -36,6 +40,7 @@ export const useChatPrefsStore = create<ChatPrefsState>((set, get) => ({
   onlineUserIds: {},
   typingByConversation: {},
   peerReadMessageIds: {},
+  ephemeralMessagesByConversation: {},
 
   hydrate: async () => {
     if (get().hydrated) return;
@@ -137,5 +142,33 @@ export const useChatPrefsStore = create<ChatPrefsState>((set, get) => ({
         [conversationId]: messageId,
       },
     }));
+  },
+
+  addEphemeralMessage: (conversationId, message) => {
+    if (!conversationId || !message?.id) return;
+    set((state) => {
+      const prev = state.ephemeralMessagesByConversation[conversationId] || [];
+      if (prev.some((m) => m.id === message.id)) return state;
+      return {
+        ephemeralMessagesByConversation: {
+          ...state.ephemeralMessagesByConversation,
+          [conversationId]: [...prev, { ...message, ephemeral: true }],
+        },
+      };
+    });
+  },
+
+  dismissEphemeralMessage: (conversationId, messageId) => {
+    if (!conversationId || !messageId) return;
+    set((state) => {
+      const prev = state.ephemeralMessagesByConversation[conversationId] || [];
+      const next = prev.filter((m) => m.id !== messageId);
+      return {
+        ephemeralMessagesByConversation: {
+          ...state.ephemeralMessagesByConversation,
+          [conversationId]: next,
+        },
+      };
+    });
   },
 }));

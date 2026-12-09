@@ -50,8 +50,16 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
 
     const offNew = client.on(
       'message.new',
-      (payload?: { conversationId?: string; message?: any }) => {
+      (payload?: { conversationId?: string; ephemeral?: boolean; message?: any }) => {
         const convId = resolveConvId(payload);
+        const isEphemeral = Boolean(payload?.ephemeral || payload?.message?.ephemeral);
+        if (isEphemeral && convId && payload?.message?.id) {
+          useChatPrefsStore.getState().addEphemeralMessage(convId, {
+            ...payload.message,
+            ephemeral: true,
+          });
+          return;
+        }
         if (convId && payload?.message?.id) {
           queryClient.setQueryData(
             ['messages', convId],
