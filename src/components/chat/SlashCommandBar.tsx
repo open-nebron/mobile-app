@@ -12,6 +12,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Hash, Shield, Terminal, User, X } from 'lucide-react-native';
 import {
+  canExecuteBotCommand,
   listChannelCommands,
   requestCommandAutocomplete,
   sendBotInteraction,
@@ -28,6 +29,8 @@ type SpaceMember = NonNullable<
 interface SlashCommandBarProps {
   conversationId?: string | null;
   spaceId?: string | null;
+  userPermissions?: string | null;
+  isSpaceOwner?: boolean;
   body: string;
   isEncrypted?: boolean;
   onClearText: () => void;
@@ -57,6 +60,8 @@ function areRequiredOptionsFilled(
 export function SlashCommandBar({
   conversationId,
   spaceId,
+  userPermissions,
+  isSpaceOwner = false,
   body,
   isEncrypted = false,
   onClearText,
@@ -81,8 +86,14 @@ export function SlashCommandBar({
   const matchingCommands = useMemo(() => {
     if (slashPrefix === null) return [];
     const list = commandsQuery.data ?? [];
-    return list.filter((c) => c.name.toLowerCase().startsWith(slashPrefix)).slice(0, 6);
-  }, [commandsQuery.data, slashPrefix]);
+    return list
+      .filter(
+        (c) =>
+          c.name.toLowerCase().startsWith(slashPrefix) &&
+          canExecuteBotCommand(c, userPermissions, isSpaceOwner)
+      )
+      .slice(0, 6);
+  }, [commandsQuery.data, slashPrefix, userPermissions, isSpaceOwner]);
 
   const needsMembers = useMemo(
     () => Boolean(selectedCmd?.options?.some((o) => normalizeOptionType(o.type) === 'USER')),

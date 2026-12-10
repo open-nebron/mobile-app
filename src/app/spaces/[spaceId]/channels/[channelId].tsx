@@ -1239,6 +1239,8 @@ export default function SpaceChannelScreen() {
               <SlashCommandBar
                 conversationId={conversationId}
                 spaceId={spaceId}
+                userPermissions={detailQuery.data?.myPermissions}
+                isSpaceOwner={detailQuery.data?.isOwner}
                 body={body}
                 isEncrypted={detailQuery.data?.space.encryptionEnabled}
                 onClearText={() => setBody('')}

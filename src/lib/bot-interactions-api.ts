@@ -94,7 +94,33 @@ export interface BotCommandItem {
   name: string;
   description: string;
   type?: 'slash' | 'message_context' | 'user_context';
+  defaultMemberPermissions?: string;
   options: BotCommandOptionItem[];
+}
+
+const ADMINISTRATOR_BIT = BigInt(128);
+
+export function canExecuteBotCommand(
+  cmd: Pick<BotCommandItem, 'defaultMemberPermissions'>,
+  userPermissions?: string | null,
+  isSpaceOwner?: boolean
+): boolean {
+  if (isSpaceOwner) return true;
+  let required = BigInt(0);
+  try {
+    required = BigInt(cmd.defaultMemberPermissions ?? '0');
+  } catch {
+    required = BigInt(0);
+  }
+  if (required === BigInt(0)) return true;
+  if (!userPermissions) return false;
+  try {
+    const userPerms = BigInt(userPermissions);
+    if ((userPerms & ADMINISTRATOR_BIT) !== BigInt(0)) return true;
+    return (userPerms & required) === required;
+  } catch {
+    return false;
+  }
 }
 
 export interface BotPresenceEntry {
