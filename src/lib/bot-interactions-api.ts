@@ -56,11 +56,34 @@ export interface BotPanel {
 }
 export type BotActionRow = BotPanel;
 
+export type BotCommandOptionType =
+  | 'USER'
+  | 'CHANNEL'
+  | 'ROLE'
+  | 'STRING'
+  | 'INTEGER'
+  | 'NUMBER'
+  | 'BOOLEAN'
+  | 'string'
+  | 'integer'
+  | 'number'
+  | 'boolean'
+  | 'user'
+  | 'channel'
+  | 'role';
+
+export interface BotCommandOptionChoice {
+  name: string;
+  value: string | number;
+}
+
 export interface BotCommandOptionItem {
   name: string;
   description: string;
-  type: 'string' | 'integer' | 'boolean' | 'user' | 'channel';
+  type: BotCommandOptionType;
   required?: boolean;
+  autocomplete?: boolean;
+  choices?: BotCommandOptionChoice[];
 }
 
 export interface BotCommandItem {
@@ -258,9 +281,11 @@ export async function sendBotInteraction(payload: {
     | 'button'
     | 'select'
     | 'command'
+    | 'COMMAND_EXECUTE'
     | 'modal_submit';
   botId: string;
   conversationId: string;
+  spaceId?: string;
   messageId?: string;
   targetMessageId?: string;
   targetUserId?: string;
@@ -268,6 +293,7 @@ export async function sendBotInteraction(payload: {
   customId?: string;
   values?: string[];
   triggerName?: string;
+  commandId?: string;
   commandName?: string;
   options?: Record<string, unknown>;
   fields?: Record<string, unknown>;
@@ -281,6 +307,30 @@ export async function sendBotInteraction(payload: {
       body: JSON.stringify(payload),
     }
   );
+}
+
+export async function requestCommandAutocomplete(payload: {
+  botId: string;
+  conversationId: string;
+  commandId?: string;
+  commandName: string;
+  focusedOption: string;
+  focusedValue: string;
+  options?: Record<string, unknown>;
+}): Promise<BotCommandOptionChoice[]> {
+  try {
+    const res = await apiRequest<{ choices?: BotCommandOptionChoice[] }>(
+      'bots',
+      '/interactions/autocomplete',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return Array.isArray(res?.choices) ? res.choices : [];
+  } catch {
+    return [];
+  }
 }
 
 export interface PublicBotProfile {
