@@ -1,11 +1,14 @@
 import * as React from 'react';
+import { AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import { MobileWsClient, type WsStatus } from '@/lib/ws-client';
+import { chatApi } from '@/lib/chat-api';
 import { resolveLivekitWsUrl } from '@/lib/server-config';
 import { useAuthStore } from '@/stores/auth-store';
 import { useCallStore } from '@/stores/call-store';
 import { useServerStore } from '@/stores/server-store';
-import { useChatPrefsStore } from '@/stores/chat-store';
+import { useChatPrefsStore, type PresenceStateValue } from '@/stores/chat-store';
 
 let sharedClient: MobileWsClient | null = null;
 
@@ -120,10 +123,10 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
     });
     const offPresence = client.on(
       'presence.update',
-      (p: { userId?: string; status?: string; online?: boolean }) => {
+      (p: { userId?: string; status?: string; state?: PresenceStateValue; online?: boolean }) => {
         if (p?.userId) {
           const isOnline = p.online ?? p.status === 'online';
-          useChatPrefsStore.getState().setPresence(p.userId, isOnline);
+          useChatPrefsStore.getState().setPresence(p.userId, isOnline, p.state);
         }
       }
     );
@@ -245,6 +248,80 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
       client.disconnect();
     }
   }, [authStatus, accessToken, client]);
+
+  // STAGE PRES-3: AppState sync (active/away) + 2-minute presence heartbeat
+  React.useEffect(() => {
+    if (authStatus !== 'authenticated' || !currentUserId || status !== 'connected') {
+      return;
+    }
+
+    let cancelled = false;
+    let deviceId = 'mobile-default';
+
+    const resolveDeviceId = async () => {
+      try {
+        const stored = await AsyncStorage.getItem('nebron.device_id.v1');
+        if (stored) return stored;
+        const generated = `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        await AsyncStorage.setItem('nebron.device_id.v1', generated);
+        return generated;
+      } catch {
+        return 'mobile-default';
+      }
+    };
+
+    const syncAppState = (appState: string) => {
+      const nextState: 'active' | 'away' = appState === 'active' ? 'active' : 'away';
+      client.sendFrame('presence.update', { state: nextState, deviceId });
+      const store = useChatPrefsStore.getState();
+      if (!store.myPresenceOverride) {
+        store.setMyPresenceState(nextState);
+      }
+    };
+
+    void resolveDeviceId().then((id) => {
+      if (cancelled) return;
+      deviceId = id;
+      syncAppState(AppState.currentState || 'active');
+    });
+
+    void chatApi
+      .getPresence(currentUserId)
+      .then((res) => {
+        if (cancelled) return;
+        const store = useChatPrefsStore.getState();
+        const ov = res?.override;
+        if (ov === 'active' || ov === 'away' || ov === 'focus' || ov === 'hidden') {
+          store.setMyPresenceOverride(ov);
+          store.setMyPresenceState(ov);
+        } else {
+          store.setMyPresenceOverride(null);
+          if (
+            res?.state === 'active' ||
+            res?.state === 'away' ||
+            res?.state === 'focus' ||
+            res?.state === 'hidden'
+          ) {
+            store.setMyPresenceState(res.state);
+          }
+        }
+      })
+      .catch(() => undefined);
+
+    const sub = AppState.addEventListener('change', (nextAppState) => {
+      syncAppState(nextAppState);
+    });
+
+    const heartbeatTimer = setInterval(() => {
+      client.sendFrame('presence.heartbeat', { deviceId });
+    }, 2 * 60 * 1000);
+
+    return () => {
+      cancelled = true;
+      sub.remove();
+      clearInterval(heartbeatTimer);
+    };
+  }, [authStatus, currentUserId, status, client]);
 
   return { status, client };
 }

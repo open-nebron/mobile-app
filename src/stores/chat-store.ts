@@ -6,12 +6,18 @@ const PINNED_KEY = 'nebron.chat.pinned.v1';
 const UNREAD_KEY = 'nebron.chat.unread.v1';
 const DRAFTS_KEY = 'nebron.chat.drafts.v1';
 
+export type PresenceStateValue = 'active' | 'away' | 'focus' | 'hidden' | 'offline';
+export type SelfPresenceState = 'active' | 'away' | 'focus' | 'hidden';
+
 interface ChatPrefsState {
   hydrated: boolean;
   pinnedConversationIds: string[];
   locallyUnreadConversationIds: string[];
   drafts: Record<string, string>;
   onlineUserIds: Record<string, boolean>;
+  presenceStatesByUser: Record<string, PresenceStateValue>;
+  myPresenceState: SelfPresenceState;
+  myPresenceOverride: SelfPresenceState | null;
   typingByConversation: Record<string, Record<string, boolean>>;
   peerReadMessageIds: Record<string, string>;
   ephemeralMessagesByConversation: Record<string, ChatMessage[]>;
@@ -21,7 +27,9 @@ interface ChatPrefsState {
   clearLocallyUnreadConversation: (conversationId: string) => void;
   setDraft: (conversationId: string, text: string) => void;
   clearDraft: (conversationId: string) => void;
-  setPresence: (userId: string, online: boolean) => void;
+  setMyPresenceState: (state: SelfPresenceState) => void;
+  setMyPresenceOverride: (override: SelfPresenceState | null) => void;
+  setPresence: (userId: string, online: boolean, state?: PresenceStateValue) => void;
   setTyping: (conversationId: string, userId: string, typing: boolean) => void;
   setPeerReadMessage: (conversationId: string, messageId: string) => void;
   addEphemeralMessage: (conversationId: string, message: ChatMessage) => void;
@@ -38,6 +46,9 @@ export const useChatPrefsStore = create<ChatPrefsState>((set, get) => ({
   locallyUnreadConversationIds: [],
   drafts: {},
   onlineUserIds: {},
+  presenceStatesByUser: {},
+  myPresenceState: 'active',
+  myPresenceOverride: null,
   typingByConversation: {},
   peerReadMessageIds: {},
   ephemeralMessagesByConversation: {},
@@ -112,10 +123,20 @@ export const useChatPrefsStore = create<ChatPrefsState>((set, get) => ({
     persistJson(DRAFTS_KEY, next);
   },
 
-  setPresence: (userId, online) => {
+  setMyPresenceState: (myPresenceState) => set({ myPresenceState }),
+
+  setMyPresenceOverride: (myPresenceOverride) => set({ myPresenceOverride }),
+
+  setPresence: (userId, online, presenceState) => {
     if (!userId) return;
+    const resolvedState: PresenceStateValue =
+      presenceState ?? (online ? 'active' : 'offline');
     set((state) => ({
       onlineUserIds: { ...state.onlineUserIds, [userId]: online },
+      presenceStatesByUser: {
+        ...state.presenceStatesByUser,
+        [userId]: resolvedState,
+      },
     }));
   },
 

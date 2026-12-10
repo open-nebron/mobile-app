@@ -492,4 +492,19 @@ export const chatApi = {
       method: 'DELETE',
     });
   },
+
+  async setPresenceOverride(
+    state: 'active' | 'away' | 'focus' | 'hidden' | null
+  ): Promise<{ state: string; publicState: string; override: string | null }> {
+    return apiRequest('chat', '/presence/override', {
+      method: 'PUT',
+      body: JSON.stringify({ state }),
+    });
+  },
+
+  async getPresence(
+    userId: string
+  ): Promise<{ userId: string; state: string; publicState: string; override?: string | null }> {
+    return apiRequest('chat', `/presence/${encodeURIComponent(userId)}`);
+  },
 };

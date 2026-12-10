@@ -13,6 +13,7 @@ import {
   shouldShowInAppMessageToast,
 } from '@/lib/in-app-notifications';
 import { useAuthStore } from '@/stores/auth-store';
+import { useChatPrefsStore } from '@/stores/chat-store';
 
 interface ToastState {
   id: string;
@@ -66,6 +67,9 @@ export function InAppMessageBanner() {
         const convId = payload?.conversationId || msg?.conversationId;
         const senderId = payload?.senderId || msg?.senderId;
 
+        if (useChatPrefsStore.getState().myPresenceState === 'focus') {
+          return;
+        }
         if (
           !shouldShowInAppMessageToast({
             pathname: pathnameRef.current,

@@ -11,11 +11,14 @@ import {
   Bookmark,
   CalendarClock,
   ChevronRight,
+  Circle,
+  EyeOff,
   Globe,
   Hash,
   KeyRound,
   Lock,
   LogOut,
+  MinusCircle,
   Monitor,
   Moon,
   Search,
@@ -38,12 +41,26 @@ import { useToast } from '@/components/ui/Toast';
 import { ServerConfigModal } from '@/components/auth/ServerConfigModal';
 import { isCreatorStudioEligible } from '@/lib/analytics-api';
 import { authApi } from '@/lib/auth-api';
+import { chatApi } from '@/lib/chat-api';
 import { clearPersistedQueryCache } from '@/lib/query-cache';
 import { exploreApi } from '@/lib/explore-api';
 import { profileApi } from '@/lib/profile-api';
 import { useProfile } from '@/hooks/useProfile';
+import { useChatPrefsStore, type SelfPresenceState } from '@/stores/chat-store';
 import { useServerStore } from '@/stores/server-store';
 import type { UserTheme } from '@/types';
+
+const PRESENCE_OPTIONS: Array<{
+  key: SelfPresenceState;
+  label: string;
+  color: string;
+  renderIcon: (color: string) => React.ReactNode;
+}> = [
+  { key: 'active', label: 'Active', color: '#22c55e', renderIcon: (c) => <Circle size={13} color={c} fill={c} /> },
+  { key: 'away', label: 'Away', color: '#eab308', renderIcon: (c) => <Moon size={13} color={c} fill={c} /> },
+  { key: 'focus', label: 'Focus', color: '#ef4444', renderIcon: (c) => <MinusCircle size={13} color={c} /> },
+  { key: 'hidden', label: 'Hidden', color: '#71717a', renderIcon: (c) => <EyeOff size={13} color={c} /> },
+];
 
 const THEMES: Array<{
   key: UserTheme;
@@ -133,6 +150,24 @@ export default function SettingsScreen() {
   const { showToast } = useToast();
   const { data: profile } = useProfile();
   const serverConfig = useServerStore((s) => s.config);
+  const myPresenceState = useChatPrefsStore((s) => s.myPresenceState);
+  const setMyPresenceState = useChatPrefsStore((s) => s.setMyPresenceState);
+  const setMyPresenceOverride = useChatPrefsStore((s) => s.setMyPresenceOverride);
+
+  const activePresenceOption =
+    PRESENCE_OPTIONS.find((o) => o.key === myPresenceState) ?? PRESENCE_OPTIONS[0];
+
+  const handleSelectPresence = async (next: SelfPresenceState) => {
+    void Haptics.selectionAsync().catch(() => undefined);
+    const overrideValue = next === 'focus' || next === 'hidden' ? next : null;
+    setMyPresenceOverride(overrideValue);
+    setMyPresenceState(next);
+    try {
+      await chatApi.setPresenceOverride(overrideValue);
+    } catch {
+      // Best-effort sync; WS/AppState continues to manage device state
+    }
+  };
 
   const [query, setQuery] = React.useState('');
   const [serverModalOpen, setServerModalOpen] = React.useState(false);
@@ -462,7 +497,16 @@ export default function SettingsScreen() {
             onPress={() => router.push('/settings/edit-profile' as never)}
             className="mb-5 flex-row items-center gap-3.5 rounded-3xl bg-zinc-100/80 dark:bg-zinc-900 p-4 active:opacity-80"
           >
-            <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="lg" />
+            <View
+              style={{
+                borderRadius: 999,
+                borderWidth: 2,
+                borderColor: activePresenceOption.color,
+                padding: 2,
+              }}
+            >
+              <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="lg" />
+            </View>
             <View className="flex-1 min-w-0">
               <View className="flex-row items-center gap-1.5">
                 <Text
@@ -484,6 +528,42 @@ export default function SettingsScreen() {
               <Text className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">Edit</Text>
             </View>
           </Pressable>
+        ) : null}
+
+        {/* Presence Status Picker */}
+        {!normalizedQuery || 'status active away focus hidden presence'.includes(normalizedQuery) ? (
+          <View className="mb-5">
+            <Text className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              Status
+            </Text>
+            <View className="flex-row gap-2">
+              {PRESENCE_OPTIONS.map((opt) => {
+                const selected = myPresenceState === opt.key;
+                return (
+                  <Pressable
+                    key={opt.key}
+                    onPress={() => void handleSelectPresence(opt.key)}
+                    className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-2xl px-2.5 py-2.5 border ${
+                      selected
+                        ? 'bg-zinc-900 dark:bg-zinc-100 border-zinc-900 dark:border-zinc-100'
+                        : 'bg-zinc-100/80 dark:bg-zinc-900 border-transparent'
+                    }`}
+                  >
+                    {opt.renderIcon(opt.color)}
+                    <Text
+                      className={`text-xs font-semibold ${
+                        selected
+                          ? 'text-white dark:text-zinc-950'
+                          : 'text-zinc-700 dark:text-zinc-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
         ) : null}
 
         {/* Visual Theme Selector */}
