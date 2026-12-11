@@ -12,6 +12,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, Users, X } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { PresenceStatusIcon } from '@/components/ui/PresenceStatusIcon';
+import { useChatPrefsStore } from '@/stores/chat-store';
 import { useToast } from '@/components/ui/Toast';
 import { useProfile } from '@/hooks/useProfile';
 import { socialApi } from '@/lib/social-api';
@@ -32,6 +34,8 @@ export function FollowListModal({
   const { data: me } = useProfile();
   const [followOverrides, setFollowOverrides] = React.useState<Map<string, boolean>>(new Map());
   const [busyId, setBusyId] = React.useState<string | null>(null);
+  const presenceByUser = useChatPrefsStore((s) => s.presenceStatesByUser);
+  const myPresenceState = useChatPrefsStore((s) => s.myPresenceState);
 
   React.useEffect(() => {
     setFollowOverrides(new Map());
@@ -137,6 +141,14 @@ export function FollowListModal({
                             {item.name || item.username}
                           </Text>
                           {item.verified ? <BadgeCheck size={13} color="#3b82f6" /> : null}
+                          <PresenceStatusIcon
+                            state={
+                              isSelf
+                                ? myPresenceState
+                                : (presenceByUser[item.userId] ?? 'offline')
+                            }
+                            size={11}
+                          />
                         </View>
                         <Text className="text-xs text-zinc-500" numberOfLines={1}>
                           @{item.username}

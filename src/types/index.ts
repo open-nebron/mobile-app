@@ -55,6 +55,10 @@ export interface UserProfile {
   verificationCategory?: string | null;
   isPrivate?: boolean;
   enableCreatorStudio?: boolean;
+  presence?: 'active' | 'away' | 'focus' | 'hidden' | 'offline';
+  presenceVisibility?: 'everyone' | 'followers' | 'mutuals' | 'nobody';
+  focus_auto_reply?: string | null;
+  focus_auto_reply_enabled?: boolean;
   hasPendingRequest?: boolean;
   pendingRequestId?: string | null;
   createdAt: string;

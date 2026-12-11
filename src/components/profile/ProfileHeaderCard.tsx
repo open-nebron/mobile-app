@@ -17,6 +17,8 @@ import {
 } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { PresenceStatusIcon } from '@/components/ui/PresenceStatusIcon';
+import { useChatPrefsStore } from '@/stores/chat-store';
 import { LightboxModal } from '@/components/feed/LightboxModal';
 import { ReportPostModal } from '@/components/feed/ReportPostModal';
 import { StoryComposerModal } from '@/components/feed/StoryComposerModal';
@@ -60,6 +62,13 @@ export function ProfileHeaderCard({
   const [bioExpanded, setBioExpanded] = React.useState(false);
   const [followModalKind, setFollowModalKind] = React.useState<'followers' | 'following' | null>(null);
   const [lightboxUri, setLightboxUri] = React.useState<string | null>(null);
+  const myPresenceState = useChatPrefsStore((s) => s.myPresenceState);
+  const peerPresenceState = useChatPrefsStore(
+    (s) => s.presenceStatesByUser[profile.userId]
+  );
+  const effectivePresence = isOwnProfile
+    ? myPresenceState
+    : (peerPresenceState ?? profile.presence ?? 'offline');
   const [storyViewerOpen, setStoryViewerOpen] = React.useState(false);
   const [storyComposerOpen, setStoryComposerOpen] = React.useState(false);
   const [reportUserOpen, setReportUserOpen] = React.useState(false);
@@ -222,6 +231,7 @@ export function ProfileHeaderCard({
             {profile.name || profile.username}
           </Text>
           {profile.verified ? <BadgeCheck size={16} color="#3b82f6" /> : null}
+          <PresenceStatusIcon state={effectivePresence} size={14} />
         </View>
         <Text className="text-xs font-medium text-zinc-500">@{profile.username}</Text>
 
