@@ -40,6 +40,7 @@ import { normalizeMediaUrl } from '@/lib/server-config';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { MediaViewer } from './MediaViewer';
+import { AudioPlayer } from './AudioPlayer';
 
 function extractMobileFilename(fileKey: string): string {
   const parts = fileKey.split('/');
@@ -224,6 +225,10 @@ function MobileCachedMediaAttachment({ message }: { message: ChatMessage }) {
         />
       </>
     );
+  }
+
+  if (message.mimeType?.startsWith('audio/')) {
+    return <AudioPlayer uri={localUri} />;
   }
 
   const filename = extractMobileFilename(message.fileKey);

@@ -1,5 +1,8 @@
 import * as React from 'react';
 import * as ImagePicker from 'expo-image-picker';
+import * as Haptics from 'expo-haptics';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { runOnJS } from 'react-native-reanimated';
 import { uploadMobileChatMedia } from '@/lib/chat-media';
 import {
   ActivityIndicator,
@@ -124,6 +127,16 @@ export default function ChatRoomScreen() {
   const [replyTo, setReplyTo] = React.useState<ChatMessage | null>(null);
   const [editingMsg, setEditingMsg] = React.useState<ChatMessage | null>(null);
   const [typingUser, setTypingUser] = React.useState<string | null>(null);
+  const handleSwipeReply = React.useCallback((msg: ChatMessage) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setReplyTo(msg);
+  }, []);
+
+  const handleSwipeForward = React.useCallback((msg: ChatMessage) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setForwardMsg(msg);
+  }, []);
+
   const [actionMsg, setActionMsg] = React.useState<ChatMessage | null>(null);
   const [forwardMsg, setForwardMsg] = React.useState<ChatMessage | null>(null);
   const [shareTarget, setShareTarget] = React.useState<ShareTarget | null>(null);
@@ -1189,8 +1202,24 @@ export default function ChatRoomScreen() {
                           </View>
                         )}
 
+                        <GestureDetector
+                          gesture={Gesture.Pan()
+                            .activeOffsetX([-24, 24])
+                            .onEnd((e) => {
+                              if (e.translationX > 65) {
+                                runOnJS(handleSwipeReply)(item);
+                              } else if (e.translationX < -65) {
+                                runOnJS(handleSwipeForward)(item);
+                              }
+                            })}
+                        >
                         <Pressable
-                          onLongPress={() => setActionMsg(item)}
+                          onLongPress={() => {
+                            void Haptics.impactAsync(
+                              Haptics.ImpactFeedbackStyle.Medium
+                            ).catch(() => {});
+                            setActionMsg(item);
+                          }}
                           className={`max-w-[85%] rounded-2xl px-3.5 py-2 ${
                             isHighlighted ? 'border-2 border-amber-400 ' : ''
                           }${
@@ -1270,6 +1299,7 @@ export default function ChatRoomScreen() {
                               ))}
                           </View>
                         </Pressable>
+                        </GestureDetector>
 
                         {Boolean(item.reactions && item.reactions.length > 0) && (
                           <View className="flex-row flex-wrap gap-1 mt-1">
