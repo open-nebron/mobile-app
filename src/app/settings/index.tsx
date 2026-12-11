@@ -14,6 +14,7 @@ import {
   Circle,
   EyeOff,
   Globe,
+  HardDrive,
   Hash,
   KeyRound,
   Lock,
@@ -242,6 +243,14 @@ export default function SettingsScreen() {
             keywords: 'email password signout logout',
             icon: <Lock size={18} color={ICON_COLOR} />,
             onPress: () => router.push('/settings/account' as never),
+          },
+          {
+            id: 'storage',
+            title: 'Storage & Quota',
+            subtitle: 'Cloud storage usage and chat media quota',
+            keywords: 'storage quota drive space mb gb',
+            icon: <HardDrive size={18} color={ICON_COLOR} />,
+            onPress: () => router.push('/settings/storage' as never),
           },
           {
             id: 'verification',
