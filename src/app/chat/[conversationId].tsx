@@ -1220,20 +1220,12 @@ export default function ChatRoomScreen() {
                             ).catch(() => {});
                             setActionMsg(item);
                           }}
-                          className={`max-w-[85%] rounded-2xl px-3.5 py-2 ${
-                            isHighlighted ? 'border-2 border-amber-400 ' : ''
+                          className={`max-w-[85%] py-1 px-1 ${
+                            isHighlighted ? 'border-l-2 border-amber-400 pl-2 ' : ''
                           }${
                             mentionsMe && !isSelf
-                              ? 'border-l-2 border-amber-500 bg-amber-500/15 '
+                              ? 'border-l-2 border-amber-500 bg-amber-500/10 pl-2 '
                               : ''
-                          }${
-                            isSelf
-                              ? `bg-zinc-900 dark:bg-zinc-100 ${
-                                  isLastInCluster ? 'rounded-br-sm' : ''
-                                }`
-                              : `bg-zinc-200 dark:bg-zinc-800 ${
-                                  isLastInCluster ? 'rounded-bl-sm' : ''
-                                }`
                           }`}
                         >
                           {item.forwardedFrom && (
@@ -1258,7 +1250,7 @@ export default function ChatRoomScreen() {
 
                           <MessageRichBody
                             message={item}
-                            isSelf={isSelf}
+                            isSelf={false}
                             highlightQuery={threadSearchOpen ? threadQuery : undefined}
                           />
 
@@ -1269,13 +1261,7 @@ export default function ChatRoomScreen() {
                           )}
                           {translation?.text && !translation.hidden && (
                             <View className="mt-1.5 pt-1 border-t border-zinc-500/30">
-                              <Text
-                                className={`text-xs ${
-                                  isSelf
-                                    ? 'text-zinc-200 dark:text-zinc-800'
-                                    : 'text-zinc-700 dark:text-zinc-200'
-                                }`}
-                              >
+                              <Text className="text-xs text-zinc-700 dark:text-zinc-200">
                                 {translation.text}
                               </Text>
                             </View>
