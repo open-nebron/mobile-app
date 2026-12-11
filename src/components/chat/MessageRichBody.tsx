@@ -37,6 +37,7 @@ import {
 } from '@/lib/bot-interactions-api';
 import { profileApi } from '@/lib/profile-api';
 import { normalizeMediaUrl } from '@/lib/server-config';
+import { MediaViewer } from './MediaViewer';
 import { parseNebronLink, type NebronLinkTarget } from '@/lib/share-utils';
 import { useChatPrefsStore } from '@/stores/chat-store';
 import { useServerStore } from '@/stores/server-store';
@@ -134,6 +135,7 @@ function HighlightedText({
 function MobileCachedMediaAttachment({ message }: { message: ChatMessage }) {
   const [localUri, setLocalUri] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
+  const [viewerOpen, setViewerOpen] = React.useState(false);
 
   React.useEffect(() => {
     if (!message.fileKey) return;
@@ -169,11 +171,43 @@ function MobileCachedMediaAttachment({ message }: { message: ChatMessage }) {
 
   if (message.mimeType?.startsWith('image/')) {
     return (
-      <Image
-        source={{ uri: localUri }}
-        className="w-56 h-56 rounded-xl mb-1"
-        resizeMode="cover"
-      />
+      <>
+        <Pressable onPress={() => setViewerOpen(true)}>
+          <Image
+            source={{ uri: localUri }}
+            className="w-56 h-56 rounded-xl mb-1"
+            resizeMode="cover"
+          />
+        </Pressable>
+        <MediaViewer
+          visible={viewerOpen}
+          uri={localUri}
+          mimeType={message.mimeType}
+          onClose={() => setViewerOpen(false)}
+        />
+      </>
+    );
+  }
+
+  if (message.mimeType?.startsWith('video/')) {
+    return (
+      <>
+        <Pressable
+          onPress={() => setViewerOpen(true)}
+          className="flex-row items-center gap-2 rounded-xl bg-zinc-200/70 dark:bg-zinc-800 px-3 py-2.5 mb-1"
+        >
+          <Film size={18} color="#3b82f6" />
+          <Text className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+            Play Video
+          </Text>
+        </Pressable>
+        <MediaViewer
+          visible={viewerOpen}
+          uri={localUri}
+          mimeType={message.mimeType}
+          onClose={() => setViewerOpen(false)}
+        />
+      </>
     );
   }
 
@@ -184,7 +218,7 @@ function MobileCachedMediaAttachment({ message }: { message: ChatMessage }) {
     >
       <FileText size={16} color="#71717a" />
       <Text className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
-        {message.mimeType?.startsWith('video/') ? 'Open Video' : 'Open Attachment'}
+        Open Attachment
       </Text>
     </Pressable>
   );
