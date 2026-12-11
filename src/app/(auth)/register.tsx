@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Link } from 'expo-router';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Input } from '@/components/ui/Input';
@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { authApi } from '@/lib/auth-api';
 import { ApiError } from '@/lib/api-client';
+import { resolveServiceUrl } from '@/lib/server-config';
+import { useServerStore } from '@/stores/server-store';
 import { isValidEmail, suggestEmailCorrection } from '@/lib/email-typo';
 
 export default function RegisterScreen() {
@@ -16,7 +18,9 @@ export default function RegisterScreen() {
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [showPassword, setShowPassword] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [zenuxsOAuthRequired, setZenuxsOAuthRequired] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
+  const serverConfig = useServerStore((s) => s.config);
 
   const typoSuggestion = React.useMemo(() => suggestEmailCorrection(email), [email]);
 
@@ -36,15 +40,21 @@ export default function RegisterScreen() {
     }
 
     setLoading(true);
+    setZenuxsOAuthRequired(false);
     try {
       await authApi.register(email, password);
       await authApi.login(email, password);
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : 'Registration failed. Please check your server connection.'
-      );
+      if (err instanceof ApiError && err.code === 'email_exists_on_zenuxs') {
+        setZenuxsOAuthRequired(true);
+        setError(null);
+      } else {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : 'Registration failed. Please check your server connection.'
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -75,6 +85,21 @@ export default function RegisterScreen() {
             {error && (
               <View className="rounded-xl bg-red-500/10 border border-red-500/30 px-3.5 py-2.5">
                 <Text className="text-xs text-red-500">{error}</Text>
+              </View>
+            )}
+
+            {zenuxsOAuthRequired && (
+              <View className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-3.5 py-3 gap-2.5">
+                <Text className="text-xs text-amber-700 dark:text-amber-300">
+                  This email is already connected to a Zenuxs account. Please click below to verify your identity.
+                </Text>
+                <Button
+                  title="Continue with Zenuxs"
+                  onPress={() => {
+                    const url = resolveServiceUrl('auth', '/zenuxs', serverConfig);
+                    void Linking.openURL(url);
+                  }}
+                />
               </View>
             )}
 
