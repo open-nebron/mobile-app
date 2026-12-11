@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Image, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
+import { getLocalCachedMediaUri, registerMobileMediaKey } from '@/lib/chat-media';
 import {
   Bot,
   ChevronDown,
@@ -130,6 +131,65 @@ function HighlightedText({
   );
 }
 
+function MobileCachedMediaAttachment({ message }: { message: ChatMessage }) {
+  const [localUri, setLocalUri] = React.useState<string | null>(null);
+  const [loading, setLoading] = React.useState(true);
+
+  React.useEffect(() => {
+    if (!message.fileKey) return;
+    registerMobileMediaKey(message.id, message.fileKey);
+    let active = true;
+    setLoading(true);
+    getLocalCachedMediaUri(message.fileKey)
+      .then((uri) => {
+        if (active) setLocalUri(uri);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [message.id, message.fileKey]);
+
+  if (!message.fileKey) return null;
+
+  if (loading) {
+    return (
+      <Text className="text-xs text-zinc-500 py-1">Loading media...</Text>
+    );
+  }
+
+  if (!localUri) {
+    return (
+      <Text className="text-xs text-zinc-500 py-1">Media unavailable</Text>
+    );
+  }
+
+  if (message.mimeType?.startsWith('image/')) {
+    return (
+      <Image
+        source={{ uri: localUri }}
+        className="w-56 h-56 rounded-xl mb-1"
+        resizeMode="cover"
+      />
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={() => void Linking.openURL(localUri)}
+      className="flex-row items-center gap-2 rounded-xl bg-zinc-200/70 dark:bg-zinc-800 px-3 py-2 mb-1"
+    >
+      <FileText size={16} color="#71717a" />
+      <Text className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+        {message.mimeType?.startsWith('video/') ? 'Open Video' : 'Open Attachment'}
+      </Text>
+    </Pressable>
+  );
+}
+
 export function MessageRichBody({
   message,
   isSelf,
@@ -153,6 +213,23 @@ export function MessageRichBody({
       >
         Message deleted
       </Text>
+    );
+  }
+
+  if (message.fileKey) {
+    return (
+      <View>
+        <MobileCachedMediaAttachment message={message} />
+        {message.body ? (
+          <Text
+            className={`text-sm ${
+              isSelf ? 'text-white dark:text-zinc-950' : 'text-zinc-900 dark:text-zinc-100'
+            }`}
+          >
+            {message.body}
+          </Text>
+        ) : null}
+      </View>
     );
   }
 

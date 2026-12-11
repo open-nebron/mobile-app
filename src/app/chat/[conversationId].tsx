@@ -1,4 +1,6 @@
 import * as React from 'react';
+import * as ImagePicker from 'expo-image-picker';
+import { uploadMobileChatMedia } from '@/lib/chat-media';
 import {
   ActivityIndicator,
   FlatList,
@@ -32,6 +34,7 @@ import {
   Paperclip,
   Pencil,
   Phone,
+  Image as ImageIcon,
   Pin,
   PinOff,
   Reply,
@@ -1518,6 +1521,37 @@ export default function ChatRoomScreen() {
         visible={attachSheetOpen}
         title="Share"
         actions={[
+          {
+            label: 'Upload photo or video',
+            icon: <ImageIcon size={16} color="#8b5cf6" />,
+            onPress: async () => {
+              const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+              if (!perm.granted) {
+                showToast('Permission needed', 'Allow photo library access to upload media.', 'error');
+                return;
+              }
+              const picked = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ['images', 'videos'],
+                quality: 0.9,
+              });
+              if (picked.canceled || !picked.assets?.[0]) return;
+              const asset = picked.assets[0];
+              try {
+                await uploadMobileChatMedia({
+                  uri: asset.uri,
+                  fileSize: asset.fileSize || 1024,
+                  mimeType: asset.mimeType || (asset.type === 'video' ? 'video/mp4' : 'image/jpeg'),
+                  isEncrypted: false,
+                  conversationId: conversationId || '',
+                  replyToId: replyTo?.id,
+                });
+                queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+                queryClient.invalidateQueries({ queryKey: ['conversations'] });
+              } catch (err: any) {
+                showToast('Upload failed', err?.message || 'Could not upload media', 'error');
+              }
+            },
+          },
           {
             label: 'Send current location',
             icon: <MapPin size={16} color="#3b82f6" />,

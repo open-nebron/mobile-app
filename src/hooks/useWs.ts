@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import { MobileWsClient, type WsStatus } from '@/lib/ws-client';
 import { chatApi } from '@/lib/chat-api';
+import { deleteLocalCachedMedia, getRegisteredMobileMediaKey } from '@/lib/chat-media';
 import { resolveLivekitWsUrl } from '@/lib/server-config';
 import { useAuthStore } from '@/stores/auth-store';
 import { useCallStore } from '@/stores/call-store';
@@ -77,7 +78,27 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
       }
     );
     const offEdited = client.on('message.edited', invalidateChat);
-    const offDeleted = client.on('message.deleted', invalidateChat);
+    const offDeleted = client.on(
+      'message.deleted',
+      (payload?: { conversationId?: string; messageId?: string }) => {
+        if (payload?.messageId) {
+          const fileKey = getRegisteredMobileMediaKey(payload.messageId);
+          if (fileKey) {
+            void deleteLocalCachedMedia(fileKey);
+          } else if (payload.conversationId) {
+            const cached = queryClient.getQueryData<{ data?: Array<{ id?: string; fileKey?: string | null }> }>([
+              'messages',
+              payload.conversationId,
+            ]);
+            const match = cached?.data?.find((m) => m.id === payload.messageId);
+            if (match?.fileKey) {
+              void deleteLocalCachedMedia(match.fileKey);
+            }
+          }
+        }
+        invalidateChat(payload);
+      }
+    );
     const offRead = client.on(
       'message.read',
       (payload?: { conversationId?: string; userId?: string; messageId?: string }) => {
