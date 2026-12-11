@@ -37,7 +37,22 @@ import {
 } from '@/lib/bot-interactions-api';
 import { profileApi } from '@/lib/profile-api';
 import { normalizeMediaUrl } from '@/lib/server-config';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import { MediaViewer } from './MediaViewer';
+
+function extractMobileFilename(fileKey: string): string {
+  const parts = fileKey.split('/');
+  return parts[parts.length - 1] || 'attachment';
+}
+
+function formatMobileFileSize(bytes?: number | null): string {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
 import { parseNebronLink, type NebronLinkTarget } from '@/lib/share-utils';
 import { useChatPrefsStore } from '@/stores/chat-store';
 import { useServerStore } from '@/stores/server-store';
@@ -211,15 +226,54 @@ function MobileCachedMediaAttachment({ message }: { message: ChatMessage }) {
     );
   }
 
+  const filename = extractMobileFilename(message.fileKey);
+  const sizeLabel = formatMobileFileSize(message.fileSize);
+  const isPdf =
+    message.mimeType === 'application/pdf' ||
+    filename.toLowerCase().endsWith('.pdf');
+
+  const handleOpenDocument = async () => {
+    const baseDir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
+    if (!baseDir) {
+      await Linking.openURL(localUri);
+      return;
+    }
+    const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const tempUri = `${baseDir}share-${Date.now()}-${safeName}`;
+    try {
+      await FileSystem.copyAsync({ from: localUri, to: tempUri });
+      const available = await Sharing.isAvailableAsync();
+      if (available) {
+        await Sharing.shareAsync(tempUri, {
+          mimeType: isPdf ? 'application/pdf' : message.mimeType || undefined,
+        });
+      } else {
+        await Linking.openURL(localUri);
+      }
+    } finally {
+      await FileSystem.deleteAsync(tempUri, { idempotent: true }).catch(() => {});
+    }
+  };
+
   return (
     <Pressable
-      onPress={() => void Linking.openURL(localUri)}
-      className="flex-row items-center gap-2 rounded-xl bg-zinc-200/70 dark:bg-zinc-800 px-3 py-2 mb-1"
+      onPress={() => void handleOpenDocument()}
+      className="flex-row items-center gap-2.5 rounded-xl bg-zinc-200/70 dark:bg-zinc-800 px-3 py-2.5 mb-1 max-w-[260px]"
     >
-      <FileText size={16} color="#71717a" />
-      <Text className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
-        Open Attachment
-      </Text>
+      <FileText size={18} color={isPdf ? '#ef4444' : '#71717a'} />
+      <View className="flex-1 min-w-0">
+        <Text
+          numberOfLines={1}
+          className="text-xs font-medium text-zinc-900 dark:text-zinc-100"
+        >
+          {filename}
+        </Text>
+        {sizeLabel ? (
+          <Text className="text-[11px] text-zinc-500">
+            {isPdf ? `PDF · ${sizeLabel}` : sizeLabel}
+          </Text>
+        ) : null}
+      </View>
     </Pressable>
   );
 }
