@@ -7,9 +7,11 @@ import { Screen } from '@/components/ui/Screen';
 import { apiRequest } from '@/lib/api-client';
 
 interface QuotaSubscription {
+  storageSynced?: boolean;
   usedBytes: number;
   limitBytes: number;
   nebronChatBytes?: number;
+  driveFilesBytes?: number;
   planName?: string;
 }
 
@@ -80,6 +82,10 @@ export default function StorageSettingsScreen() {
 
           {isLoading ? (
             <ActivityIndicator />
+          ) : data?.storageSynced === false ? (
+            <Text className="text-sm text-zinc-500">
+              Storage syncing... Please log out and log in again to initialize your cloud quota.
+            </Text>
           ) : isError ? (
             <Text className="text-sm text-red-500">Could not load storage quota.</Text>
           ) : (
