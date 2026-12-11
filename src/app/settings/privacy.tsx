@@ -4,6 +4,7 @@ import {
   Pressable,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -16,8 +17,11 @@ import { ConfirmModal } from '@/components/ui/CustomSheet';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { useToast } from '@/components/ui/Toast';
 import { profileApi } from '@/lib/profile-api';
+import { apiRequest } from '@/lib/api-client';
 import { useProfile } from '@/hooks/useProfile';
-import type { MessageRequestPolicy, PrivacyVisibility } from '@/types';
+import { useChatPrefsStore } from '@/stores/chat-store';
+import { PresenceStatusIcon } from '@/components/ui/PresenceStatusIcon';
+import type { MessageRequestPolicy, PrivacyVisibility, UserProfile } from '@/types';
 
 const POLICIES: Array<{ key: MessageRequestPolicy; label: string }> = [
   { key: 'everyone', label: 'Everyone' },
@@ -27,12 +31,42 @@ const POLICIES: Array<{ key: MessageRequestPolicy; label: string }> = [
 
 const VISIBILITY: PrivacyVisibility[] = ['everyone', 'contacts', 'nobody'];
 
+const PROFILE_PRESENCE_VISIBILITY: Array<{
+  key: 'everyone' | 'followers' | 'mutuals' | 'nobody';
+  label: string;
+}> = [
+  { key: 'everyone', label: 'Everyone' },
+  { key: 'followers', label: 'People I Follow' },
+  { key: 'mutuals', label: 'Mutual Followers' },
+  { key: 'nobody', label: 'Nobody' },
+];
+
+const STATUS_OPTIONS: Array<{
+  key: 'active' | 'away' | 'focus' | 'hidden';
+  label: string;
+}> = [
+  { key: 'active', label: 'Active' },
+  { key: 'away', label: 'Away' },
+  { key: 'focus', label: 'Focus (No notifications)' },
+  { key: 'hidden', label: 'Hidden (Appear offline)' },
+];
+
 export default function PrivacySettingsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const { data: profile } = useProfile();
   const [confirmPrivateOpen, setConfirmPrivateOpen] = React.useState(false);
+  const myPresenceState = useChatPrefsStore((s) => s.myPresenceState);
+  const setMyPresenceState = useChatPrefsStore((s) => s.setMyPresenceState);
+  const setMyPresenceOverride = useChatPrefsStore((s) => s.setMyPresenceOverride);
+  const [focusAutoReply, setFocusAutoReply] = React.useState('');
+
+  React.useEffect(() => {
+    if (profile?.focus_auto_reply !== undefined) {
+      setFocusAutoReply(profile.focus_auto_reply ?? '');
+    }
+  }, [profile?.focus_auto_reply]);
 
   const privacyQuery = useQuery({
     queryKey: ['privacy', 'me'],
@@ -45,8 +79,7 @@ export default function PrivacySettingsScreen() {
   });
 
   const updateProfileMutation = useMutation({
-    mutationFn: (patch: { isPrivate?: boolean; messageRequestPolicy?: MessageRequestPolicy }) =>
-      profileApi.updateProfile(patch),
+    mutationFn: (patch: Partial<UserProfile>) => profileApi.updateProfile(patch),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['profile', 'me'] });
     },
@@ -54,6 +87,22 @@ export default function PrivacySettingsScreen() {
       showToast('Update failed', err.message || 'Could not save privacy setting.', 'error');
     },
   });
+
+  const handleSelectPresenceStatus = async (
+    next: 'active' | 'away' | 'focus' | 'hidden'
+  ) => {
+    const overrideValue = next === 'active' ? null : next;
+    setMyPresenceOverride(overrideValue);
+    setMyPresenceState(next);
+    try {
+      await apiRequest('chat', '/presence/override', {
+        method: 'PUT',
+        body: JSON.stringify({ state: overrideValue }),
+      });
+    } catch {
+      showToast('Update failed', 'Could not update status.', 'error');
+    }
+  };
 
   const updatePrivacyMutation = useMutation({
     mutationFn: profileApi.updatePrivacy,
@@ -131,6 +180,92 @@ export default function PrivacySettingsScreen() {
               </Pressable>
             );
           })}
+        </View>
+
+        {/* Profile Activity Status & Current Status */}
+        <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
+          Profile Activity Status
+        </Text>
+        <View className="mb-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-2">
+          {PROFILE_PRESENCE_VISIBILITY.map((opt) => {
+            const active = (profile?.presenceVisibility || 'everyone') === opt.key;
+            return (
+              <Pressable
+                key={opt.key}
+                onPress={() =>
+                  updateProfileMutation.mutate({ presenceVisibility: opt.key })
+                }
+                className="flex-row items-center justify-between rounded-xl px-3 py-2.5"
+              >
+                <Text className="text-sm text-zinc-900 dark:text-zinc-100">{opt.label}</Text>
+                <View
+                  className={`h-4 w-4 rounded-full border-2 ${
+                    active
+                      ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
+                      : 'border-zinc-400'
+                  }`}
+                />
+              </Pressable>
+            );
+          })}
+
+          <View className="border-t border-zinc-200 dark:border-zinc-800 mt-1 pt-2 px-1">
+            <Text className="text-xs font-medium text-zinc-500 px-2 mb-1">
+              Current Status
+            </Text>
+            {STATUS_OPTIONS.map((opt) => {
+              const active = myPresenceState === opt.key;
+              return (
+                <Pressable
+                  key={opt.key}
+                  onPress={() => void handleSelectPresenceStatus(opt.key)}
+                  className="flex-row items-center justify-between rounded-xl px-3 py-2"
+                >
+                  <View className="flex-row items-center gap-2">
+                    <PresenceStatusIcon state={opt.key} size={13} />
+                    <Text className="text-sm text-zinc-900 dark:text-zinc-100">
+                      {opt.label}
+                    </Text>
+                  </View>
+                  <View
+                    className={`h-4 w-4 rounded-full border-2 ${
+                      active
+                        ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
+                        : 'border-zinc-400'
+                    }`}
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View className="border-t border-zinc-200 dark:border-zinc-800 mt-2 pt-3 px-2 pb-1">
+            <Text className="text-xs font-medium text-zinc-500 mb-1.5">
+              Auto-reply message when in Focus mode
+            </Text>
+            <View className="flex-row items-center gap-2">
+              <TextInput
+                value={focusAutoReply}
+                onChangeText={setFocusAutoReply}
+                placeholder="Auto-reply message when in Focus mode"
+                placeholderTextColor="#71717a"
+                maxLength={300}
+                className="flex-1 rounded-xl border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100"
+              />
+              <Button
+                size="sm"
+                title="Save"
+                disabled={updateProfileMutation.isPending}
+                onPress={() => {
+                  updateProfileMutation.mutate({
+                    focus_auto_reply: focusAutoReply.trim() || null,
+                    focus_auto_reply_enabled: Boolean(focusAutoReply.trim()),
+                  });
+                  showToast('Saved', 'Focus auto-reply updated.', 'success');
+                }}
+              />
+            </View>
+          </View>
         </View>
 
         {/* Presence & Receipts */}
