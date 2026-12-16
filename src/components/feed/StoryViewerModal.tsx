@@ -39,6 +39,7 @@ import { ShareSheetModal } from '@/components/share/ShareSheetModal';
 import { useToast } from '@/components/ui/Toast';
 import { chatApi } from '@/lib/chat-api';
 import { storiesApi } from '@/lib/stories-api';
+import { SHARED_COLORS } from '@/lib/theme';
 import type { ShareTarget } from '@/lib/share-utils';
 import type { StoryGroup } from '@/types';
 
@@ -341,6 +342,16 @@ export function StoryViewerModal({
               />
             </View>
 
+            {/* Hold / Pause Pill Indicator */}
+            {isHolding || isPaused ? (
+              <View
+                pointerEvents="none"
+                className="absolute self-center px-3.5 py-1.5 rounded-full bg-dark-surface/80 border border-dark-outline-variant"
+              >
+                <Text className="text-xs font-semibold text-dark-on-surface">Paused</Text>
+              </View>
+            ) : null}
+
             {/* Floating Heart Burst */}
             <Animated.View
               pointerEvents="none"
@@ -352,7 +363,7 @@ export function StoryViewerModal({
                 transform: [{ translateY: heartTranslateY }],
               }}
             >
-              <Heart size={36} color="#f43f5e" fill="#f43f5e" />
+              <Heart size={36} color={SHARED_COLORS.likeActive} fill={SHARED_COLORS.likeActive} />
             </Animated.View>
           </View>
 
