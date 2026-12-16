@@ -29,7 +29,6 @@ export default function TabsLayout() {
   const translateX = useRef(new Animated.Value(0)).current;
   const currentIndex = resolveTabIndex(pathname);
   const currentIndexRef = useRef(currentIndex);
-  const useFloatingDock = currentIndex === 0 || currentIndex === 3;
   const authStatus = useAuthStore((s) => s.status);
   const locallyUnreadConversationIds = useChatPrefsStore((s) => s.locallyUnreadConversationIds);
 
@@ -98,35 +97,26 @@ export default function TabsLayout() {
     [router, translateX]
   );
 
-  const tabBarStyle = useFloatingDock
-    ? {
-        position: 'absolute' as const,
-        bottom: Math.max(12, insets.bottom + 4),
-        left: 16,
-        right: 16,
-        height: 62,
-        paddingBottom: 6,
-        paddingTop: 6,
-        paddingHorizontal: 8,
-        borderRadius: 9999,
-        backgroundColor: palette.tabBarFloatingBg,
-        borderTopWidth: 1,
-        borderWidth: 1,
-        borderColor: palette.tabBarBorder,
-        elevation: 12,
-        shadowColor: '#000000',
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.28,
-        shadowRadius: 16,
-      }
-    : {
-        backgroundColor: bg,
-        borderTopWidth: 0,
-        elevation: 0,
-        height: 60,
-        paddingBottom: 6,
-        paddingTop: 6,
-      };
+  const tabBarStyle = {
+    position: 'absolute' as const,
+    bottom: Math.max(12, insets.bottom + 4),
+    left: 16,
+    right: 16,
+    height: 62,
+    paddingBottom: 6,
+    paddingTop: 6,
+    paddingHorizontal: 8,
+    borderRadius: 9999,
+    backgroundColor: palette.tabBarFloatingBg,
+    borderTopWidth: 1,
+    borderWidth: 1,
+    borderColor: palette.tabBarBorder,
+    elevation: 12,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 16,
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: bg }}>
