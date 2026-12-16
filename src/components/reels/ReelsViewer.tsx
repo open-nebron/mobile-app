@@ -28,6 +28,7 @@ import {
   Heart,
   MessageCircle,
   MoreHorizontal,
+  Music,
   Play,
   Plus,
   Share2,
@@ -53,6 +54,7 @@ import { analyticsApi } from '@/lib/analytics-api';
 import { exploreApi } from '@/lib/explore-api';
 import { reelsApi } from '@/lib/reels-api';
 import { findReelInLists, mergeReelsWithTarget } from '@/lib/reels-utils';
+import { PALETTES, SHARED_COLORS } from '@/lib/theme';
 import type { ShareTarget } from '@/lib/share-utils';
 import { socialApi } from '@/lib/social-api';
 import type { Post, ReelItem, ReelsFeedResponse } from '@/types';
@@ -344,7 +346,7 @@ function ReelSlide({
   }
 
   return (
-    <View style={{ height: slideHeight }} className="w-full bg-black relative justify-center">
+    <View style={{ height: slideHeight }} className="w-full bg-dark-surface-dim relative justify-center">
       <VideoView
         player={player}
         style={{ width: '100%', height: '100%' }}
@@ -352,105 +354,128 @@ function ReelSlide({
         nativeControls={false}
       />
 
+      {/* Top & Bottom Contrast Scrims */}
+      <View
+        pointerEvents="none"
+        className="absolute top-0 left-0 right-0 h-32 bg-dark-surface-dim/55"
+      />
+      <View
+        pointerEvents="none"
+        className="absolute bottom-0 left-0 right-0 h-56 bg-dark-surface-dim/75"
+      />
+
       <Pressable onPress={handleVideoTap} className="absolute inset-0 items-center justify-center">
         {heartBurst ? (
-          <View className="h-20 w-20 items-center justify-center rounded-full bg-black/45">
-            <Heart size={42} color="#ef4444" fill="#ef4444" />
+          <View className="h-20 w-20 items-center justify-center rounded-full bg-dark-surface-dim/70">
+            <Heart size={42} color={SHARED_COLORS.likeActive} fill={SHARED_COLORS.likeActive} />
           </View>
         ) : paused ? (
-          <View className="h-16 w-16 items-center justify-center rounded-full bg-black/55 border border-white/20">
-            <Play size={28} color="#ffffff" fill="#ffffff" />
+          <View className="h-16 w-16 items-center justify-center rounded-full bg-dark-surface-dim/70 border border-dark-outline-variant">
+            <Play size={28} color={PALETTES.dark.onSurface} fill={PALETTES.dark.onSurface} />
           </View>
         ) : null}
       </Pressable>
 
       {/* Right Action Rail */}
-      <View className="absolute right-3.5 bottom-8 items-center gap-4">
+      <View className="absolute right-3.5 bottom-8 items-center gap-3">
         <Pressable onPress={() => triggerLike(false)} className="items-center gap-1">
-          <View className="w-11 h-11 rounded-full bg-black/45 items-center justify-center">
+          <View className="w-11 h-11 rounded-full bg-dark-surface-dim/70 items-center justify-center">
             <Heart
-              size={25}
-              color={liked ? '#ef4444' : '#ffffff'}
-              fill={liked ? '#ef4444' : 'transparent'}
+              size={22}
+              color={liked ? SHARED_COLORS.likeActive : PALETTES.dark.onSurface}
+              fill={liked ? SHARED_COLORS.likeActive : 'transparent'}
             />
           </View>
-          <Text className="text-xs font-semibold text-white">{likeCount}</Text>
+          <Text className="font-mono text-xs font-medium text-dark-on-surface">{likeCount}</Text>
         </Pressable>
 
         <Pressable onPress={() => onOpenComments(item)} className="items-center gap-1">
-          <View className="w-11 h-11 rounded-full bg-black/45 items-center justify-center">
-            <MessageCircle size={24} color="#ffffff" />
+          <View className="w-11 h-11 rounded-full bg-dark-surface-dim/70 items-center justify-center">
+            <MessageCircle size={22} color={PALETTES.dark.onSurface} />
           </View>
-          <Text className="text-xs font-semibold text-white">{item.commentCount}</Text>
+          <Text className="font-mono text-xs font-medium text-dark-on-surface">{item.commentCount}</Text>
+        </Pressable>
+
+        <Pressable onPress={handleShare} className="items-center gap-1">
+          <View className="w-11 h-11 rounded-full bg-dark-surface-dim/70 items-center justify-center">
+            <Share2 size={21} color={PALETTES.dark.onSurface} />
+          </View>
+          {item.shareCount ? (
+            <Text className="font-mono text-xs font-medium text-dark-on-surface">{item.shareCount}</Text>
+          ) : null}
         </Pressable>
 
         <Pressable onPress={triggerSave} className="items-center gap-1">
-          <View className="w-11 h-11 rounded-full bg-black/45 items-center justify-center">
+          <View className="w-11 h-11 rounded-full bg-dark-surface-dim/70 items-center justify-center">
             <Bookmark
-              size={23}
-              color={saved ? '#3b82f6' : '#ffffff'}
-              fill={saved ? '#3b82f6' : 'transparent'}
+              size={22}
+              color={saved ? SHARED_COLORS.infoBlue : PALETTES.dark.onSurface}
+              fill={saved ? SHARED_COLORS.infoBlue : 'transparent'}
             />
           </View>
-          {saveCount > 0 ? <Text className="text-xs font-semibold text-white">{saveCount}</Text> : null}
-        </Pressable>
-
-        <Pressable
-          onPress={handleShare}
-          className="items-center gap-1"
-        >
-          <View className="w-11 h-11 rounded-full bg-black/45 items-center justify-center">
-            <Share2 size={22} color="#ffffff" />
-          </View>
+          {saveCount > 0 ? (
+            <Text className="font-mono text-xs font-medium text-dark-on-surface">{saveCount}</Text>
+          ) : null}
         </Pressable>
 
         <Pressable
           onPress={onToggleMute}
-          className="w-10 h-10 rounded-full bg-black/50 items-center justify-center"
+          className="w-10 h-10 rounded-full bg-dark-surface-dim/70 items-center justify-center"
         >
-          {muted ? <VolumeX size={19} color="#ffffff" /> : <Volume2 size={19} color="#ffffff" />}
+          {muted ? (
+            <VolumeX size={18} color={PALETTES.dark.onSurface} />
+          ) : (
+            <Volume2 size={18} color={PALETTES.dark.onSurface} />
+          )}
         </Pressable>
 
         <Pressable
           onPress={() => setOptionsOpen(true)}
-          className="w-10 h-10 rounded-full bg-black/50 items-center justify-center"
+          className="w-10 h-10 rounded-full bg-dark-surface-dim/70 items-center justify-center"
         >
-          <MoreHorizontal size={19} color="#ffffff" />
+          <MoreHorizontal size={18} color={PALETTES.dark.onSurface} />
         </Pressable>
       </View>
 
-      {/* Bottom Author + Caption */}
-      <View className="absolute left-4 right-20 bottom-7 gap-2">
+      {/* Bottom Author + Caption + Audio Pill */}
+      <View className="absolute left-4 right-20 bottom-7 gap-2.5">
         <View className="flex-row items-center gap-2.5 flex-wrap">
           <Pressable
             onPress={() => onPressAuthor(item.author.userId)}
-            className="flex-row items-center gap-2"
+            className="flex-row items-center gap-2.5"
           >
-            <Avatar
-              uri={item.author?.avatarUrl}
-              name={item.author?.name || item.author?.username}
-              size="sm"
-            />
-            <View className="flex-row items-center gap-1">
-              <Text className="text-sm font-bold text-white">
-                @{item.author?.username || 'creator'}
+            <View className="rounded-full border-2 border-story-unviewed p-0.5">
+              <Avatar
+                uri={item.author?.avatarUrl}
+                name={item.author?.name || item.author?.username}
+                size="sm"
+              />
+            </View>
+            <View>
+              <View className="flex-row items-center gap-1">
+                <Text className="text-sm font-semibold text-dark-on-surface" numberOfLines={1}>
+                  @{item.author?.username || 'creator'}
+                </Text>
+                {item.author?.verified ? <BadgeCheck size={14} color={SHARED_COLORS.infoBlue} /> : null}
+              </View>
+              <Text className="font-mono text-[11px] text-dark-on-surface-variant">
+                {item.viewCount} views
               </Text>
-              {item.author?.verified ? <BadgeCheck size={14} color="#3b82f6" /> : null}
             </View>
           </Pressable>
 
           {!isOwn ? (
             <Pressable
               onPress={() => onToggleFollow(item.author.userId, isFollowingAuthor)}
-              className={`rounded-full px-3 py-1 border ${
+              className={`rounded-full px-3 py-1 ${
                 isFollowingAuthor
-                  ? 'bg-white/15 border-white/30'
-                  : 'bg-white border-white'
+                  ? 'bg-dark-surface-dim/70 border border-dark-outline-variant'
+                  : 'bg-story-unviewed'
               }`}
             >
               <Text
                 className={`text-xs font-semibold ${
-                  isFollowingAuthor ? 'text-white' : 'text-zinc-950'
+                  isFollowingAuthor ? 'text-dark-on-surface' : 'text-dark-on-primary'
                 }`}
               >
                 {isFollowingAuthor ? 'Following' : 'Follow'}
@@ -464,11 +489,11 @@ function ReelSlide({
             <RichText
               text={item.caption}
               numberOfLines={expandedCaption ? undefined : 2}
-              className="text-sm text-white/95"
+              className="text-sm text-dark-on-surface"
             />
             {item.caption.length > 75 ? (
               <Pressable onPress={() => setExpandedCaption((e) => !e)}>
-                <Text className="text-xs font-semibold text-white/75 mt-0.5">
+                <Text className="text-xs font-semibold text-dark-on-surface-variant mt-0.5">
                   {expandedCaption ? 'Less' : 'More'}
                 </Text>
               </Pressable>
@@ -476,9 +501,11 @@ function ReelSlide({
           </View>
         ) : null}
 
-        <View className="flex-row items-center gap-1.5 opacity-80">
-          <Eye size={12} color="#e4e4e7" />
-          <Text className="text-[11px] text-zinc-200">{item.viewCount} views</Text>
+        <View className="flex-row items-center gap-2 px-3 py-1.5 rounded-full bg-dark-surface-dim/70 self-start max-w-full">
+          <Music size={13} color={SHARED_COLORS.storyUnviewed} />
+          <Text className="font-mono text-xs text-dark-on-surface shrink" numberOfLines={1}>
+            {item.author?.name || `@${item.author?.username || 'creator'}`} — Original Audio
+          </Text>
         </View>
       </View>
 
@@ -799,16 +826,20 @@ export function ReelsViewer({ mode, initialReelId, initialUserId }: ReelsViewerP
           className="absolute left-4 right-4 z-20 flex-row items-center justify-between gap-2"
         >
         {mode === 'detail' ? (
-          <Pressable
-            onPress={handleBack}
-            accessibilityLabel="Go back"
-            className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/55 border border-white/15"
-          >
-            <ArrowLeft size={16} color="#ffffff" />
-            <Text className="text-xs font-semibold text-white">Back</Text>
-          </Pressable>
+          <View className="flex-row items-center gap-2">
+            <Pressable
+              onPress={handleBack}
+              accessibilityLabel="Go back"
+              className="w-10 h-10 rounded-full bg-dark-surface-dim/70 items-center justify-center"
+            >
+              <ArrowLeft size={18} color={PALETTES.dark.onSurface} />
+            </Pressable>
+            <View className="px-3 py-1.5 rounded-full bg-dark-surface-dim/70">
+              <Text className="text-xs font-semibold text-dark-on-surface">Reel Detail</Text>
+            </View>
+          </View>
         ) : (
-          <View className="flex-row items-center rounded-full bg-black/55 border border-white/15 p-0.5">
+          <View className="flex-row items-center rounded-full bg-dark-surface-dim/70 p-0.5">
             {(
               [
                 { key: 'for_you', label: 'For you' },
@@ -829,11 +860,11 @@ export function ReelsViewer({ mode, initialReelId, initialUserId }: ReelsViewerP
                       listRef.current?.scrollToOffset({ offset: 0, animated: false });
                     });
                   }}
-                  className={`px-3.5 py-1.5 rounded-full ${active ? 'bg-white' : ''}`}
+                  className={`px-3.5 py-1.5 rounded-full ${active ? 'bg-dark-primary' : ''}`}
                 >
                   <Text
                     className={`text-xs font-semibold ${
-                      active ? 'text-zinc-950' : 'text-white/80'
+                      active ? 'text-dark-on-primary' : 'text-dark-on-surface-variant'
                     }`}
                   >
                     {label}
@@ -846,10 +877,10 @@ export function ReelsViewer({ mode, initialReelId, initialUserId }: ReelsViewerP
 
         <Pressable
           onPress={() => setUploadModalOpen(true)}
-          className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 border border-white/20"
+          className="flex-row items-center gap-1.5 px-3.5 py-2 rounded-full bg-dark-surface-dim/70"
         >
-          <Plus size={16} color="#ffffff" />
-          <Text className="text-xs font-semibold text-white">Create</Text>
+          <Plus size={16} color={PALETTES.dark.onSurface} />
+          <Text className="text-xs font-semibold text-dark-on-surface">Create</Text>
         </Pressable>
       </View>
 
