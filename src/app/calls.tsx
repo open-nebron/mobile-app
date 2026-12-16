@@ -1,6 +1,5 @@
 import * as React from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -9,12 +8,11 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { format, formatDistanceToNow, isToday, isYesterday } from 'date-fns';
+import { format, isToday, isYesterday } from 'date-fns';
 import {
   ArrowLeft,
   MessageSquare,
   Phone,
-  PhoneCall,
   PhoneIncoming,
   PhoneMissed,
   PhoneOff,
@@ -34,6 +32,7 @@ import {
 } from '@/lib/voice-api';
 import { useAuthStore } from '@/stores/auth-store';
 import { useCallStore } from '@/stores/call-store';
+import { useAppTheme } from '@/lib/theme';
 
 type CallListItem =
   | { type: 'header'; id: string; label: string }
@@ -48,6 +47,7 @@ function CallHistoryRow({
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const { palette, shared } = useAppTheme();
   const isOutgoing = call.callerId === currentUserId;
   const peerId = isOutgoing ? call.calleeId : call.callerId;
 
@@ -66,25 +66,31 @@ function CallHistoryRow({
   );
 
   let statusLabel = 'Completed';
-  let statusColor = '#a1a1aa';
+  let statusColor = palette.onSurfaceVariant;
+  let isMissed = false;
   let statusIcon = isOutgoing ? (
-    <PhoneOutgoing size={14} color="#10b981" />
+    <PhoneOutgoing size={13} color={shared.storyUnviewed} />
   ) : (
-    <PhoneIncoming size={14} color="#3b82f6" />
+    <PhoneIncoming size={13} color={shared.storyUnviewed} />
   );
+
+  if (isOutgoing && wasAccepted) {
+    statusColor = shared.storyUnviewed;
+  }
 
   if (!wasAccepted) {
     if (call.state === 'missed' || call.state === 'timed_out') {
+      isMissed = true;
       statusLabel = 'Missed';
-      statusColor = '#ef4444';
-      statusIcon = <PhoneMissed size={14} color="#ef4444" />;
+      statusColor = palette.error;
+      statusIcon = <PhoneMissed size={13} color={palette.error} />;
     } else if (call.state === 'rejected' || call.state === 'cancelled') {
       statusLabel = isOutgoing ? 'Cancelled' : 'Declined';
-      statusColor = '#a1a1aa';
-      statusIcon = <PhoneOff size={14} color="#a1a1aa" />;
+      statusColor = palette.onSurfaceVariant;
+      statusIcon = <PhoneOff size={13} color={palette.onSurfaceVariant} />;
     } else if (call.state === 'ringing') {
       statusLabel = 'Ringing';
-      statusColor = '#3b82f6';
+      statusColor = shared.infoBlue;
     } else {
       statusLabel = call.state;
     }
@@ -95,7 +101,11 @@ function CallHistoryRow({
   let timeText = call.startedAt;
   try {
     const dt = new Date(call.startedAt);
-    timeText = `${format(dt, 'h:mm a')} · ${formatDistanceToNow(dt, { addSuffix: true })}`;
+    timeText = isToday(dt)
+      ? format(dt, 'h:mm a')
+      : isYesterday(dt)
+        ? 'Yesterday'
+        : format(dt, 'MMM d');
   } catch {
     // Fallback to ISO timestamp
   }
@@ -115,46 +125,46 @@ function CallHistoryRow({
   return (
     <Pressable
       onPress={() => router.push(`/users/${peerId}` as never)}
-      className="flex-row items-center justify-between gap-3 rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-3.5 active:opacity-80"
+      className="flex-row items-center justify-between gap-3 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 active:opacity-80"
     >
       <View className="flex-row items-center gap-3 flex-1 min-w-0">
         <Avatar uri={peer?.avatarUrl} name={displayName} size="md" />
         <View className="flex-1 min-w-0">
           <View className="flex-row items-center gap-1.5">
             <Text
-              className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 shrink"
+              style={isMissed ? { color: palette.error } : undefined}
+              className={`text-sm font-semibold shrink ${
+                isMissed ? '' : 'text-light-on-surface dark:text-dark-on-surface'
+              }`}
               numberOfLines={1}
             >
               {displayName}
             </Text>
-            {call.mode === 'video' ? <Video size={13} color="#a1a1aa" /> : null}
+            {call.mode === 'video' ? <Video size={13} color={palette.onSurfaceVariant} /> : null}
           </View>
-          <View className="flex-row items-center gap-1.5 mt-0.5">
+          <View className="flex-row items-center gap-1 mt-0.5">
             {statusIcon}
-            <Text className="text-xs font-medium" style={{ color: statusColor }}>
-              {isOutgoing ? 'Outgoing' : 'Incoming'} · {statusLabel}
+            <Text className="font-mono text-xs shrink" style={{ color: statusColor }} numberOfLines={1}>
+              {isMissed ? `Missed · ${timeText}` : `${isOutgoing ? 'Outgoing' : 'Incoming'} · ${statusLabel} · ${timeText}`}
             </Text>
           </View>
-          <Text className="text-[11px] text-zinc-500 mt-0.5" numberOfLines={1}>
-            {timeText}
-          </Text>
         </View>
       </View>
 
-      <View className="flex-row items-center gap-2">
+      <View className="flex-row items-center gap-1.5">
         <Pressable
           onPress={() => void handleCallBack('audio')}
-          className="w-9 h-9 rounded-full bg-zinc-200/80 dark:bg-zinc-800 items-center justify-center"
+          className="w-9 h-9 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center active:opacity-80"
           accessibilityLabel={`Voice call ${displayName}`}
         >
-          <PhoneCall size={15} color="#a1a1aa" />
+          <Phone size={16} color={shared.storyUnviewed} />
         </Pressable>
         <Pressable
           onPress={() => void handleCallBack('video')}
-          className="w-9 h-9 rounded-full bg-zinc-200/80 dark:bg-zinc-800 items-center justify-center"
+          className="w-9 h-9 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center active:opacity-80"
           accessibilityLabel={`Video call ${displayName}`}
         >
-          <Video size={15} color="#a1a1aa" />
+          <Video size={16} color={palette.onSurface} />
         </Pressable>
       </View>
     </Pressable>
@@ -163,6 +173,7 @@ function CallHistoryRow({
 
 export default function CallsScreen() {
   const router = useRouter();
+  const { palette, shared } = useAppTheme();
   const currentUserId = useAuthStore((s) => s.user?.userId || '');
 
   const callsQuery = useQuery({
@@ -201,41 +212,45 @@ export default function CallsScreen() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <View className="h-14 px-4 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
+      <View className="px-4 py-3 bg-light-background dark:bg-dark-background flex-row items-center justify-between">
         <View className="flex-row items-center gap-3">
-          <Pressable onPress={() => router.back()} className="p-1.5 -ml-1.5">
-            <ArrowLeft size={20} color="#71717a" />
+          <Pressable
+            onPress={() => router.back()}
+            className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center active:opacity-80"
+          >
+            <ArrowLeft size={18} color={palette.onSurface} />
           </Pressable>
-          <View>
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              Voice & Video Calls
-            </Text>
-            <Text className="text-[11px] text-zinc-500">Recent call history</Text>
-          </View>
+          <Text className="text-[17px] font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+            Calls
+          </Text>
         </View>
         <Pressable
           onPress={() => router.push('/(tabs)/chat' as never)}
-          className="flex-row items-center gap-1.5 rounded-full bg-zinc-100 dark:bg-zinc-900 px-3 py-1.5"
+          className="flex-row items-center gap-1.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-1.5 active:opacity-80"
         >
-          <MessageSquare size={14} color="#a1a1aa" />
-          <Text className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+          <MessageSquare size={14} color={palette.onSurfaceVariant} />
+          <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
             Messages
           </Text>
         </Pressable>
       </View>
 
       {callsQuery.isLoading ? (
-        <CardListSkeleton count={5} />
+        <View className="px-4 pt-2">
+          <CardListSkeleton count={5} />
+        </View>
       ) : callsQuery.isError ? (
         <View className="flex-1 items-center justify-center px-6 gap-3">
-          <Text className="text-sm font-medium text-red-500">
+          <Text style={{ color: palette.error }} className="text-sm font-medium">
             Failed to load call history.
           </Text>
           <Pressable
             onPress={() => void callsQuery.refetch()}
-            className="rounded-xl bg-zinc-200 dark:bg-zinc-800 px-4 py-2"
+            className="rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high px-4 py-2 active:opacity-80"
           >
-            <Text className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Retry</Text>
+            <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+              Retry
+            </Text>
           </Pressable>
         </View>
       ) : (
@@ -246,26 +261,27 @@ export default function CallsScreen() {
             <RefreshControl
               refreshing={callsQuery.isRefetching}
               onRefresh={() => void callsQuery.refetch()}
-              tintColor="#71717a"
+              tintColor={palette.onSurfaceVariant}
             />
           }
-          contentContainerClassName="px-4 pt-3 pb-10 gap-2.5"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 40, gap: 10 }}
           ListEmptyComponent={
-            <View className="py-20 items-center gap-2.5 px-6">
-              <View className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-900 items-center justify-center">
-                <Phone size={22} color="#71717a" />
+            <View className="mt-2 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 items-center gap-2.5">
+              <View className="w-11 h-11 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high items-center justify-center">
+                <Phone size={20} color={shared.storyUnviewed} />
               </View>
-              <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <Text className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
                 No calls yet
               </Text>
-              <Text className="text-xs text-zinc-500 text-center">
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center leading-4">
                 Start a real-time call with any contact directly from a 1:1 conversation.
               </Text>
               <Pressable
                 onPress={() => router.push('/(tabs)/chat' as never)}
-                className="mt-2 rounded-full bg-zinc-900 dark:bg-zinc-100 px-4 py-2"
+                style={{ backgroundColor: shared.storyUnviewed }}
+                className="mt-1 rounded-full px-4 py-2 active:opacity-85"
               >
-                <Text className="text-xs font-semibold text-white dark:text-zinc-950">
+                <Text className="text-xs font-semibold text-dark-on-primary">
                   Start a Conversation
                 </Text>
               </Pressable>
@@ -273,7 +289,7 @@ export default function CallsScreen() {
           }
           renderItem={({ item }) =>
             item.type === 'header' ? (
-              <Text className="mt-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              <Text className="mt-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {item.label}
               </Text>
             ) : (
