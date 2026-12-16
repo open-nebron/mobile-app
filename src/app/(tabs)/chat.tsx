@@ -46,6 +46,7 @@ import { socialApi } from '@/lib/social-api';
 import { ApiError } from '@/lib/api-client';
 import { useProfile } from '@/hooks/useProfile';
 import { useConversationDisplay } from '@/hooks/useUser';
+import { useAppTheme } from '@/lib/theme';
 import { useChatPrefsStore } from '@/stores/chat-store';
 import type { Conversation, SearchMessageResult, UserFollowItem, UserProfile } from '@/types';
 
@@ -80,6 +81,7 @@ function ConversationListRow({
   onPress: () => void;
   onLongPress: () => void;
 }) {
+  const { palette, shared } = useAppTheme();
   const { isDirect, title, avatarUrl, verified, peerId } = useConversationDisplay(item);
   const timeLabel = formatConversationTime(item.lastMessageAt);
   const snippet = formatConversationSnippet(item);
@@ -102,18 +104,21 @@ function ConversationListRow({
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
-      className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 active:bg-zinc-100 dark:active:bg-zinc-900"
+      className="mx-4 mb-2 rounded-lg p-3 bg-light-surface-container-low dark:bg-dark-surface-container-low flex-row items-center justify-between gap-3 active:bg-light-surface-container dark:active:bg-dark-surface-container"
     >
       <View className="relative">
         {item.kind === 'group' ? (
-          <View className="w-12 h-12 rounded-full bg-zinc-200 dark:bg-zinc-800 items-center justify-center">
-            <Users size={20} color="#71717a" />
+          <View className="w-12 h-12 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center">
+            <Users size={20} color={palette.onSurfaceVariant} />
           </View>
         ) : (
           <Avatar uri={avatarUrl} name={title} size="md" />
         )}
         {isOnline && (
-          <View className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-zinc-950" />
+          <View
+            style={{ backgroundColor: shared.storyUnviewed }}
+            className="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-light-surface dark:border-dark-surface"
+          />
         )}
       </View>
 
@@ -121,32 +126,40 @@ function ConversationListRow({
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row items-center gap-1.5 flex-1 min-w-0">
             <Text
-              className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+              className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface shrink"
               numberOfLines={1}
             >
               {title}
             </Text>
-            {verified && <BadgeCheck size={13} color="#3b82f6" />}
-            {isPinned && <Pin size={11} color="#71717a" />}
-            {isMuted && <BellOff size={11} color="#71717a" />}
-            {item.lastMessage?.encrypted && <Lock size={11} color="#10b981" />}
+            {verified && <BadgeCheck size={14} color={shared.infoBlue} />}
+            {isPinned && <Pin size={11} color={palette.onSurfaceVariant} />}
+            {isMuted && <BellOff size={11} color={palette.onSurfaceVariant} />}
+            {item.lastMessage?.encrypted && (
+              <Lock size={11} color={palette.onSurfaceVariant} />
+            )}
           </View>
           {Boolean(timeLabel) && (
-            <Text className="text-[11px] text-zinc-500">{timeLabel}</Text>
+            <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {timeLabel}
+            </Text>
           )}
         </View>
 
-        <View className="flex-row items-center justify-between gap-2 mt-0.5">
+        <View className="flex-row items-center justify-between gap-2 mt-1">
           {isTyping ? (
-            <Text className="text-xs font-medium text-emerald-500 flex-1" numberOfLines={1}>
+            <Text
+              style={{ color: palette.secondary }}
+              className="text-xs font-semibold flex-1"
+              numberOfLines={1}
+            >
               typing...
             </Text>
           ) : (
             <Text
               className={`text-xs flex-1 ${
                 unreadCount > 0
-                  ? 'text-zinc-900 dark:text-zinc-100 font-semibold'
-                  : 'text-zinc-500'
+                  ? 'text-light-on-surface dark:text-dark-on-surface font-semibold'
+                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
               }`}
               numberOfLines={1}
             >
@@ -155,14 +168,20 @@ function ConversationListRow({
           )}
 
           {isPending ? (
-            <View className="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800">
-              <Text className="text-[10px] font-medium text-zinc-600 dark:text-zinc-400">
+            <View className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container">
+              <Text className="text-[10px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Awaiting response
               </Text>
             </View>
           ) : unreadCount > 0 ? (
-            <View className="min-w-5 h-5 px-1.5 rounded-full bg-zinc-900 dark:bg-zinc-100 items-center justify-center">
-              <Text className="text-[10px] font-bold text-white dark:text-zinc-950">
+            <View
+              style={{ backgroundColor: shared.infoBlue }}
+              className="min-w-5 h-5 px-1.5 rounded-full items-center justify-center"
+            >
+              <Text
+                style={{ color: shared.onInfoBlue }}
+                className="text-[10px] font-mono font-bold"
+              >
                 {unreadCount > 99 ? '99+' : unreadCount}
               </Text>
             </View>
@@ -174,6 +193,7 @@ function ConversationListRow({
 }
 
 export default function ChatTabScreen() {
+  const { palette, shared } = useAppTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -407,56 +427,56 @@ export default function ChatTabScreen() {
   const requestsCount = requestsQuery.data?.length ?? 0;
 
   return (
-    <Screen edges={['top', 'left', 'right']}>
-      {/* Header matching Web ConversationList */}
-      <View className="h-14 px-4 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
-        <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+    <Screen edges={['top', 'left', 'right']} className="bg-light-surface dark:bg-dark-surface">
+      {/* Top Header */}
+      <View className="px-4 pt-2 pb-2 bg-light-surface dark:bg-dark-surface flex-row items-center justify-between">
+        <Text className="text-2xl font-bold text-light-on-surface dark:text-dark-on-surface">
           Messages
         </Text>
-        <View className="flex-row items-center gap-2">
+        <View className="flex-row items-center gap-0.5 bg-light-surface-container dark:bg-dark-surface-container rounded-full p-1">
           <Pressable
             onPress={() => setGlobalSearchOpen(true)}
-            className="p-2 active:opacity-70"
+            className="w-9 h-9 rounded-full items-center justify-center active:opacity-70"
             accessibilityLabel="Search messages"
           >
-            <Search size={19} color="#a1a1aa" />
+            <Search size={18} color={palette.onSurfaceVariant} />
           </Pressable>
           <Pressable
             onPress={() => setHeaderMenuOpen(true)}
-            className="p-2 active:opacity-70"
+            className="w-9 h-9 rounded-full items-center justify-center active:opacity-70"
             accessibilityLabel="Chat options"
           >
-            <MoreHorizontal size={19} color="#a1a1aa" />
+            <MoreHorizontal size={18} color={palette.onSurfaceVariant} />
           </Pressable>
           <Pressable
             onPress={() => setNewChatOpen(true)}
-            className="p-2 active:opacity-70"
+            className="w-9 h-9 rounded-full bg-light-primary dark:bg-dark-primary items-center justify-center active:opacity-80"
             accessibilityLabel="New conversation"
           >
-            <Plus size={20} color="#10b981" />
+            <Plus size={18} color={palette.onPrimary} />
           </Pressable>
         </View>
       </View>
 
-      {/* Search + Web-style 3-tab Segmented Switch + Message Requests Banner */}
-      <View className="px-4 py-2.5 bg-white dark:bg-zinc-950 gap-2.5">
-        <View className="flex-row items-center gap-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 px-3 py-2">
-          <Search size={16} color="#71717a" />
+      {/* Search + 3-Way Segmented Switch + Message Requests Banner */}
+      <View className="px-4 pt-1 pb-3 bg-light-surface dark:bg-dark-surface gap-3">
+        <View className="flex-row items-center gap-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container px-3.5 py-2">
+          <Search size={16} color={palette.onSurfaceVariant} />
           <TextInput
             value={search}
             onChangeText={setSearch}
             placeholder="Search conversations..."
-            placeholderTextColor="#71717a"
-            className="flex-1 text-sm text-zinc-900 dark:text-zinc-100"
+            placeholderTextColor={palette.onSurfaceVariant}
+            className="flex-1 text-sm text-light-on-surface dark:text-dark-on-surface py-0"
           />
           {search.length > 0 && (
             <Pressable onPress={() => setSearch('')}>
-              <X size={15} color="#71717a" />
+              <X size={15} color={palette.onSurfaceVariant} />
             </Pressable>
           )}
         </View>
 
-        <View className="flex-row p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900">
+        <View className="flex-row p-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container gap-1">
           {([
             { key: 'all', label: 'All' },
             { key: 'direct', label: 'Direct' },
@@ -467,15 +487,15 @@ export default function ChatTabScreen() {
               <Pressable
                 key={tab.key}
                 onPress={() => setFilter(tab.key)}
-                className={`flex-1 py-1.5 rounded-lg items-center ${
-                  active ? 'bg-white dark:bg-zinc-950' : ''
+                className={`flex-1 py-1.5 rounded-full items-center ${
+                  active ? 'bg-light-primary dark:bg-dark-primary' : ''
                 }`}
               >
                 <Text
                   className={`text-xs font-semibold ${
                     active
-                      ? 'text-zinc-900 dark:text-zinc-100'
-                      : 'text-zinc-500'
+                      ? 'text-light-on-primary dark:text-dark-on-primary'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                   }`}
                 >
                   {tab.label}
@@ -488,16 +508,25 @@ export default function ChatTabScreen() {
         {requestsCount > 0 && (
           <Pressable
             onPress={() => router.push('/chat/requests' as never)}
-            className="flex-row items-center justify-between rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-2"
+            style={{ backgroundColor: shared.infoBlue }}
+            className="flex-row items-center justify-between rounded-lg px-4 py-3 active:opacity-90"
           >
-            <View className="flex-row items-center gap-2">
-              <Inbox size={15} color="#3b82f6" />
-              <Text className="text-xs font-semibold text-blue-600 dark:text-blue-400">
-                Message requests
+            <View className="flex-row items-center gap-2.5">
+              <Inbox size={18} color={shared.onInfoBlue} />
+              <Text
+                style={{ color: shared.onInfoBlue }}
+                className="text-sm font-semibold"
+              >
+                Message Requests
               </Text>
             </View>
-            <View className="px-2 py-0.5 rounded-full bg-blue-500">
-              <Text className="text-[11px] font-bold text-white">{requestsCount}</Text>
+            <View className="px-2.5 py-0.5 rounded-full bg-black/25">
+              <Text
+                style={{ color: shared.onInfoBlue }}
+                className="text-xs font-mono font-bold"
+              >
+                {requestsCount}
+              </Text>
             </View>
           </Pressable>
         )}
@@ -506,6 +535,7 @@ export default function ChatTabScreen() {
       <FlatList
         data={listData}
         keyExtractor={(item) => item.id}
+        contentContainerStyle={{ paddingTop: 2, paddingBottom: 100 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         windowSize={7}
@@ -524,10 +554,10 @@ export default function ChatTabScreen() {
             <CardListSkeleton count={6} />
           ) : (
             <View className="py-16 px-6 items-center gap-3">
-              <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <Text className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
                 {search.trim() ? 'No matching conversations' : 'No conversations yet'}
               </Text>
-              <Text className="text-xs text-zinc-500 text-center">
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
                 {search.trim()
                   ? 'Try a different name or keyword.'
                   : 'No conversations yet — start a chat or create a group.'}
@@ -561,18 +591,21 @@ export default function ChatTabScreen() {
         animationType="slide"
         onRequestClose={() => setNewChatOpen(false)}
       >
-        <KeyboardShiftView mode="modal" className="bg-zinc-50 dark:bg-zinc-950">
-          <View className="pt-12 pb-3 px-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              New Conversation
+        <KeyboardShiftView mode="modal" className="bg-light-surface dark:bg-dark-surface">
+          <View className="pt-12 pb-3 px-4 border-b border-light-outline-variant/40 dark:border-dark-outline-variant/40 bg-light-surface dark:bg-dark-surface flex-row items-center justify-between">
+            <Text className="text-base font-bold text-light-on-surface dark:text-dark-on-surface">
+              New conversation
             </Text>
-            <Pressable onPress={() => setNewChatOpen(false)} className="p-1">
-              <X size={20} color="#71717a" />
+            <Pressable
+              onPress={() => setNewChatOpen(false)}
+              className="w-8 h-8 rounded-full items-center justify-center"
+            >
+              <X size={19} color={palette.onSurfaceVariant} />
             </Pressable>
           </View>
 
           <View className="p-4 gap-3 flex-1">
-            <View className="flex-row gap-2">
+            <View className="flex-row p-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low gap-1">
               {([
                 { key: 'dm', label: 'Direct' },
                 { key: 'group', label: 'New Group' },
@@ -581,17 +614,17 @@ export default function ChatTabScreen() {
                 <Pressable
                   key={m.key}
                   onPress={() => setNewMode(m.key)}
-                  className={`flex-1 py-2 rounded-xl border items-center ${
+                  className={`flex-1 py-1.5 rounded-full items-center ${
                     newMode === m.key
-                      ? 'bg-zinc-900 dark:bg-zinc-100 border-zinc-900 dark:border-zinc-100'
-                      : 'border-zinc-300 dark:border-zinc-800'
+                      ? 'bg-light-primary dark:bg-dark-primary'
+                      : ''
                   }`}
                 >
                   <Text
                     className={`text-xs font-semibold ${
                       newMode === m.key
-                        ? 'text-white dark:text-zinc-950'
-                        : 'text-zinc-600 dark:text-zinc-400'
+                        ? 'text-light-on-primary dark:text-dark-on-primary'
+                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                     }`}
                   >
                     {m.label}
