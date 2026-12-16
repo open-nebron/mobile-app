@@ -1,6 +1,7 @@
 import * as React from 'react';
-import { useColorScheme, View, type ViewProps } from 'react-native';
+import { View, type ViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAppTheme } from '@/lib/theme';
 import { useCallStore } from '@/stores/call-store';
 import { KeyboardShiftView } from './KeyboardShiftView';
 
@@ -19,8 +20,8 @@ export function Screen({
   style,
   ...props
 }: ScreenProps) {
-  const isDark = useColorScheme() === 'dark';
-  const bg = isDark ? '#09090b' : '#fafafa';
+  const { palette } = useAppTheme();
+  const bg = palette.surface;
   const hasTopCallBanner = useCallStore(
     (s) => s.minimized && (s.callState.kind === 'active' || Boolean(s.activeVoice))
   );
@@ -32,7 +33,7 @@ export function Screen({
   const content = (
     <View
       style={[{ flex: 1, backgroundColor: bg }, style]}
-      className={`flex-1 bg-zinc-50 dark:bg-zinc-950 ${className}`}
+      className={`flex-1 bg-light-surface dark:bg-dark-surface ${className}`}
       {...props}
     >
       {children}
@@ -43,7 +44,7 @@ export function Screen({
     <SafeAreaView
       edges={resolvedEdges}
       style={{ flex: 1, backgroundColor: bg }}
-      className="flex-1 bg-zinc-50 dark:bg-zinc-950"
+      className="flex-1 bg-light-surface dark:bg-dark-surface"
     >
       {keyboardAvoiding ? (
         <KeyboardShiftView mode="screen">{content}</KeyboardShiftView>
