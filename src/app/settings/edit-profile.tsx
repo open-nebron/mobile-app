@@ -17,9 +17,11 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { profileApi } from '@/lib/profile-api';
+import { useAppTheme } from '@/lib/theme';
 import { useProfile } from '@/hooks/useProfile';
 
 export default function EditProfileScreen() {
+  const { palette, shared } = useAppTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -139,20 +141,32 @@ export default function EditProfileScreen() {
   }
 
   return (
-    <Screen keyboardAvoiding edges={['top', 'bottom']}>
-      <View className="flex-row items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
-        <View className="flex-row items-center gap-3">
-          <Pressable onPress={() => router.back()} className="p-1">
-            <ArrowLeft size={20} color="#71717a" />
+    <Screen keyboardAvoiding edges={['top', 'bottom']} className="bg-light-surface dark:bg-dark-surface">
+      {/* TOP BAR */}
+      <View className="flex-row items-center justify-between px-4 py-2.5 bg-light-surface dark:bg-dark-surface">
+        <View className="flex-row items-center gap-2.5">
+          <Pressable
+            onPress={() => router.back()}
+            className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center"
+            accessibilityLabel="Back to Settings"
+          >
+            <ArrowLeft size={18} color={palette.onSurface} />
           </Pressable>
-          <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Edit Profile</Text>
+          <Text className="text-lg font-bold text-light-on-surface dark:text-dark-on-surface">
+            Profile & Handle
+          </Text>
         </View>
-        <Button
-          size="sm"
-          title={saveMutation.isPending ? 'Saving...' : 'Save'}
+        <Pressable
           disabled={saveMutation.isPending}
           onPress={() => saveMutation.mutate()}
-        />
+          className={`px-4 py-1.5 rounded-full bg-light-primary dark:bg-dark-primary ${
+            saveMutation.isPending ? 'opacity-60' : 'active:opacity-85'
+          }`}
+        >
+          <Text className="text-xs font-semibold text-light-on-primary dark:text-dark-on-primary">
+            {saveMutation.isPending ? 'Saving...' : 'Save'}
+          </Text>
+        </Pressable>
       </View>
 
       <ScrollView
@@ -162,120 +176,152 @@ export default function EditProfileScreen() {
         keyboardDismissMode="on-drag"
       >
         {/* Banner Uploader */}
-        <View className="h-32 bg-zinc-200 dark:bg-zinc-900 relative">
+        <View className="h-32 bg-light-surface-container dark:bg-dark-surface-container relative">
           {profile.bannerUrl ? (
             <Image source={{ uri: profile.bannerUrl }} className="w-full h-full" resizeMode="cover" />
           ) : null}
-          <View className="absolute bottom-2.5 right-3 flex-row gap-2">
+          <View className="absolute inset-0 bg-black/35 flex-row items-center justify-center gap-2">
+            <Pressable
+              disabled={uploadingBanner}
+              onPress={() => {
+                void handlePickBanner();
+              }}
+              className="px-3.5 py-1.5 rounded-full bg-light-surface-container/90 dark:bg-dark-surface-container/90 flex-row items-center gap-1.5"
+            >
+              {uploadingBanner ? (
+                <ActivityIndicator size="small" color={palette.onSurface} />
+              ) : (
+                <Camera size={13} color={palette.onSurface} />
+              )}
+              <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                {profile.bannerUrl ? 'Change Banner' : 'Add Banner'}
+              </Text>
+            </Pressable>
             {profile.bannerUrl ? (
               <Pressable
                 disabled={uploadingBanner}
                 onPress={() => {
                   void handleRemoveBanner();
                 }}
-                className="h-8 px-2.5 rounded-full bg-black/70 flex-row items-center gap-1"
+                className="px-3 py-1.5 rounded-full bg-light-error-container/90 dark:bg-dark-error-container/90 flex-row items-center gap-1"
               >
-                <Trash2 size={13} color="#f87171" />
-                <Text className="text-xs font-semibold text-white">Remove</Text>
+                <Trash2 size={12} color={palette.onErrorContainer} />
+                <Text className="text-xs font-semibold text-light-on-error-container dark:text-dark-on-error-container">
+                  Remove
+                </Text>
               </Pressable>
             ) : null}
-            <Pressable
-              disabled={uploadingBanner}
-              onPress={() => {
-                void handlePickBanner();
-              }}
-              className="h-8 px-3 rounded-full bg-black/70 flex-row items-center gap-1.5"
-            >
-              {uploadingBanner ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <ImagePlus size={13} color="#ffffff" />
-              )}
-              <Text className="text-xs font-semibold text-white">Banner</Text>
-            </Pressable>
           </View>
         </View>
 
-        <View className="px-4 -mt-9 mb-5 items-start">
+        {/* Avatar Uploader */}
+        <View className="px-4 -mt-10 mb-5 flex-row items-end gap-3">
           <Pressable
             onPress={() => {
               void handlePickAvatar();
             }}
             disabled={uploadingAvatar}
-            className="relative rounded-full p-1 bg-white dark:bg-zinc-950"
+            className="relative rounded-full p-1 bg-light-surface dark:bg-dark-surface"
           >
             <Avatar uri={profile.avatarUrl} name={name || username} size="xl" />
-            <View className="absolute bottom-0 right-0 h-8 w-8 items-center justify-center rounded-full bg-zinc-900 dark:bg-zinc-100 border-2 border-white dark:border-zinc-950">
+            <View className="absolute bottom-0 right-0 h-7 w-7 items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary border-2 border-light-surface dark:border-dark-surface">
               {uploadingAvatar ? (
-                <ActivityIndicator size="small" />
+                <ActivityIndicator size="small" color={palette.onPrimary} />
               ) : (
-                <Camera size={14} color="#71717a" />
+                <Camera size={13} color={palette.onPrimary} />
               )}
             </View>
           </Pressable>
+          <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant pb-2 flex-1">
+            Tap avatar to upload a new photo
+          </Text>
         </View>
 
-        <View className="px-4">
-          <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-            Display Name
-          </Text>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder="Your name"
-            placeholderTextColor="#71717a"
-            className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-4"
-          />
+        <View className="px-4 gap-4">
+          <View className="gap-1.5">
+            <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Display Name
+            </Text>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              placeholder="Your name"
+              placeholderTextColor={palette.onSurfaceVariant}
+              className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low px-3.5 py-3 text-sm text-light-on-surface dark:text-dark-on-surface"
+            />
+          </View>
 
-          <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-            Username
-          </Text>
-          <TextInput
-            value={username}
-            onChangeText={setUsername}
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="username"
-            placeholderTextColor="#71717a"
-            className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-4"
-          />
+          <View className="gap-1.5">
+            <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Username
+            </Text>
+            <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low px-3.5 py-3 flex-row items-center gap-1">
+              <Text className="text-sm font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                @
+              </Text>
+              <TextInput
+                value={username}
+                onChangeText={setUsername}
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder="username"
+                placeholderTextColor={palette.onSurfaceVariant}
+                className="flex-1 text-sm font-mono text-light-on-surface dark:text-dark-on-surface py-0"
+              />
+            </View>
+          </View>
 
-          <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">Bio</Text>
-          <TextInput
-            value={bio}
-            onChangeText={setBio}
-            multiline
-            textAlignVertical="top"
-            placeholder="Short bio shown on your profile header..."
-            placeholderTextColor="#71717a"
-            className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-4 min-h-[80px]"
-          />
+          <View className="gap-1.5">
+            <View className="flex-row items-center justify-between">
+              <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Bio
+              </Text>
+              <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {bio.length} / 160
+              </Text>
+            </View>
+            <TextInput
+              value={bio}
+              onChangeText={setBio}
+              multiline
+              maxLength={160}
+              textAlignVertical="top"
+              placeholder="Short bio shown on your profile header..."
+              placeholderTextColor={palette.onSurfaceVariant}
+              className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low px-3.5 py-3 text-sm text-light-on-surface dark:text-dark-on-surface min-h-[84px]"
+            />
+          </View>
 
-          <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-            About (Extended)
-          </Text>
-          <TextInput
-            value={about}
-            onChangeText={setAbout}
-            multiline
-            textAlignVertical="top"
-            placeholder="Tell people more on your About tab..."
-            placeholderTextColor="#71717a"
-            className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-4 min-h-[96px]"
-          />
+          <View className="gap-1.5">
+            <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              About
+            </Text>
+            <TextInput
+              value={about}
+              onChangeText={setAbout}
+              multiline
+              textAlignVertical="top"
+              placeholder="Add extended details for your About tab..."
+              placeholderTextColor={palette.onSurfaceVariant}
+              className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low px-3.5 py-3 text-sm text-light-on-surface dark:text-dark-on-surface min-h-[96px]"
+            />
+          </View>
 
-          <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-            Website / Link
-          </Text>
-          <TextInput
-            value={link}
-            onChangeText={setLink}
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="https://..."
-            placeholderTextColor="#71717a"
-            className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
-          />
+          <View className="gap-1.5">
+            <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Website Link
+            </Text>
+            <TextInput
+              value={link}
+              onChangeText={setLink}
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder="https://..."
+              placeholderTextColor={palette.onSurfaceVariant}
+              style={{ color: shared.storyUnviewed }}
+              className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low px-3.5 py-3 text-sm"
+            />
+          </View>
         </View>
       </ScrollView>
     </Screen>
