@@ -1,17 +1,18 @@
 import * as React from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, UserPlus, X } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
-import { Button } from '@/components/ui/Button';
 import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { exploreApi } from '@/lib/explore-api';
+import { useAppTheme } from '@/lib/theme';
 
 export default function NotificationsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { palette, shared } = useAppTheme();
 
   const requestsQuery = useQuery({
     queryKey: ['incoming-follow-requests'],
@@ -21,36 +22,58 @@ export default function NotificationsScreen() {
   const requests = requestsQuery.data?.data || [];
 
   return (
-    <Screen edges={['top', 'left', 'right']}>
-      <View className="h-14 px-4 bg-white dark:bg-zinc-950 flex-row items-center gap-3">
-        <Pressable onPress={() => router.back()} className="p-1.5 -ml-1.5">
-          <ArrowLeft size={20} color="#71717a" />
+    <Screen edges={['top', 'left', 'right', 'bottom']}>
+      <View className="px-4 py-3 bg-light-background dark:bg-dark-background flex-row items-center gap-3">
+        <Pressable
+          onPress={() => router.back()}
+          className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center active:opacity-80"
+        >
+          <ArrowLeft size={18} color={palette.onSurface} />
         </Pressable>
-        <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-          Activity & Follow Requests
+        <Text className="text-[17px] font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+          Activity
         </Text>
       </View>
 
       {requestsQuery.isLoading ? (
-        <CardListSkeleton count={5} />
+        <View className="px-4 pt-2">
+          <CardListSkeleton count={5} />
+        </View>
       ) : (
         <FlatList
           data={requests}
           keyExtractor={(item) => item.id}
-          contentContainerClassName="p-4 gap-3"
-          ListEmptyComponent={
-            <View className="py-16 items-center gap-2">
-              <UserPlus size={28} color="#71717a" />
-              <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                You're all caught up
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 40, gap: 10 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={requestsQuery.isRefetching}
+              onRefresh={() => {
+                void requestsQuery.refetch();
+              }}
+            />
+          }
+          ListHeaderComponent={
+            requests.length > 0 ? (
+              <Text className="px-1 text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant mb-0.5">
+                Incoming Follow Requests
               </Text>
-              <Text className="text-xs text-zinc-500 text-center">
+            ) : undefined
+          }
+          ListEmptyComponent={
+            <View className="mt-2 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 items-center gap-2">
+              <View className="w-11 h-11 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high items-center justify-center mb-1">
+                <UserPlus size={20} color={shared.storyUnviewed} />
+              </View>
+              <Text className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+                You&apos;re all caught up
+              </Text>
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center leading-4">
                 No pending follow requests or new activity.
               </Text>
             </View>
           }
           renderItem={({ item }) => (
-            <View className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 flex-row items-center justify-between gap-3">
+            <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-center justify-between gap-3">
               <Pressable
                 onPress={() => router.push(`/users/${item.requester.userId}` as never)}
                 className="flex-row items-center gap-3 flex-1 min-w-0"
@@ -61,35 +84,41 @@ export default function NotificationsScreen() {
                   size="md"
                 />
                 <View className="flex-1 min-w-0">
-                  <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100" numberOfLines={1}>
+                  <Text
+                    className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface"
+                    numberOfLines={1}
+                  >
                     {item.requester.name || item.requester.username}
                   </Text>
-                  <Text className="text-xs text-zinc-500" numberOfLines={1}>
-                    @{item.requester.username} wants to follow you
+                  <Text
+                    className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
+                    numberOfLines={1}
+                  >
+                    @{item.requester.username} · Wants to follow you
                   </Text>
                 </View>
               </Pressable>
 
-              <View className="flex-row items-center gap-2">
-                <Button
-                  size="sm"
+              <View className="flex-row items-center gap-1.5">
+                <Pressable
                   onPress={async () => {
                     await exploreApi.approveFollowRequest(item.id);
-                    queryClient.invalidateQueries({ queryKey: ['incoming-follow-requests'] });
+                    void queryClient.invalidateQueries({ queryKey: ['incoming-follow-requests'] });
                   }}
+                  style={{ backgroundColor: shared.storyUnviewed }}
+                  className="w-9 h-9 rounded-full items-center justify-center active:opacity-85"
                 >
-                  <Check size={14} color="#71717a" />
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
+                  <Check size={16} color={palette.onPrimary} />
+                </Pressable>
+                <Pressable
                   onPress={async () => {
                     await exploreApi.declineFollowRequest(item.id);
-                    queryClient.invalidateQueries({ queryKey: ['incoming-follow-requests'] });
+                    void queryClient.invalidateQueries({ queryKey: ['incoming-follow-requests'] });
                   }}
+                  className="w-9 h-9 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high items-center justify-center active:opacity-80"
                 >
-                  <X size={14} color="#71717a" />
-                </Button>
+                  <X size={16} color={palette.onSurfaceVariant} />
+                </Pressable>
               </View>
             </View>
           )}
