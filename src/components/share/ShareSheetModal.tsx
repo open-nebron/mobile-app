@@ -5,14 +5,17 @@ import {
   Image,
   Modal,
   Pressable,
+  ScrollView,
   Share,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowRight,
   Check,
   ChevronDown,
   ChevronRight,
@@ -36,12 +39,14 @@ import {
 } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
+import { Screen } from '@/components/ui/Screen';
 import { useToast } from '@/components/ui/Toast';
 import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
 import { chatApi } from '@/lib/chat-api';
 import { reelsApi } from '@/lib/reels-api';
 import { socialApi } from '@/lib/social-api';
 import { spacesApi } from '@/lib/spaces-api';
+import { useAppTheme } from '@/lib/theme';
 import {
   buildExternalSharePayload,
   buildInAppChatMessage,
@@ -338,7 +343,114 @@ function ServerChannelPickerRow({
   );
 }
 
+function StudioPassFriendCard({
+  conversation,
+  searchQuery,
+  selected,
+  sent,
+  onToggle,
+}: {
+  conversation: Conversation;
+  searchQuery: string;
+  selected: boolean;
+  sent: boolean;
+  onToggle: () => void;
+}) {
+  const { palette, shared } = useAppTheme();
+  const { title, avatarUrl } = useConversationDisplay(conversation);
+  if (searchQuery && !title.toLowerCase().includes(searchQuery)) {
+    return null;
+  }
+
+  const subtitle =
+    conversation.kind === 'group' ? 'Group Chat' : `@${title.toLowerCase().replace(/\s+/g, '_')}`;
+
+  return (
+    <Pressable
+      onPress={onToggle}
+      style={
+        selected
+          ? { borderWidth: 1, borderColor: shared.storyUnviewed }
+          : undefined
+      }
+      className={`w-[48.5%] rounded-lg p-3 justify-between gap-2.5 active:opacity-80 ${
+        selected
+          ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+          : 'bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/40 dark:border-dark-outline-variant/40'
+      }`}
+    >
+      <View className="flex-row items-start justify-between">
+        <View className="relative">
+          <View
+            style={
+              selected
+                ? { borderWidth: 2, borderColor: shared.storyUnviewed, borderRadius: 9999, padding: 1 }
+                : undefined
+            }
+          >
+            <Avatar uri={avatarUrl} name={title} size="md" />
+          </View>
+          {selected ? (
+            <View
+              style={{ backgroundColor: shared.storyUnviewed }}
+              className="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-light-surface-container-high dark:border-dark-surface-container-high"
+            />
+          ) : null}
+        </View>
+        <View
+          style={
+            selected || sent
+              ? { backgroundColor: shared.storyUnviewed }
+              : undefined
+          }
+          className={`w-6 h-6 rounded-full items-center justify-center ${
+            selected || sent
+              ? ''
+              : 'bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant'
+          }`}
+        >
+          {selected || sent ? (
+            <Check size={13} color={palette.onPrimary} />
+          ) : null}
+        </View>
+      </View>
+
+      <View>
+        <Text
+          className="text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface"
+          numberOfLines={1}
+        >
+          {title}
+        </Text>
+        <Text
+          style={sent ? { color: shared.storyUnviewed } : undefined}
+          className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
+          numberOfLines={1}
+        >
+          {sent ? 'Pass sent' : subtitle}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function StudioPassSelectedAvatar({
+  conversation,
+  index,
+}: {
+  conversation: Conversation;
+  index: number;
+}) {
+  const { title, avatarUrl } = useConversationDisplay(conversation);
+  return (
+    <View style={{ marginLeft: index === 0 ? 0 : -8 }}>
+      <Avatar uri={avatarUrl} name={title} size="xs" />
+    </View>
+  );
+}
+
 export function ShareSheetModal({ target, onClose, onOpenQr }: ShareSheetModalProps) {
+  const { palette, shared } = useAppTheme();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const serverConfig = useServerStore((s) => s.config);
@@ -352,6 +464,12 @@ export function ShareSheetModal({ target, onClose, onOpenQr }: ShareSheetModalPr
   const [copied, setCopied] = React.useState(false);
   const [trackedUrl, setTrackedUrl] = React.useState<string | null>(null);
 
+  const [passExpiry, setPassExpiry] = React.useState<'1d' | '7d' | 'never'>('7d');
+  const [overrideInvite, setOverrideInvite] = React.useState<{ code: string; url?: string | null } | null>(null);
+  const [updatingExpiry, setUpdatingExpiry] = React.useState(false);
+  const [selectedConvIds, setSelectedConvIds] = React.useState<Set<string>>(() => new Set());
+  const [sendingBatch, setSendingBatch] = React.useState(false);
+
   React.useEffect(() => {
     setDestTab('chats');
     setSearch('');
@@ -361,13 +479,36 @@ export function ShareSheetModal({ target, onClose, onOpenQr }: ShareSheetModalPr
     setExpandedSpaceId(null);
     setCopied(false);
     setTrackedUrl(null);
+    setPassExpiry('7d');
+    setOverrideInvite(null);
+    setUpdatingExpiry(false);
+    setSelectedConvIds(new Set());
+    setSendingBatch(false);
   }, [target]);
 
+  const effectiveTarget = React.useMemo<ShareTarget | null>(() => {
+    if (!target) return null;
+    if (target.kind === 'space_invite' && overrideInvite) {
+      return {
+        ...target,
+        code: overrideInvite.code,
+        url: overrideInvite.url ?? target.url,
+      };
+    }
+    return target;
+  }, [target, overrideInvite]);
+
   const fallbackUrl = React.useMemo(
-    () => (target ? buildShareLink(target, serverConfig) : ''),
-    [target, serverConfig]
+    () => (effectiveTarget ? buildShareLink(effectiveTarget, serverConfig) : ''),
+    [effectiveTarget, serverConfig]
   );
   const canonicalUrl = trackedUrl || fallbackUrl;
+
+  const spaceDetailQuery = useQuery({
+    queryKey: ['space', target?.kind === 'space_invite' ? target.spaceId : undefined],
+    queryFn: () => spacesApi.getSpaceDetail((target as Extract<ShareTarget, { kind: 'space_invite' }>).spaceId!),
+    enabled: Boolean(target?.kind === 'space_invite' && target.spaceId),
+  });
 
   const conversationsQuery = useQuery({
     queryKey: ['conversations', 'all'],
@@ -432,27 +573,89 @@ export function ShareSheetModal({ target, onClose, onOpenQr }: ShareSheetModalPr
   };
 
   const handleCopyLink = async () => {
-    if (!target) return;
+    if (!effectiveTarget) return;
     const url = await ensureTrackedUrl();
-    const copyValue = target.kind === 'message' ? target.body : url;
+    const copyValue = effectiveTarget.kind === 'message' ? effectiveTarget.body : url;
     await Clipboard.setStringAsync(copyValue);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
     showToast(
-      target.kind === 'message' ? 'Message copied' : 'Link copied',
+      effectiveTarget.kind === 'message' ? 'Message copied' : 'Link copied',
       copyValue,
       'success'
     );
   };
 
   const handleExternalShare = async () => {
-    if (!target) return;
+    if (!effectiveTarget) return;
     try {
       const url = await ensureTrackedUrl();
-      const payload = buildExternalSharePayload(target, url);
+      const payload = buildExternalSharePayload(effectiveTarget, url);
       await Share.share(payload);
     } catch {
       // Dismissed share sheet
+    }
+  };
+
+  const handleChangePassExpiry = async (next: '1d' | '7d' | 'never') => {
+    setPassExpiry(next);
+    if (target?.kind !== 'space_invite' || !target.spaceId || updatingExpiry) return;
+    setUpdatingExpiry(true);
+    try {
+      const expiresInHours = next === '1d' ? 24 : next === '7d' ? 168 : null;
+      const invite = await spacesApi.createInvite(target.spaceId, { expiresInHours });
+      setOverrideInvite({ code: invite.code, url: invite.url });
+      setTrackedUrl(null);
+      void queryClient.invalidateQueries({ queryKey: ['space-invites', target.spaceId] });
+    } catch {
+      // Keep current invite if regeneration fails
+    } finally {
+      setUpdatingExpiry(false);
+    }
+  };
+
+  const toggleFriendSelect = (convId: string) => {
+    setSelectedConvIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(convId)) next.delete(convId);
+      else next.add(convId);
+      return next;
+    });
+  };
+
+  const handleSendSelectedPasses = async () => {
+    if (!effectiveTarget) return;
+    const ids = Array.from(selectedConvIds);
+    if (ids.length === 0) {
+      onClose();
+      return;
+    }
+    setSendingBatch(true);
+    try {
+      const url = await ensureTrackedUrl();
+      const body = buildInAppChatMessage(effectiveTarget, url, note);
+      let sentCount = 0;
+      for (const convId of ids) {
+        await chatApi.sendMessageHttp(convId, body);
+        setSentIds((prev) => new Set(prev).add(convId));
+        void queryClient.invalidateQueries({ queryKey: ['messages', convId] });
+        sentCount += 1;
+      }
+      void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      setSelectedConvIds(new Set());
+      showToast(
+        `Sent ${sentCount} ${sentCount === 1 ? 'Pass' : 'Passes'}`,
+        undefined,
+        'success'
+      );
+    } catch (err) {
+      showToast(
+        'Send failed',
+        err instanceof Error ? err.message : 'Could not send pass.',
+        'error'
+      );
+    } finally {
+      setSendingBatch(false);
     }
   };
 
@@ -486,6 +689,308 @@ export function ShareSheetModal({ target, onClose, onOpenQr }: ShareSheetModalPr
         return 'Share Message';
     }
   })();
+
+  if (effectiveTarget?.kind === 'space_invite') {
+    const spaceDetail = spaceDetailQuery.data?.space;
+    const allConversations = conversationsQuery.data || [];
+    const selectedConversations = allConversations.filter((c) => selectedConvIds.has(c.id));
+    const expiryLabel =
+      passExpiry === '1d'
+        ? 'Valid 1 day · ∞ uses'
+        : passExpiry === '7d'
+          ? 'Valid 7 days · ∞ uses'
+          : 'Never expires · ∞ uses';
+
+    return (
+      <Modal
+        visible={Boolean(target)}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={onClose}
+      >
+        <SafeAreaProvider style={{ flex: 1 }}>
+          <Screen
+            edges={['top', 'bottom', 'left', 'right']}
+            className="bg-light-surface dark:bg-dark-surface"
+          >
+            {/* 1. MINIMAL HEADER */}
+            <View className="px-4 py-3 flex-row items-center justify-between gap-2">
+              <View className="flex-row items-center gap-2 flex-1 min-w-0">
+                <View
+                  style={{ backgroundColor: shared.storyUnviewed }}
+                  className="w-2.5 h-2.5 rounded-full"
+                />
+                <Text
+                  className="text-base font-bold text-light-on-surface dark:text-dark-on-surface"
+                  numberOfLines={1}
+                >
+                  Invite to Space
+                </Text>
+              </View>
+              <Pressable
+                onPress={onClose}
+                className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/50 dark:border-dark-outline-variant/50 items-center justify-center"
+                accessibilityLabel="Close invite"
+              >
+                <X size={18} color={palette.onSurface} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              className="flex-1"
+              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100, gap: 16 }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              {/* 2. PERFORATED VIP BACKSTAGE PASS TICKET */}
+              <View className="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/50 dark:border-dark-outline-variant/50 overflow-hidden">
+                {/* Top Atmospheric Banner */}
+                <View className="h-28 relative overflow-hidden bg-light-surface-container dark:bg-dark-surface-container">
+                  {spaceDetail?.bannerUrl || spaceDetail?.iconUrl ? (
+                    <Image
+                      source={{ uri: (spaceDetail.bannerUrl || spaceDetail.iconUrl)! }}
+                      className="w-full h-full opacity-45"
+                      resizeMode="cover"
+                    />
+                  ) : null}
+                  <View className="absolute inset-0 bg-black/35 px-4 pb-3 flex-row items-end justify-between gap-2">
+                    <View className="flex-1 min-w-0">
+                      <Text
+                        style={{ color: shared.storyUnviewed }}
+                        className="text-[11px] font-mono uppercase tracking-widest"
+                      >
+                        VIP SPACE PASS
+                      </Text>
+                      <Text
+                        className="text-lg font-bold text-white mt-0.5"
+                        numberOfLines={1}
+                      >
+                        {effectiveTarget.spaceName}
+                      </Text>
+                    </View>
+                    {spaceDetail?.memberCount ? (
+                      <View className="px-2.5 py-1 rounded-full bg-black/65">
+                        <Text className="text-xs font-mono text-white">
+                          {spaceDetail.memberCount.toLocaleString()}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+
+                {/* Perforated Ticket Tear Line */}
+                <View className="flex-row items-center justify-between py-2">
+                  <View className="w-5 h-5 rounded-full bg-light-surface dark:bg-dark-surface -ml-2.5 border-r border-light-outline-variant/50 dark:border-dark-outline-variant/50" />
+                  <View className="flex-1 border-t border-dashed border-light-outline-variant dark:border-dark-outline-variant mx-2" />
+                  <View className="w-5 h-5 rounded-full bg-light-surface dark:bg-dark-surface -mr-2.5 border-l border-light-outline-variant/50 dark:border-dark-outline-variant/50" />
+                </View>
+
+                {/* Bottom Pass Code + QR + Validity */}
+                <View className="px-4 pb-4 pt-1 gap-3">
+                  <View className="flex-row items-center gap-3">
+                    <Pressable
+                      onPress={() => {
+                        if (onOpenQr) {
+                          onClose();
+                          onOpenQr();
+                        } else {
+                          void handleExternalShare();
+                        }
+                      }}
+                      className="w-16 h-16 rounded-md bg-light-primary dark:bg-dark-primary items-center justify-center"
+                      accessibilityLabel="Open QR pass"
+                    >
+                      <QrCode size={36} color={palette.onPrimary} />
+                    </Pressable>
+
+                    <View className="flex-1 min-w-0 gap-1">
+                      <Text className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Access Code
+                      </Text>
+                      <View className="flex-row items-center justify-between gap-2">
+                        <Text
+                          className="text-base font-mono font-bold text-light-on-surface dark:text-dark-on-surface tracking-wider flex-1"
+                          numberOfLines={1}
+                        >
+                          {effectiveTarget.code}
+                        </Text>
+                        <Pressable
+                          onPress={() => void handleCopyLink()}
+                          style={{ backgroundColor: shared.storyUnviewed }}
+                          className="px-3 py-1.5 rounded-full flex-row items-center gap-1"
+                        >
+                          {copied ? (
+                            <Check size={12} color={palette.onPrimary} />
+                          ) : (
+                            <Copy size={12} color={palette.onPrimary} />
+                          )}
+                          <Text
+                            style={{ color: palette.onPrimary }}
+                            className="text-xs font-semibold"
+                          >
+                            {copied ? 'Copied' : 'Copy'}
+                          </Text>
+                        </Pressable>
+                      </View>
+                      <Text
+                        className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                        numberOfLines={1}
+                      >
+                        {canonicalUrl}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Pass Validity Stamp */}
+                  <View className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-2 flex-row items-center justify-between gap-2">
+                    <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {updatingExpiry ? 'Updating pass...' : expiryLabel}
+                    </Text>
+                    <View className="flex-row items-center gap-1">
+                      {(
+                        [
+                          { key: '1d', label: '1d' },
+                          { key: '7d', label: '7d' },
+                          { key: 'never', label: '∞' },
+                        ] as const
+                      ).map((opt) => {
+                        const active = passExpiry === opt.key;
+                        return (
+                          <Pressable
+                            key={opt.key}
+                            onPress={() => void handleChangePassExpiry(opt.key)}
+                            className={`px-2 py-0.5 rounded-full ${
+                              active
+                                ? 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest'
+                                : ''
+                            }`}
+                          >
+                            <Text
+                              className={`text-[11px] font-mono ${
+                                active
+                                  ? 'text-light-on-surface dark:text-dark-on-surface font-semibold'
+                                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                              }`}
+                            >
+                              {opt.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                </View>
+              </View>
+
+              {/* 3. TAP-TO-INVITE 2-COLUMN BENTO FRIEND GRID */}
+              <View className="gap-2.5">
+                <View className="flex-row items-center justify-between gap-2">
+                  <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Tap Friends to Hand Pass
+                  </Text>
+                  <Text
+                    style={{ color: shared.storyUnviewed }}
+                    className="text-xs font-mono font-medium"
+                  >
+                    {selectedConvIds.size} selected
+                  </Text>
+                </View>
+
+                <View className="rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/40 dark:border-dark-outline-variant/40 px-3.5 py-2 flex-row items-center gap-2">
+                  <Search size={15} color={palette.onSurfaceVariant} />
+                  <TextInput
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder="Filter friends..."
+                    placeholderTextColor={palette.onSurfaceVariant}
+                    className="flex-1 text-xs text-light-on-surface dark:text-dark-on-surface py-0"
+                  />
+                  {search ? (
+                    <Pressable onPress={() => setSearch('')}>
+                      <X size={14} color={palette.onSurfaceVariant} />
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                {conversationsQuery.isLoading ? (
+                  <ActivityIndicator className="my-8" color={palette.primary} />
+                ) : allConversations.length === 0 ? (
+                  <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 items-center">
+                    <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      No chats or friends yet. Copy or share the pass link above.
+                    </Text>
+                  </View>
+                ) : (
+                  <View className="flex-row flex-wrap justify-between gap-y-2">
+                    {allConversations.map((conv) => (
+                      <StudioPassFriendCard
+                        key={conv.id}
+                        conversation={conv}
+                        searchQuery={normalizedSearch}
+                        selected={selectedConvIds.has(conv.id)}
+                        sent={sentIds.has(conv.id)}
+                        onToggle={() => toggleFriendSelect(conv.id)}
+                      />
+                    ))}
+                  </View>
+                )}
+              </View>
+            </ScrollView>
+
+            {/* 4. FLOATING SPLIT SEND-PASS DOCK */}
+            <View className="absolute bottom-4 left-4 right-4 bg-light-surface-container/95 dark:bg-dark-surface-container/95 border border-light-outline-variant/50 dark:border-dark-outline-variant/50 rounded-full p-1.5 pl-3 flex-row items-center justify-between gap-2 shadow-xl">
+              <View className="flex-row items-center gap-2 flex-1 min-w-0">
+                {selectedConversations.length > 0 ? (
+                  <View className="flex-row items-center">
+                    {selectedConversations.slice(0, 3).map((c, idx) => (
+                      <StudioPassSelectedAvatar key={c.id} conversation={c} index={idx} />
+                    ))}
+                  </View>
+                ) : (
+                  <Pressable
+                    onPress={() => void handleExternalShare()}
+                    className="w-7 h-7 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high items-center justify-center"
+                    accessibilityLabel="External share"
+                  >
+                    <Share2 size={14} color={palette.onSurface} />
+                  </Pressable>
+                )}
+                <Text
+                  className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex-1"
+                  numberOfLines={1}
+                >
+                  {selectedConvIds.size > 0
+                    ? `${selectedConvIds.size} ${selectedConvIds.size === 1 ? 'pass' : 'passes'} ready`
+                    : 'Share pass externally'}
+                </Text>
+              </View>
+
+              <Pressable
+                disabled={sendingBatch}
+                onPress={() => void handleSendSelectedPasses()}
+                style={{ backgroundColor: shared.storyUnviewed }}
+                className="px-4 py-2 rounded-full flex-row items-center gap-1"
+              >
+                <Text
+                  style={{ color: palette.onPrimary }}
+                  className="text-xs font-semibold"
+                >
+                  {sendingBatch
+                    ? 'Sending...'
+                    : selectedConvIds.size > 0
+                      ? `Send ${selectedConvIds.size} ${selectedConvIds.size === 1 ? 'Pass' : 'Passes'}`
+                      : 'Done'}
+                </Text>
+                {selectedConvIds.size > 0 && !sendingBatch ? (
+                  <ArrowRight size={13} color={palette.onPrimary} />
+                ) : null}
+              </Pressable>
+            </View>
+          </Screen>
+        </SafeAreaProvider>
+      </Modal>
+    );
+  }
 
   return (
     <Modal visible={Boolean(target)} transparent animationType="slide" onRequestClose={onClose}>
