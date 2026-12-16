@@ -35,7 +35,7 @@ export function RichText({ text, className = '', ...rest }: RichTextProps) {
               onPress={() => {
                 void handlePressMention(seg.username);
               }}
-              className="font-semibold text-blue-500 dark:text-blue-400"
+              className="font-medium text-light-secondary dark:text-dark-secondary"
             >
               {seg.text}
             </Text>
@@ -46,7 +46,7 @@ export function RichText({ text, className = '', ...rest }: RichTextProps) {
             <Text
               key={`h-${idx}-${seg.tag}`}
               onPress={() => router.push(`/hashtag/${encodeURIComponent(seg.tag)}` as never)}
-              className="font-semibold text-blue-500 dark:text-blue-400"
+              className="font-medium text-light-secondary dark:text-dark-secondary"
             >
               {seg.text}
             </Text>
