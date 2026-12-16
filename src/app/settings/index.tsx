@@ -47,6 +47,7 @@ import { clearPersistedQueryCache } from '@/lib/query-cache';
 import { exploreApi } from '@/lib/explore-api';
 import { profileApi } from '@/lib/profile-api';
 import { useProfile } from '@/hooks/useProfile';
+import { useAppTheme } from '@/lib/theme';
 import { useChatPrefsStore, type SelfPresenceState } from '@/stores/chat-store';
 import { useServerStore } from '@/stores/server-store';
 import type { UserTheme } from '@/types';
@@ -93,10 +94,12 @@ function SettingsRow({
   entry: SettingsEntry;
   showDivider: boolean;
 }) {
+  const { palette } = useAppTheme();
+
   return (
     <View>
       {showDivider ? (
-        <View className="h-[1px] bg-zinc-100 dark:bg-zinc-800/80 ml-[60px]" />
+        <View className="h-[1px] bg-light-outline-variant/40 dark:bg-dark-outline-variant/40 ml-12" />
       ) : null}
       <Pressable
         onPress={() => {
@@ -105,40 +108,34 @@ function SettingsRow({
         }}
         className="flex-row items-center justify-between px-3.5 py-3 active:opacity-70"
       >
-        <View className="flex-row items-center gap-3 flex-1 mr-2">
-          <View className="w-9 h-9 rounded-xl items-center justify-center bg-zinc-100 dark:bg-zinc-800/80">
-            {entry.icon}
-          </View>
-          <View className="flex-1">
-            <Text className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">
-              {entry.title}
-            </Text>
-            {entry.subtitle ? (
-              <Text className="text-[11px] text-zinc-500 mt-0.5" numberOfLines={1}>
-                {entry.subtitle}
-              </Text>
-            ) : null}
-          </View>
+        <View className="flex-row items-center gap-3 flex-1 mr-2 min-w-0">
+          {entry.icon}
+          <Text
+            className="text-sm font-medium text-light-on-surface dark:text-dark-on-surface flex-1"
+            numberOfLines={1}
+          >
+            {entry.title}
+          </Text>
         </View>
 
         <View className="flex-row items-center gap-2">
           {entry.badge && entry.badge > 0 ? (
-            <View className="rounded-full bg-zinc-900 dark:bg-zinc-100 px-2 py-0.5 min-w-[22px] items-center">
-              <Text className="text-[10px] font-bold text-white dark:text-zinc-950">
+            <View className="rounded-full bg-light-secondary-container dark:bg-dark-secondary-container px-2 py-0.5 min-w-[22px] items-center">
+              <Text className="text-[11px] font-mono font-semibold text-light-on-secondary-container dark:text-dark-on-secondary-container">
                 {entry.badge}
               </Text>
             </View>
           ) : null}
 
           {entry.pillText ? (
-            <View className="rounded-full px-2.5 py-0.5 bg-zinc-100 dark:bg-zinc-800">
-              <Text className="text-[10px] font-medium text-zinc-600 dark:text-zinc-300">
+            <View className="rounded-full px-2 py-0.5 bg-light-surface-container dark:bg-dark-surface-container">
+              <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {entry.pillText}
               </Text>
             </View>
           ) : null}
 
-          <ChevronRight size={16} color="#52525b" />
+          <ChevronRight size={15} color={palette.onSurfaceVariant} />
         </View>
       </Pressable>
     </View>
@@ -146,6 +143,7 @@ function SettingsRow({
 }
 
 export default function SettingsScreen() {
+  const { palette, shared } = useAppTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -465,105 +463,119 @@ export default function SettingsScreen() {
   }, [normalizedQuery, sections]);
 
   return (
-    <Screen edges={['top', 'bottom']}>
-      {/* Clean Header */}
-      <View className="flex-row items-center gap-3 px-4 py-3 bg-white dark:bg-zinc-950">
-        <Pressable onPress={() => router.back()} className="p-1.5 rounded-full">
-          <ArrowLeft size={20} color="#71717a" />
-        </Pressable>
-        <View>
-          <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Settings</Text>
-          <Text className="text-[11px] text-zinc-500">Account, privacy & preferences</Text>
+    <Screen edges={['top', 'bottom']} className="bg-light-surface dark:bg-dark-surface">
+      {/* Sticky Header + Search Bar */}
+      <View className="px-4 pt-2.5 pb-2.5 bg-light-surface dark:bg-dark-surface gap-2.5">
+        <View className="flex-row items-center gap-2.5">
+          <Pressable
+            onPress={() => router.back()}
+            className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center"
+            accessibilityLabel="Back"
+          >
+            <ArrowLeft size={18} color={palette.onSurface} />
+          </Pressable>
+          <Text className="text-xl font-bold text-light-on-surface dark:text-dark-on-surface">
+            Settings
+          </Text>
         </View>
-      </View>
 
-      <ScrollView
-        className="flex-1 px-4 pt-3.5"
-        contentContainerStyle={{ paddingBottom: 44 }}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-      >
-        {/* Quick Search Bar */}
-        <View className="mb-4 flex-row items-center gap-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2.5">
-          <Search size={16} color="#71717a" />
+        <View className="flex-row items-center gap-2 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low px-3.5 py-2">
+          <Search size={16} color={palette.onSurfaceVariant} />
           <TextInput
             value={query}
             onChangeText={setQuery}
             placeholder="Search settings..."
-            placeholderTextColor="#71717a"
-            className="flex-1 text-sm text-zinc-900 dark:text-zinc-100 py-0"
+            placeholderTextColor={palette.onSurfaceVariant}
+            className="flex-1 text-sm text-light-on-surface dark:text-dark-on-surface py-0"
           />
           {query ? (
             <Pressable onPress={() => setQuery('')} className="p-0.5">
-              <X size={15} color="#71717a" />
+              <X size={15} color={palette.onSurfaceVariant} />
             </Pressable>
           ) : null}
         </View>
+      </View>
 
+      <ScrollView
+        className="flex-1 px-4 pt-1"
+        contentContainerStyle={{ paddingBottom: 44 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         {/* Hero Profile Card */}
         {profile && !normalizedQuery ? (
           <Pressable
             onPress={() => router.push('/settings/edit-profile' as never)}
-            className="mb-5 flex-row items-center gap-3.5 rounded-3xl bg-zinc-100/80 dark:bg-zinc-900 p-4 active:opacity-80"
+            className="mb-4 flex-row items-center justify-between gap-3 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 active:opacity-80"
           >
-            <View
-              style={{
-                borderRadius: 999,
-                borderWidth: 2,
-                borderColor: activePresenceOption.color,
-                padding: 2,
-              }}
-            >
-              <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="lg" />
-            </View>
-            <View className="flex-1 min-w-0">
-              <View className="flex-row items-center gap-1.5">
+            <View className="flex-row items-center gap-3 flex-1 min-w-0">
+              <View
+                style={{
+                  borderRadius: 999,
+                  borderWidth: 2,
+                  borderColor: activePresenceOption.color,
+                  padding: 1,
+                }}
+              >
+                <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="md" />
+              </View>
+              <View className="flex-1 min-w-0">
+                <View className="flex-row items-center gap-1">
+                  <Text
+                    className="text-base font-bold text-light-on-surface dark:text-dark-on-surface shrink"
+                    numberOfLines={1}
+                  >
+                    {profile.name || profile.username}
+                  </Text>
+                  {profile.verified ? <BadgeCheck size={15} color={shared.infoBlue} /> : null}
+                </View>
                 <Text
-                  className="text-base font-bold text-zinc-900 dark:text-zinc-100 shrink"
+                  className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant"
                   numberOfLines={1}
                 >
-                  {profile.name || profile.username}
+                  @{profile.username}
                 </Text>
-                {profile.verified ? <BadgeCheck size={15} color="#a1a1aa" /> : null}
+                <Text className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                  Manage profile details
+                </Text>
               </View>
-              <Text className="text-xs text-zinc-500 mt-0.5" numberOfLines={1}>
-                @{profile.username}
-              </Text>
-              <Text className="text-[11px] font-medium text-zinc-400 mt-1">
-                Manage profile details
-              </Text>
             </View>
-            <View className="rounded-full bg-zinc-100 dark:bg-zinc-800 px-3 py-1.5">
-              <Text className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">Edit</Text>
+            <View className="rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high px-3.5 py-1.5">
+              <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                Edit
+              </Text>
             </View>
           </Pressable>
         ) : null}
 
         {/* Presence Status Picker */}
-        {!normalizedQuery || 'status active away focus hidden presence'.includes(normalizedQuery) ? (
-          <View className="mb-5">
-            <Text className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-              Status
+        {!normalizedQuery ? (
+          <View className="mb-4">
+            <Text className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Presence Status
             </Text>
-            <View className="flex-row gap-2">
+            <View className="flex-row gap-1.5">
               {PRESENCE_OPTIONS.map((opt) => {
                 const selected = myPresenceState === opt.key;
                 return (
                   <Pressable
                     key={opt.key}
                     onPress={() => void handleSelectPresence(opt.key)}
-                    className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-2xl px-2.5 py-2.5 border ${
+                    className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-full py-1.5 px-2 ${
                       selected
-                        ? 'bg-zinc-900 dark:bg-zinc-100 border-zinc-900 dark:border-zinc-100'
-                        : 'bg-zinc-100/80 dark:bg-zinc-900 border-transparent'
+                        ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+                        : 'bg-light-surface-container-low dark:bg-dark-surface-container-low'
                     }`}
                   >
-                    {opt.renderIcon(opt.color)}
+                    <View
+                      style={{ backgroundColor: opt.color }}
+                      className="w-2 h-2 rounded-full"
+                    />
                     <Text
                       className={`text-xs font-semibold ${
                         selected
-                          ? 'text-white dark:text-zinc-950'
-                          : 'text-zinc-700 dark:text-zinc-300'
+                          ? 'text-light-on-surface dark:text-dark-on-surface'
+                          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                       }`}
                     >
                       {opt.label}
@@ -575,16 +587,15 @@ export default function SettingsScreen() {
           </View>
         ) : null}
 
-        {/* Visual Theme Selector */}
-        {!normalizedQuery || 'appearance theme dark light system'.includes(normalizedQuery) ? (
+        {/* Appearance Segmented Switcher */}
+        {!normalizedQuery ? (
           <View className="mb-5">
-            <Text className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+            <Text className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Appearance
             </Text>
-            <View className="flex-row gap-2.5">
+            <View className="flex-row p-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low gap-1">
               {THEMES.map((item) => {
                 const selected = (profile?.theme || 'system') === item.key;
-                const iconColor = selected ? '#f4f4f5' : '#71717a';
                 return (
                   <Pressable
                     key={item.key}
@@ -592,22 +603,15 @@ export default function SettingsScreen() {
                       void Haptics.selectionAsync().catch(() => undefined);
                       themeMutation.mutate(item.key);
                     }}
-                    className={`flex-1 rounded-2xl p-3 items-center gap-2 ${
-                      selected
-                        ? 'bg-zinc-200 dark:bg-zinc-800'
-                        : 'bg-zinc-100/80 dark:bg-zinc-900'
+                    className={`flex-1 py-1.5 rounded-full items-center ${
+                      selected ? 'bg-light-primary dark:bg-dark-primary' : ''
                     }`}
                   >
-                    <View
-                      className={`w-9 h-9 rounded-full items-center justify-center ${
-                        selected ? 'bg-zinc-900 dark:bg-zinc-700' : 'bg-zinc-100 dark:bg-zinc-800/80'
-                      }`}
-                    >
-                      {item.renderIcon(iconColor)}
-                    </View>
                     <Text
                       className={`text-xs font-semibold ${
-                        selected ? 'text-zinc-900 dark:text-zinc-100' : 'text-zinc-500 dark:text-zinc-400'
+                        selected
+                          ? 'text-light-on-primary dark:text-dark-on-primary'
+                          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                       }`}
                     >
                       {item.label}
@@ -622,20 +626,20 @@ export default function SettingsScreen() {
         {/* Grouped Sections */}
         {filteredSections.length === 0 ? (
           <View className="py-12 items-center gap-1.5">
-            <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+            <Text className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
               No matching settings
             </Text>
-            <Text className="text-xs text-zinc-500">
+            <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Try searching privacy, language, sessions, or verification.
             </Text>
           </View>
         ) : (
           filteredSections.map((section) => (
-            <View key={section.title} className="mb-5">
-              <Text className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+            <View key={section.title} className="mb-4">
+              <Text className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {section.title}
               </Text>
-              <View className="overflow-hidden rounded-2xl bg-zinc-100/80 dark:bg-zinc-900">
+              <View className="overflow-hidden rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low">
                 {section.items.map((entry, idx) => (
                   <SettingsRow key={entry.id} entry={entry} showDivider={idx > 0} />
                 ))}
@@ -644,17 +648,19 @@ export default function SettingsScreen() {
           ))
         )}
 
-        {/* Log Out Button */}
+        {/* Log Out Pill */}
         <Pressable
           onPress={() => setConfirmLogoutOpen(true)}
-          className="mt-1 flex-row items-center justify-center gap-2 rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 py-3.5 active:opacity-80"
+          className="mt-2 flex-row items-center justify-center gap-2 rounded-full bg-light-error-container dark:bg-dark-error-container py-3 active:opacity-80"
         >
-          <LogOut size={17} color="#ef4444" />
-          <Text className="text-sm font-semibold text-red-500">Log Out</Text>
+          <LogOut size={16} color={palette.onErrorContainer} />
+          <Text className="text-xs font-semibold text-light-on-error-container dark:text-dark-on-error-container">
+            Log Out
+          </Text>
         </Pressable>
 
-        <Text className="mt-4 text-center text-[11px] text-zinc-500">
-          Nebron Mobile · Connected via{' '}
+        <Text className="mt-3 text-center text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          Connected via{' '}
           {serverConfig.mode === 'gateway' ? 'Tunnel Gateway' : serverConfig.directHost}
         </Text>
       </ScrollView>
