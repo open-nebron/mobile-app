@@ -1,3 +1,79 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  :root {
+    --color-story-unviewed: #10B981;
+    --color-story-viewed: #52525B;
+    --color-like-active: #F43F5E;
+    --color-info-blue: #2563EB;
+    --color-on-info-blue: #FFFFFF;
+
+    --color-primary: #059669;
+    --color-on-primary: #FFFFFF;
+    --color-primary-container: #D1FAE5;
+    --color-on-primary-container: #064E3B;
+    --color-secondary: #D97706;
+    --color-on-secondary: #2A2A2A;
+    --color-secondary-container: #FEF3C7;
+    --color-on-secondary-container: #78350F;
+    --color-tertiary: #E11D48;
+    --color-on-tertiary: #FFFFFF;
+    --color-error: #DC2626;
+    --color-on-error: #FFFFFF;
+
+    --color-background: #F8FAFC;
+    --color-on-background: #0F172A;
+    --color-surface: #F8FAFC;
+    --color-surface-dim: #E2E8F0;
+    --color-surface-bright: #FFFFFF;
+    --color-surface-container-lowest: #FFFFFF;
+    --color-surface-container-low: #F1F5F9;
+    --color-surface-container: #E2E8F0;
+    --color-surface-container-high: #CBD5E1;
+    --color-surface-container-highest: #94A3B8;
+    --color-on-surface: #0F172A;
+    --color-surface-variant: #D1FAE5;
+    --color-on-surface-variant: #475569;
+    --color-outline: #64748B;
+    --color-outline-variant: #CBD5E1;
+    --color-inverse-surface: #0F172A;
+    --color-inverse-on-surface: #F8FAFC;
+    --color-inverse-primary: #34D399;
+  }
+
+  .dark {
+    --color-primary: #FAFAFA;
+    --color-on-primary: #111113;
+    --color-primary-container: #27272A;
+    --color-on-primary-container: #FAFAFA;
+    --color-secondary: #F97316;
+    --color-on-secondary: #111113;
+    --color-secondary-container: #7C2D12;
+    --color-on-secondary-container: #FFEDD5;
+    --color-tertiary: #FB7185;
+    --color-on-tertiary: #4C0519;
+    --color-error: #FCA5A5;
+    --color-on-error: #450A0A;
+
+    --color-background: #111113;
+    --color-on-background: #FAFAFA;
+    --color-surface: #111113;
+    --color-surface-dim: #09090B;
+    --color-surface-bright: #27272C;
+    --color-surface-container-lowest: #0C0C0E;
+    --color-surface-container-low: #18181B;
+    --color-surface-container: #1F1F23;
+    --color-surface-container-high: #27272C;
+    --color-surface-container-highest: #303036;
+    --color-on-surface: #FAFAFA;
+    --color-surface-variant: #27272A;
+    --color-on-surface-variant: #A1A1AA;
+    --color-outline: #71717A;
+    --color-outline-variant: #2E2E34;
+    --color-inverse-surface: #FAFAFA;
+    --color-inverse-on-surface: #111113;
+    --color-inverse-primary: #18181B;
+  }
+}
