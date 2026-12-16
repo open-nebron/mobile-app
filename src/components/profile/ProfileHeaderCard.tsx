@@ -27,6 +27,7 @@ import { FollowListModal } from '@/components/profile/FollowListModal';
 import { exploreApi } from '@/lib/explore-api';
 import { locationApi } from '@/lib/location-api';
 import { storiesApi } from '@/lib/stories-api';
+import { useAppTheme } from '@/lib/theme';
 import type { UserProfile } from '@/types';
 
 export function ProfileHeaderCard({
@@ -42,6 +43,7 @@ export function ProfileHeaderCard({
   onPressFollow,
   onPressMessage,
   onSelectTab,
+  onSelectLikes,
 }: {
   profile: UserProfile;
   isOwnProfile: boolean;
@@ -55,7 +57,9 @@ export function ProfileHeaderCard({
   onPressFollow?: () => void;
   onPressMessage?: () => void;
   onSelectTab?: (tab: 'posts' | 'reels') => void;
+  onSelectLikes?: () => void;
 }) {
+  const { palette, shared } = useAppTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -131,14 +135,14 @@ export function ProfileHeaderCard({
   );
 
   return (
-    <View>
+    <View className="bg-light-surface dark:bg-dark-surface">
       {/* Banner */}
       <Pressable
         disabled={!profile.bannerUrl}
         onPress={() => {
           if (profile.bannerUrl) setLightboxUri(profile.bannerUrl);
         }}
-        className="h-32 bg-zinc-200 dark:bg-zinc-900"
+        className="h-32 bg-light-surface-container dark:bg-dark-surface-container relative overflow-hidden"
       >
         {profile.bannerUrl ? (
           <Image source={{ uri: profile.bannerUrl }} className="w-full h-full" resizeMode="cover" />
@@ -146,7 +150,7 @@ export function ProfileHeaderCard({
       </Pressable>
 
       {/* Avatar Row + Action Controls */}
-      <View className="px-4 pb-4 bg-white dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800">
+      <View className="px-4 pb-2 bg-light-surface dark:bg-dark-surface">
         <View className="flex-row items-end justify-between -mt-10 mb-3">
           <Pressable
             onPress={() => {
@@ -156,55 +160,67 @@ export function ProfileHeaderCard({
                 setLightboxUri(profile.avatarUrl);
               }
             }}
-            className={`rounded-full p-1 bg-white dark:bg-zinc-950 ${
+            style={
               hasActiveStories
-                ? userStoryGroup?.hasUnviewed
-                  ? 'border-[3px] border-emerald-500'
-                  : 'border-[3px] border-zinc-400 dark:border-zinc-600'
-                : ''
-            }`}
+                ? {
+                    borderWidth: 3,
+                    borderColor: userStoryGroup?.hasUnviewed
+                      ? shared.storyUnviewed
+                      : shared.storyViewed,
+                  }
+                : undefined
+            }
+            className="rounded-full p-0.5 bg-light-surface dark:bg-dark-surface relative"
           >
             <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="xl" />
+            {effectivePresence === 'active' ? (
+              <View
+                style={{ backgroundColor: shared.storyUnviewed }}
+                className="absolute bottom-1 right-1 w-3.5 h-3.5 rounded-full border-2 border-light-surface dark:border-dark-surface"
+              />
+            ) : null}
           </Pressable>
 
           {isOwnProfile ? (
-            <View className="flex-row flex-wrap items-center justify-end gap-1.5 ml-2">
-              <Button size="sm" onPress={() => setStoryComposerOpen(true)}>
-                <View className="flex-row items-center gap-1">
-                  <Plus size={14} color="#71717a" />
-                  <Text className="text-xs font-semibold text-white dark:text-zinc-950">Story</Text>
-                </View>
-              </Button>
+            <View className="flex-row flex-wrap items-center justify-end gap-1.5 ml-2 pb-1">
+              <Pressable
+                onPress={() => setStoryComposerOpen(true)}
+                className="px-3 py-1.5 rounded-full bg-light-primary dark:bg-dark-primary flex-row items-center gap-1 active:opacity-85"
+              >
+                <Plus size={14} color={palette.onPrimary} />
+                <Text className="text-xs font-semibold text-light-on-primary dark:text-dark-on-primary">
+                  Story
+                </Text>
+              </Pressable>
               {creatorEligible ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
+                <Pressable
                   onPress={() => router.push('/analytics' as never)}
+                  className="px-3 py-1.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low flex-row items-center gap-1 active:opacity-85"
                 >
-                  <View className="flex-row items-center gap-1">
-                    <BarChart3 size={14} color="#3b82f6" />
-                    <Text className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                      Studio
-                    </Text>
-                  </View>
-                </Button>
+                  <BarChart3 size={14} color={shared.storyUnviewed} />
+                  <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                    Studio
+                  </Text>
+                </Pressable>
               ) : null}
-              <Button
-                size="sm"
-                variant="outline"
-                title="Edit"
+              <Pressable
                 onPress={() => router.push('/settings/edit-profile' as never)}
-              />
+                className="px-3 py-1.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low active:opacity-85"
+              >
+                <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                  Edit
+                </Text>
+              </Pressable>
             </View>
           ) : (
-            <View className="flex-row items-center gap-2">
+            <View className="flex-row items-center gap-2 pb-1">
               <Button
                 size="sm"
                 variant="outline"
                 disabled={messageDisabled}
                 onPress={onPressMessage}
               >
-                <MessageSquare size={15} color="#71717a" />
+                <MessageSquare size={15} color={palette.onSurfaceVariant} />
               </Button>
               <Button
                 size="sm"
@@ -212,7 +228,7 @@ export function ProfileHeaderCard({
                 onPress={() => setReportUserOpen(true)}
                 accessibilityLabel="Report user"
               >
-                <Flag size={14} color="#71717a" />
+                <Flag size={14} color={palette.onSurfaceVariant} />
               </Button>
               <Button
                 size="sm"
@@ -227,60 +243,62 @@ export function ProfileHeaderCard({
 
         {/* Display Name & @username */}
         <View className="flex-row items-center gap-1.5">
-          <Text className="text-xl font-bold text-zinc-900 dark:text-zinc-100">
+          <Text className="text-xl font-bold text-light-on-surface dark:text-dark-on-surface">
             {profile.name || profile.username}
           </Text>
-          {profile.verified ? <BadgeCheck size={16} color="#3b82f6" /> : null}
+          {profile.verified ? <BadgeCheck size={16} color={shared.infoBlue} /> : null}
           <PresenceStatusIcon state={effectivePresence} size={14} />
         </View>
-        <Text className="text-xs font-medium text-zinc-500">@{profile.username}</Text>
+        <Text className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+          @{profile.username}
+        </Text>
 
-        {/* Web-Parity 5-Column Stats Row */}
-        <View className="mt-4 flex-row flex-wrap items-center gap-x-5 gap-y-2">
-          <Pressable onPress={() => onSelectTab?.('posts')}>
-            <Text className="text-sm">
-              <Text className="font-bold text-zinc-900 dark:text-zinc-100">
-                {stats?.postCount ?? profile.postCount ?? fallbackPostCount}
-              </Text>{' '}
-              <Text className="text-xs text-zinc-500">Posts</Text>
+        {/* 5-Column Glass Stats Row */}
+        <View className="mt-3.5 flex-row items-center justify-around bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-lg py-2.5 px-2">
+          <Pressable onPress={() => onSelectTab?.('posts')} className="items-center flex-1">
+            <Text className="text-[15px] font-bold text-light-on-surface dark:text-dark-on-surface">
+              {stats?.postCount ?? profile.postCount ?? fallbackPostCount}
+            </Text>
+            <Text className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Posts
             </Text>
           </Pressable>
 
-          <Pressable onPress={() => onSelectTab?.('reels')}>
-            <Text className="text-sm">
-              <Text className="font-bold text-zinc-900 dark:text-zinc-100">
-                {stats?.reelCount ?? 0}
-              </Text>{' '}
-              <Text className="text-xs text-zinc-500">Reels</Text>
+          <Pressable onPress={() => onSelectTab?.('reels')} className="items-center flex-1">
+            <Text className="text-[15px] font-bold text-light-on-surface dark:text-dark-on-surface">
+              {stats?.reelCount ?? 0}
+            </Text>
+            <Text className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Reels
             </Text>
           </Pressable>
 
-          <Pressable onPress={() => setFollowModalKind('followers')}>
-            <Text className="text-sm">
-              <Text className="font-bold text-zinc-900 dark:text-zinc-100">
-                {profile.followerCount ?? stats?.followerCount ?? 0}
-              </Text>{' '}
-              <Text className="text-xs text-zinc-500">Followers</Text>
+          <Pressable onPress={() => setFollowModalKind('followers')} className="items-center flex-1">
+            <Text className="text-[15px] font-bold text-light-on-surface dark:text-dark-on-surface">
+              {profile.followerCount ?? stats?.followerCount ?? 0}
+            </Text>
+            <Text className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Followers
             </Text>
           </Pressable>
 
-          <Pressable onPress={() => setFollowModalKind('following')}>
-            <Text className="text-sm">
-              <Text className="font-bold text-zinc-900 dark:text-zinc-100">
-                {stats?.followingCount ?? profile.followingCount ?? 0}
-              </Text>{' '}
-              <Text className="text-xs text-zinc-500">Following</Text>
+          <Pressable onPress={() => setFollowModalKind('following')} className="items-center flex-1">
+            <Text className="text-[15px] font-bold text-light-on-surface dark:text-dark-on-surface">
+              {stats?.followingCount ?? profile.followingCount ?? 0}
+            </Text>
+            <Text className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Following
             </Text>
           </Pressable>
 
-          <View>
-            <Text className="text-sm">
-              <Text className="font-bold text-zinc-900 dark:text-zinc-100">
-                {stats?.totalLikesReceived ?? 0}
-              </Text>{' '}
-              <Text className="text-xs text-zinc-500">Likes</Text>
+          <Pressable onPress={() => onSelectLikes?.()} className="items-center flex-1">
+            <Text className="text-[15px] font-bold text-light-on-surface dark:text-dark-on-surface">
+              {stats?.totalLikesReceived ?? 0}
             </Text>
-          </View>
+            <Text className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Likes
+            </Text>
+          </Pressable>
         </View>
 
         {/* Expandable Bio */}
@@ -288,13 +306,16 @@ export function ProfileHeaderCard({
           <View className="mt-3">
             <Text
               numberOfLines={!bioExpanded && isLongBio ? 2 : undefined}
-              className="text-sm text-zinc-800 dark:text-zinc-200 leading-5"
+              className="text-sm text-light-on-surface dark:text-dark-on-surface leading-5"
             >
               {profile.bio}
             </Text>
             {isLongBio ? (
               <Pressable onPress={() => setBioExpanded((v) => !v)} className="mt-0.5 self-start">
-                <Text className="text-xs font-semibold text-zinc-500">
+                <Text
+                  style={{ color: shared.storyUnviewed }}
+                  className="text-xs font-semibold"
+                >
                   {bioExpanded ? 'less' : 'more'}
                 </Text>
               </Pressable>
@@ -303,11 +324,13 @@ export function ProfileHeaderCard({
         ) : null}
 
         {/* Metadata Badges Row */}
-        <View className="mt-3 flex-row flex-wrap items-center gap-x-4 gap-y-1.5">
+        <View className="mt-3 flex-row flex-wrap items-center gap-x-3.5 gap-y-1.5">
           {placeLabel ? (
             <View className="flex-row items-center gap-1">
-              <MapPin size={13} color="#3b82f6" />
-              <Text className="text-xs text-zinc-500">{placeLabel}</Text>
+              <MapPin size={13} color={palette.onSurfaceVariant} />
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {placeLabel}
+              </Text>
             </View>
           ) : null}
 
@@ -318,29 +341,39 @@ export function ProfileHeaderCard({
               }}
               className="flex-row items-center gap-1"
             >
-              <Link2 size={13} color="#3b82f6" />
-              <Text className="text-xs font-medium text-blue-500" numberOfLines={1}>
+              <Link2 size={13} color={shared.storyUnviewed} />
+              <Text
+                style={{ color: shared.storyUnviewed }}
+                className="text-xs font-medium"
+                numberOfLines={1}
+              >
                 {safeLinkHref.replace(/^https?:\/\//i, '').replace(/\/$/, '')}
               </Text>
             </Pressable>
           ) : null}
 
           <View className="flex-row items-center gap-1">
-            <Calendar size={13} color="#71717a" />
-            <Text className="text-xs text-zinc-500">Joined {joinedLabel}</Text>
+            <Calendar size={13} color={palette.onSurfaceVariant} />
+            <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Joined {joinedLabel}
+            </Text>
           </View>
 
           {bornLabel ? (
             <View className="flex-row items-center gap-1">
-              <Sparkles size={13} color="#71717a" />
-              <Text className="text-xs text-zinc-500">Born {bornLabel}</Text>
+              <Sparkles size={13} color={palette.onSurfaceVariant} />
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Born {bornLabel}
+              </Text>
             </View>
           ) : null}
 
           {profile.language ? (
             <View className="flex-row items-center gap-1">
-              <Globe size={13} color="#71717a" />
-              <Text className="text-xs text-zinc-500 uppercase">{profile.language}</Text>
+              <Globe size={13} color={palette.onSurfaceVariant} />
+              <Text className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">
+                {profile.language}
+              </Text>
             </View>
           ) : null}
         </View>
