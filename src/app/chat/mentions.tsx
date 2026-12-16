@@ -10,16 +10,17 @@ import {
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
-import { ArrowLeft, AtSign, BadgeCheck } from 'lucide-react-native';
+import { ArrowLeft, AtSign, BadgeCheck, ChevronRight } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
-import { Button } from '@/components/ui/Button';
 import { chatApi } from '@/lib/chat-api';
 import { stripChatMarkdown } from '@/lib/chat-markdown';
+import { useAppTheme } from '@/lib/theme';
 import type { MentionItem } from '@/types/chat';
 
 export default function MentionsScreen() {
   const router = useRouter();
+  const { palette, shared } = useAppTheme();
 
   const mentionsQuery = useQuery({
     queryKey: ['chat-mentions'],
@@ -30,27 +31,37 @@ export default function MentionsScreen() {
 
   return (
     <Screen edges={['top', 'bottom', 'left', 'right']}>
-      <View className="h-14 px-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center gap-2.5">
-        <Pressable onPress={() => router.back()} className="p-1.5">
-          <ArrowLeft size={20} color="#71717a" />
+      <View className="px-4 py-3 bg-light-background dark:bg-dark-background flex-row items-center gap-3">
+        <Pressable
+          onPress={() => router.back()}
+          className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center active:opacity-80"
+        >
+          <ArrowLeft size={18} color={palette.onSurface} />
         </Pressable>
-        <AtSign size={18} color="#3b82f6" />
-        <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+        <Text className="text-[17px] font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
           Mentions
         </Text>
       </View>
 
       {mentionsQuery.isError ? (
         <View className="flex-1 items-center justify-center px-6 gap-3">
-          <Text className="text-sm text-red-500 text-center">
+          <Text style={{ color: palette.error }} className="text-sm text-center">
             Could not load mentions.
           </Text>
-          <Button title="Retry" size="sm" onPress={() => mentionsQuery.refetch()} />
+          <Pressable
+            onPress={() => void mentionsQuery.refetch()}
+            className="px-4 py-2 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high active:opacity-80"
+          >
+            <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+              Retry
+            </Text>
+          </Pressable>
         </View>
       ) : (
         <FlatList
           data={items}
           keyExtractor={(item: MentionItem) => `${item.conversationId}-${item.messageId}`}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 40, gap: 10 }}
           refreshControl={
             <RefreshControl
               refreshing={mentionsQuery.isRefetching}
@@ -62,15 +73,17 @@ export default function MentionsScreen() {
           ListEmptyComponent={
             mentionsQuery.isLoading ? (
               <View className="py-16 items-center">
-                <ActivityIndicator size="small" color="#71717a" />
+                <ActivityIndicator size="small" color={palette.primary} />
               </View>
             ) : (
-              <View className="py-20 px-6 items-center gap-2">
-                <AtSign size={32} color="#71717a" />
-                <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <View className="mt-2 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 items-center gap-2">
+                <View className="w-11 h-11 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high items-center justify-center mb-1">
+                  <AtSign size={20} color={shared.storyUnviewed} />
+                </View>
+                <Text className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
                   No mentions yet
                 </Text>
-                <Text className="text-xs text-zinc-500 text-center">
+                <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center leading-4">
                   When someone @mentions you in a conversation, it will show up here.
                 </Text>
               </View>
@@ -92,31 +105,40 @@ export default function MentionsScreen() {
                     `/chat/${item.conversationId}?messageId=${item.messageId}` as never
                   )
                 }
-                className="flex-row items-start gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 active:bg-zinc-100 dark:active:bg-zinc-900"
+                className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-start justify-between gap-3 active:opacity-85"
               >
-                <Avatar uri={item.sender.avatarUrl} name={senderName} size="md" />
-                <View className="flex-1 min-w-0">
-                  <View className="flex-row items-center justify-between gap-2">
-                    <View className="flex-row items-center gap-1 flex-1 min-w-0">
+                <View className="flex-row items-start gap-3 flex-1 min-w-0">
+                  <Avatar uri={item.sender.avatarUrl} name={senderName} size="md" />
+                  <View className="flex-1 min-w-0">
+                    <View className="flex-row items-center gap-1.5 flex-wrap">
                       <Text
-                        className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+                        className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface shrink"
                         numberOfLines={1}
                       >
                         {senderName}
                       </Text>
-                      {item.sender.verified && <BadgeCheck size={13} color="#3b82f6" />}
-                      <Text className="text-xs text-zinc-500" numberOfLines={1}>
+                      {item.sender.verified && <BadgeCheck size={14} color={shared.infoBlue} />}
+                      <Text
+                        className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                        numberOfLines={1}
+                      >
                         in {convName}
+                        {timeLabel ? ` · ${timeLabel}` : ''}
                       </Text>
                     </View>
-                    {Boolean(timeLabel) && (
-                      <Text className="text-[11px] text-zinc-500">{timeLabel}</Text>
-                    )}
+                    <Text
+                      className="text-sm leading-5 text-light-on-surface dark:text-dark-on-surface mt-1"
+                      numberOfLines={2}
+                    >
+                      {stripChatMarkdown(item.body)}
+                    </Text>
                   </View>
-                  <Text className="text-xs text-zinc-600 dark:text-zinc-300 mt-1" numberOfLines={2}>
-                    {stripChatMarkdown(item.body)}
-                  </Text>
                 </View>
+                <ChevronRight
+                  size={16}
+                  color={palette.onSurfaceVariant}
+                  style={{ marginTop: 2 }}
+                />
               </Pressable>
             );
           }}
