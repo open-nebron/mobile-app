@@ -3,16 +3,18 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-nati
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Globe, Languages } from 'lucide-react-native';
+import { ArrowLeft, CheckCircle2 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { useToast } from '@/components/ui/Toast';
 import { useProfile } from '@/hooks/useProfile';
 import { profileApi } from '@/lib/profile-api';
+import { useAppTheme } from '@/lib/theme';
 
 const AUTO_TRANSLATE_KEY = 'nebron:auto_translate';
 
 export default function LanguageSettingsScreen() {
+  const { palette, shared } = useAppTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -61,65 +63,76 @@ export default function LanguageSettingsScreen() {
   const currentCode = profile?.language || metaQuery.data?.defaultLanguage || 'en';
 
   return (
-    <Screen edges={['top', 'bottom']}>
-      <View className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
-        <Pressable onPress={() => router.back()} className="p-1">
-          <ArrowLeft size={20} color="#71717a" />
+    <Screen edges={['top', 'bottom']} className="bg-light-surface dark:bg-dark-surface">
+      {/* TOP BAR */}
+      <View className="flex-row items-center gap-2.5 px-4 py-2.5 bg-light-surface dark:bg-dark-surface">
+        <Pressable
+          onPress={() => router.back()}
+          className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center"
+          accessibilityLabel="Back to Settings"
+        >
+          <ArrowLeft size={18} color={palette.onSurface} />
         </Pressable>
-        <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Language</Text>
+        <Text className="text-lg font-bold text-light-on-surface dark:text-dark-on-surface">
+          Language & Translation
+        </Text>
       </View>
 
-      <ScrollView className="flex-1 px-4 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
-        <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-          Interface Language
-        </Text>
-        <View className="mb-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
-          {profileLoading || metaQuery.isLoading ? (
-            <ActivityIndicator className="my-6" />
-          ) : (
-            languages.map((lang, idx) => {
-              const selected = currentCode === lang.code;
-              return (
-                <Pressable
-                  key={lang.code}
-                  disabled={updateLangMutation.isPending}
-                  onPress={() => updateLangMutation.mutate(lang.code)}
-                  className={`flex-row items-center justify-between px-4 py-3.5 ${
-                    idx > 0 ? 'border-t border-zinc-200 dark:border-zinc-800' : ''
-                  }`}
-                >
-                  <View className="flex-row items-center gap-3">
-                    <Globe size={16} color={selected ? '#3b82f6' : '#71717a'} />
-                    <View>
-                      <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                        {lang.name}
-                      </Text>
-                      <Text className="text-xs text-zinc-500 uppercase">{lang.code}</Text>
-                    </View>
-                  </View>
-                  {selected ? <Check size={17} color="#3b82f6" /> : null}
-                </Pressable>
-              );
-            })
-          )}
-        </View>
-
-        <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-          Translation
-        </Text>
-        <View className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 flex-row items-center justify-between gap-3">
-          <View className="flex-row items-center gap-3 flex-1">
-            <Languages size={18} color="#3b82f6" />
-            <View className="flex-1">
-              <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                Auto-translate messages
-              </Text>
-              <Text className="text-xs text-zinc-500 mt-0.5">
-                Automatically translate chat messages from other languages.
-              </Text>
-            </View>
+      <ScrollView
+        className="flex-1 px-4 pt-2"
+        contentContainerStyle={{ paddingBottom: 44, gap: 18 }}
+      >
+        {/* Auto-Translate Toggle */}
+        <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex-row items-center justify-between gap-3">
+          <View className="flex-1">
+            <Text className="text-[15px] font-semibold text-light-on-surface dark:text-dark-on-surface">
+              Auto-translate messages
+            </Text>
+            <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+              Automatically translate posts and DMs into your interface language
+            </Text>
           </View>
           <ToggleSwitch value={autoTranslate} onValueChange={toggleAutoTranslate} />
+        </View>
+
+        {/* Interface Language List */}
+        <View className="gap-1.5">
+          <Text className="px-1 text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Interface Language
+          </Text>
+          <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden">
+            {profileLoading || metaQuery.isLoading ? (
+              <ActivityIndicator className="my-6" color={palette.primary} />
+            ) : (
+              languages.map((lang, idx) => {
+                const selected = currentCode === lang.code;
+                return (
+                  <Pressable
+                    key={lang.code}
+                    disabled={updateLangMutation.isPending}
+                    onPress={() => updateLangMutation.mutate(lang.code)}
+                    className={`flex-row items-center justify-between px-4 py-3 active:opacity-75 ${
+                      idx > 0
+                        ? 'border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40'
+                        : ''
+                    }`}
+                  >
+                    <View>
+                      <Text className="text-sm font-medium text-light-on-surface dark:text-dark-on-surface">
+                        {lang.name}
+                      </Text>
+                      <Text className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mt-0.5">
+                        {lang.code}
+                      </Text>
+                    </View>
+                    {selected ? (
+                      <CheckCircle2 size={18} color={shared.storyUnviewed} />
+                    ) : null}
+                  </Pressable>
+                );
+              })
+            )}
+          </View>
         </View>
       </ScrollView>
     </Screen>
