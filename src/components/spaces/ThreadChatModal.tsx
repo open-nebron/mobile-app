@@ -15,6 +15,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { useToast } from '@/components/ui/Toast';
 import { chatApi } from '@/lib/chat-api';
+import { useAppTheme } from '@/lib/theme';
 import { getWsClient } from '@/hooks/useWs';
 import type { ChatMessage, SpaceThread } from '@/types';
 
@@ -27,6 +28,7 @@ export function ThreadChatModal({
 }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const { palette, shared } = useAppTheme();
   const [body, setBody] = React.useState('');
   const listRef = React.useRef<FlatList<ChatMessage>>(null);
 
@@ -68,28 +70,28 @@ export function ThreadChatModal({
     <Modal visible={Boolean(thread)} animationType="slide" onRequestClose={onClose}>
       <KeyboardShiftView
         mode="modal"
-        className="bg-zinc-50 dark:bg-zinc-950"
+        className="bg-light-surface dark:bg-dark-surface"
         onKeyboardShow={() => listRef.current?.scrollToEnd({ animated: true })}
       >
-        <View className="pt-12 pb-3 px-4 border-b border-zinc-200 dark:border-zinc-800 flex-row items-center justify-between bg-white dark:bg-zinc-950">
+        <View className="pt-12 pb-3 px-4 border-b border-light-outline-variant/40 dark:border-dark-outline-variant flex-row items-center justify-between bg-light-surface-container-low dark:bg-dark-surface-container">
           <View className="flex-row items-center gap-2 flex-1 mr-2">
-            <MessageSquare size={17} color="#3b82f6" />
+            <MessageSquare size={17} color={shared.infoBlue} />
             <View className="flex-1">
               <Text
-                className="text-base font-bold text-zinc-900 dark:text-zinc-100"
+                className="text-base font-bold text-light-on-surface dark:text-dark-on-surface"
                 numberOfLines={1}
               >
                 {thread?.title || 'Thread'}
               </Text>
               {thread?.author ? (
-                <Text className="text-[11px] text-zinc-500">
+                <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   Started by @{thread.author.username}
                 </Text>
               ) : null}
             </View>
           </View>
           <Pressable onPress={onClose} className="p-1">
-            <X size={20} color="#71717a" />
+            <X size={20} color={palette.onSurfaceVariant} />
           </Pressable>
         </View>
 
