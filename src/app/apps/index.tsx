@@ -16,16 +16,16 @@ import {
   Bot,
   CheckCircle2,
   Search,
-  ShieldAlert,
-  Sparkles,
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { listDirectoryApps, type DirectoryAppItem } from '@/lib/bot-interactions-api';
+import { useAppTheme } from '@/lib/theme';
 
 const CATEGORIES = ['All', 'Moderation', 'Games', 'Utility', 'AI'];
 
 export default function MobileAppDirectoryScreen() {
   const router = useRouter();
+  const { palette, shared } = useAppTheme();
   const [query, setQuery] = React.useState('');
   const [category, setCategory] = React.useState('All');
 
@@ -50,81 +50,90 @@ export default function MobileAppDirectoryScreen() {
   const renderAppRow = ({ item }: { item: DirectoryAppItem }) => (
     <Pressable
       onPress={() => router.push(`/apps/${item.id}` as never)}
-      className="mx-4 mb-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 active:opacity-80"
+      className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-center justify-between gap-3 active:opacity-80"
     >
-      <View className="flex-row items-start gap-3">
-        <View className="w-11 h-11 rounded-xl bg-indigo-500/15 items-center justify-center overflow-hidden">
+      <View className="flex-row items-center gap-3 flex-1 min-w-0">
+        <View className="w-11 h-11 rounded-md bg-light-surface-container dark:bg-dark-surface-container items-center justify-center overflow-hidden">
           {item.avatarUrl ? (
             <Image source={{ uri: item.avatarUrl }} className="w-11 h-11" />
           ) : (
-            <Bot size={20} color="#6366f1" />
+            <Bot size={20} color={shared.storyUnviewed} />
           )}
         </View>
-        <View className="flex-1">
+        <View className="flex-1 min-w-0">
           <View className="flex-row items-center gap-1.5">
-            <Text className="text-sm font-bold text-zinc-900 dark:text-zinc-100" numberOfLines={1}>
+            <Text
+              className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface shrink"
+              numberOfLines={1}
+            >
               {item.name}
             </Text>
             {item.isVerified ? (
-              <CheckCircle2 size={14} color="#10b981" />
-            ) : (
-              <ShieldAlert size={14} color="#f59e0b" />
-            )}
+              <CheckCircle2 size={14} color={shared.storyUnviewed} />
+            ) : null}
           </View>
-          <Text className="text-xs text-zinc-500 dark:text-zinc-400 mt-1" numberOfLines={2}>
-            {item.description || 'Nebron bot integration'}
+          <Text
+            className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
+            numberOfLines={1}
+          >
+            {item.installCount} installs · {item.category}
           </Text>
-          <View className="flex-row items-center gap-2 mt-2">
-            <View className="rounded-full bg-zinc-100 dark:bg-zinc-900 px-2 py-0.5">
-              <Text className="text-[10px] font-semibold text-zinc-700 dark:text-zinc-300">
-                {item.category}
-              </Text>
-            </View>
-            <Text className="text-[11px] text-zinc-500">{item.installCount} installs</Text>
-          </View>
         </View>
+      </View>
+
+      <View className="px-3 py-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high">
+        <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+          View
+        </Text>
       </View>
     </Pressable>
   );
 
   return (
-    <Screen edges={['top']}>
-      <View className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800">
-        <Pressable onPress={() => router.back()} className="p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-900">
-          <ArrowLeft size={18} color="#71717a" />
-        </Pressable>
-        <View>
-          <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">App Directory</Text>
-          <Text className="text-xs text-zinc-500">Bots & User Apps for Nebron</Text>
+    <Screen edges={['top', 'bottom']}>
+      <View className="px-4 py-3 bg-light-background dark:bg-dark-background gap-2.5">
+        <View className="flex-row items-center gap-3">
+          <Pressable
+            onPress={() => router.back()}
+            className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center active:opacity-80"
+          >
+            <ArrowLeft size={18} color={palette.onSurface} />
+          </Pressable>
+          <Text className="text-[17px] font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+            App Directory
+          </Text>
         </View>
-      </View>
 
-      <View className="px-4 pt-3 pb-2 gap-3">
-        <View className="flex-row items-center rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3">
-          <Search size={15} color="#71717a" />
+        <View className="flex-row items-center gap-2 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low px-3.5 py-2">
+          <Search size={16} color={palette.onSurfaceVariant} />
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search apps and bots..."
-            placeholderTextColor="#71717a"
-            className="flex-1 py-2.5 pl-2 text-sm text-zinc-900 dark:text-zinc-100"
+            placeholder="Search bots & integrations..."
+            placeholderTextColor={palette.onSurfaceVariant}
+            className="flex-1 py-0 text-sm text-light-on-surface dark:text-dark-on-surface"
           />
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-1.5">
           {CATEGORIES.map((cat) => {
             const active = category === cat;
             return (
               <Pressable
                 key={cat}
                 onPress={() => setCategory(cat)}
-                className={`mr-2 rounded-full px-3.5 py-1.5 ${
-                  active ? 'bg-indigo-600' : 'bg-zinc-100 dark:bg-zinc-900'
+                style={active ? { backgroundColor: shared.storyUnviewed } : undefined}
+                className={`rounded-full px-3.5 py-1.5 ${
+                  active
+                    ? ''
+                    : 'bg-light-surface-container-low dark:bg-dark-surface-container-low'
                 }`}
               >
                 <Text
                   className={`text-xs font-semibold ${
-                    active ? 'text-white' : 'text-zinc-700 dark:text-zinc-300'
+                    active
+                      ? 'text-dark-on-primary'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                   }`}
                 >
                   {cat}
@@ -136,11 +145,10 @@ export default function MobileAppDirectoryScreen() {
       </View>
 
       {featured.length > 0 && !query.trim() && category === 'All' ? (
-        <View className="mb-2">
-          <View className="flex-row items-center gap-1.5 px-4 py-1.5">
-            <Sparkles size={13} color="#f59e0b" />
-            <Text className="text-xs font-bold uppercase text-zinc-500">Featured Apps</Text>
-          </View>
+        <View className="pb-3 pt-1">
+          <Text className="px-5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Featured
+          </Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -150,12 +158,37 @@ export default function MobileAppDirectoryScreen() {
               <Pressable
                 key={`feat-${f.id}`}
                 onPress={() => router.push(`/apps/${f.id}` as never)}
-                className="w-60 rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-3.5"
+                className="w-60 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 gap-2 active:opacity-80"
               >
-                <Text className="text-sm font-bold text-zinc-900 dark:text-zinc-100" numberOfLines={1}>
-                  {f.name}
-                </Text>
-                <Text className="text-xs text-zinc-500 dark:text-zinc-400 mt-1" numberOfLines={2}>
+                <View className="flex-row items-center gap-2.5">
+                  <View className="w-10 h-10 rounded-md bg-light-surface-container dark:bg-dark-surface-container items-center justify-center overflow-hidden">
+                    {f.avatarUrl ? (
+                      <Image source={{ uri: f.avatarUrl }} className="w-10 h-10" />
+                    ) : (
+                      <Bot size={18} color={shared.storyUnviewed} />
+                    )}
+                  </View>
+                  <View className="flex-1 min-w-0">
+                    <Text
+                      className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface"
+                      numberOfLines={1}
+                    >
+                      {f.name}
+                    </Text>
+                    <Text
+                      style={{ color: f.isVerified ? shared.storyUnviewed : palette.secondary }}
+                      className="font-mono text-xs"
+                      numberOfLines={1}
+                    >
+                      {f.category}
+                      {f.isVerified ? ' · Verified' : ''}
+                    </Text>
+                  </View>
+                </View>
+                <Text
+                  className="text-xs leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                  numberOfLines={2}
+                >
                   {f.description || 'Featured Nebron integration'}
                 </Text>
               </Pressable>
@@ -166,17 +199,24 @@ export default function MobileAppDirectoryScreen() {
 
       {appsQuery.isLoading ? (
         <View className="py-12 items-center">
-          <ActivityIndicator />
+          <ActivityIndicator color={palette.primary} />
         </View>
       ) : (
         <FlatList
           data={apps}
           keyExtractor={(item) => item.id}
           renderItem={renderAppRow}
-          contentContainerStyle={{ paddingTop: 8, paddingBottom: 32 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 40, gap: 10 }}
+          ListHeaderComponent={
+            apps.length > 0 ? (
+              <Text className="px-1 text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Directory
+              </Text>
+            ) : undefined
+          }
           ListEmptyComponent={
-            <View className="py-12 items-center px-6">
-              <Text className="text-sm text-zinc-500 text-center">
+            <View className="mt-2 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 items-center">
+              <Text className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
                 No public apps matched your filter.
               </Text>
             </View>
