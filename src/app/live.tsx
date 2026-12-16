@@ -61,6 +61,7 @@ import {
   type LiveStreamDTO,
 } from '@/lib/live-api';
 import { useAuthStore } from '@/stores/auth-store';
+import { useAppTheme } from '@/lib/theme';
 
 type LiveFilterTab = 'all' | 'following' | LiveStreamCategory;
 
@@ -235,6 +236,7 @@ export default function LiveScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const isDark = useColorScheme() === 'dark';
+  const { palette, shared } = useAppTheme();
   const { showToast } = useToast();
   const currentUserId = useAuthStore((s) => s.user?.userId || '');
   const serverConfig = useServerStore((s) => s.config);
@@ -402,36 +404,40 @@ export default function LiveScreen() {
   return (
     <Screen edges={['top', 'bottom']}>
       {/* Header */}
-      <View className="h-14 px-4 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
+      <View className="px-4 py-3 bg-light-background dark:bg-dark-background flex-row items-center justify-between">
         <View className="flex-row items-center gap-3">
-          <Pressable onPress={() => router.back()} className="p-1.5 -ml-1.5">
-            <ArrowLeft size={20} color="#71717a" />
+          <Pressable
+            onPress={() => router.back()}
+            className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center active:opacity-80"
+          >
+            <ArrowLeft size={18} color={palette.onSurface} />
           </Pressable>
-          <View className="flex-row items-center gap-2">
-            <Radio size={17} color="#ef4444" />
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              Live Streams
-            </Text>
-          </View>
+          <Text className="text-[17px] font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+            Live Streams
+          </Text>
         </View>
         <Pressable
           onPress={() => setGoLiveOpen(true)}
-          className="flex-row items-center gap-1 rounded-full bg-red-600 px-3 py-1.5"
+          style={{ backgroundColor: shared.likeActive }}
+          className="flex-row items-center gap-1.5 rounded-full px-3.5 py-1.5 active:opacity-85"
         >
-          <Plus size={14} color="#ffffff" />
+          <Radio size={14} color="#ffffff" />
           <Text className="text-xs font-semibold text-white">Go Live</Text>
         </Pressable>
       </View>
 
       {/* Active Broadcast Host Banner */}
       {myLiveStream ? (
-        <View className="mx-4 mt-3 rounded-2xl bg-red-500/10 p-3.5 flex-row items-center justify-between gap-3">
+        <View className="mx-4 mt-1 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-center justify-between gap-3 border border-light-outline-variant/60 dark:border-dark-outline-variant/60">
           <View className="flex-1 min-w-0">
-            <Text className="text-[11px] font-bold uppercase tracking-wider text-red-500">
+            <Text
+              style={{ color: shared.likeActive }}
+              className="font-mono text-[11px] font-bold uppercase tracking-wider"
+            >
               {myLiveStream.status === 'scheduled' ? 'Scheduled Stream' : 'You Are Live'}
             </Text>
             <Text
-              className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5"
+              className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface mt-0.5"
               numberOfLines={1}
             >
               {myLiveStream.title} · {formatCompactViewerCount(myLiveStream.viewerCount)} watching
@@ -439,7 +445,8 @@ export default function LiveScreen() {
           </View>
           <Pressable
             onPress={() => setEndConfirmOpen(true)}
-            className="flex-row items-center gap-1 rounded-full bg-red-600 px-3 py-1.5"
+            style={{ backgroundColor: shared.likeActive }}
+            className="flex-row items-center gap-1 rounded-full px-3 py-1.5 active:opacity-85"
           >
             <Square size={11} color="#ffffff" fill="#ffffff" />
             <Text className="text-xs font-semibold text-white">End</Text>
@@ -448,25 +455,26 @@ export default function LiveScreen() {
       ) : null}
 
       {/* Filter Pills */}
-      <View className="px-4 pt-3 pb-2">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+      <View className="px-4 pt-1 pb-2.5">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-1.5">
           {FILTER_TABS.map((tab) => {
             const selected = activeTab === tab.value;
             return (
               <Pressable
                 key={tab.value}
                 onPress={() => setActiveTab(tab.value)}
+                style={selected ? { backgroundColor: shared.storyUnviewed } : undefined}
                 className={`rounded-full px-3.5 py-1.5 ${
                   selected
-                    ? 'bg-zinc-900 dark:bg-zinc-100'
-                    : 'bg-zinc-100 dark:bg-zinc-900'
+                    ? ''
+                    : 'bg-light-surface-container-low dark:bg-dark-surface-container-low'
                 }`}
               >
                 <Text
                   className={`text-xs font-semibold ${
                     selected
-                      ? 'text-white dark:text-zinc-950'
-                      : 'text-zinc-600 dark:text-zinc-400'
+                      ? 'text-dark-on-primary'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                   }`}
                 >
                   {tab.label}
@@ -478,7 +486,9 @@ export default function LiveScreen() {
       </View>
 
       {streamsQuery.isLoading ? (
-        <CardListSkeleton count={4} />
+        <View className="px-4 pt-2">
+          <CardListSkeleton count={4} />
+        </View>
       ) : (
         <FlatList
           data={visibleStreams}
@@ -487,37 +497,36 @@ export default function LiveScreen() {
             <RefreshControl
               refreshing={streamsQuery.isRefetching}
               onRefresh={() => void streamsQuery.refetch()}
-              tintColor="#71717a"
+              tintColor={palette.onSurfaceVariant}
             />
           }
-          contentContainerClassName="px-4 pt-2 pb-10 gap-3"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 40, gap: 12 }}
           ListEmptyComponent={
-            <View className="py-20 items-center gap-2.5 px-6">
-              <View className="w-12 h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-900 items-center justify-center">
-                <Radio size={22} color="#71717a" />
+            <View className="mt-2 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 items-center gap-2.5">
+              <View className="w-11 h-11 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high items-center justify-center">
+                <Radio size={20} color={shared.likeActive} />
               </View>
-              <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <Text className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
                 No live streams right now
               </Text>
-              <Text className="text-xs text-zinc-500 text-center">
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center leading-4">
                 Start your own live broadcast or check back soon for creators going live.
               </Text>
               <Pressable
                 onPress={() => setGoLiveOpen(true)}
-                className="mt-2 rounded-full bg-zinc-900 dark:bg-zinc-100 px-4 py-2"
+                style={{ backgroundColor: shared.likeActive }}
+                className="mt-1 rounded-full px-4 py-2 active:opacity-85"
               >
-                <Text className="text-xs font-semibold text-white dark:text-zinc-950">
-                  Go Live Now
-                </Text>
+                <Text className="text-xs font-semibold text-white">Go Live Now</Text>
               </Pressable>
             </View>
           }
           renderItem={({ item }) => (
             <Pressable
               onPress={() => setSelectedStream(item)}
-              className="overflow-hidden rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 active:opacity-85"
+              className="overflow-hidden rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low active:opacity-85"
             >
-              <View className="h-44 w-full bg-zinc-900 items-center justify-center">
+              <View className="h-44 w-full bg-dark-surface-container items-center justify-center">
                 {item.thumbnailUrl ? (
                   <Image
                     source={{ uri: item.thumbnailUrl }}
@@ -525,15 +534,18 @@ export default function LiveScreen() {
                     resizeMode="cover"
                   />
                 ) : (
-                  <Radio size={32} color="#52525b" />
+                  <Radio size={32} color={palette.onSurfaceVariant} />
                 )}
-                <View className="absolute top-3 left-3 flex-row items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5">
-                  <Text className="text-[10px] font-bold uppercase text-white">LIVE</Text>
+                <View
+                  style={{ backgroundColor: shared.likeActive }}
+                  className="absolute top-3 left-3 rounded-full px-2.5 py-0.5"
+                >
+                  <Text className="font-mono text-[11px] font-bold uppercase text-white">LIVE</Text>
                 </View>
-                <View className="absolute top-3 right-3 flex-row items-center gap-1 rounded-full bg-black/70 px-2.5 py-0.5">
+                <View className="absolute top-3 right-3 flex-row items-center gap-1 rounded-full bg-black/75 px-2.5 py-0.5">
                   <Eye size={11} color="#ffffff" />
-                  <Text className="text-[11px] font-semibold text-white">
-                    {formatCompactViewerCount(item.viewerCount)}
+                  <Text className="font-mono text-[11px] font-medium text-white">
+                    {formatCompactViewerCount(item.viewerCount)} watching
                   </Text>
                 </View>
               </View>
@@ -546,16 +558,19 @@ export default function LiveScreen() {
                 />
                 <View className="flex-1 min-w-0">
                   <Text
-                    className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+                    className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface"
                     numberOfLines={1}
                   >
                     {item.title}
                   </Text>
                   <View className="flex-row items-center gap-1 mt-0.5">
-                    <Text className="text-xs text-zinc-500 shrink" numberOfLines={1}>
+                    <Text
+                      className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant shrink capitalize"
+                      numberOfLines={1}
+                    >
                       @{item.host?.username || 'host'} · {item.category}
                     </Text>
-                    {item.host?.verified ? <BadgeCheck size={12} color="#3b82f6" /> : null}
+                    {item.host?.verified ? <BadgeCheck size={13} color={shared.infoBlue} /> : null}
                   </View>
                 </View>
               </View>
@@ -570,20 +585,23 @@ export default function LiveScreen() {
         animationType="slide"
         onRequestClose={() => setSelectedStream(null)}
       >
-        <KeyboardShiftView className="flex-1 bg-white dark:bg-zinc-950">
-          <View className="h-14 px-4 pt-1 border-b border-zinc-200 dark:border-zinc-800 flex-row items-center justify-between">
+        <KeyboardShiftView className="flex-1 bg-light-background dark:bg-dark-background">
+          <View className="h-14 px-4 pt-1 flex-row items-center justify-between bg-light-background dark:bg-dark-background">
             <View className="flex-row items-center gap-2 flex-1 min-w-0 mr-2">
-              <View className="rounded-full bg-red-600 px-2 py-0.5">
-                <Text className="text-[10px] font-bold text-white">LIVE</Text>
+              <View
+                style={{ backgroundColor: shared.likeActive }}
+                className="rounded-full px-2.5 py-0.5"
+              >
+                <Text className="font-mono text-[10px] font-bold text-white">LIVE</Text>
               </View>
               <Text
-                className="text-sm font-bold text-zinc-900 dark:text-zinc-100 shrink"
+                className="text-sm font-bold text-light-on-surface dark:text-dark-on-surface shrink"
                 numberOfLines={1}
               >
                 {selectedStream?.title}
               </Text>
             </View>
-            <View className="flex-row items-center gap-1">
+            <View className="flex-row items-center gap-1.5">
               {selectedStream ? (
                 <Pressable
                   onPress={() =>
@@ -595,13 +613,16 @@ export default function LiveScreen() {
                     })
                   }
                   accessibilityLabel="Share live stream"
-                  className="p-1.5"
+                  className="w-8 h-8 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center"
                 >
-                  <Share2 size={18} color="#71717a" />
+                  <Share2 size={16} color={palette.onSurfaceVariant} />
                 </Pressable>
               ) : null}
-              <Pressable onPress={() => setSelectedStream(null)} className="p-1.5">
-                <X size={20} color="#71717a" />
+              <Pressable
+                onPress={() => setSelectedStream(null)}
+                className="w-8 h-8 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center"
+              >
+                <X size={18} color={palette.onSurface} />
               </Pressable>
             </View>
           </View>
@@ -658,9 +679,9 @@ export default function LiveScreen() {
             </View>
           )}
 
-          <View className="flex-row items-center gap-2 px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800">
-            <MessageSquare size={14} color="#71717a" />
-            <Text className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+          <View className="flex-row items-center gap-2 px-4 py-2.5 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+            <MessageSquare size={14} color={palette.onSurfaceVariant} />
+            <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
               Live Chat
             </Text>
           </View>
@@ -670,7 +691,7 @@ export default function LiveScreen() {
             keyExtractor={(msg) => msg.id}
             contentContainerClassName="px-4 py-3 gap-2.5"
             ListEmptyComponent={
-              <Text className="text-xs text-zinc-500 text-center py-8">
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center py-8">
                 Say hello in live chat!
               </Text>
             }
@@ -678,8 +699,10 @@ export default function LiveScreen() {
               <View className="flex-row items-start gap-2.5">
                 <Avatar uri={item.avatarUrl} name={item.name || item.username} size="xs" />
                 <View className="flex-1 min-w-0">
-                  <Text className="text-xs text-zinc-900 dark:text-zinc-100">
-                    <Text className="font-semibold">@{item.username} </Text>
+                  <Text className="text-xs text-light-on-surface dark:text-dark-on-surface">
+                    <Text style={{ color: shared.storyUnviewed }} className="font-semibold">
+                      @{item.username}{' '}
+                    </Text>
                     {item.body}
                   </Text>
                 </View>
@@ -687,21 +710,25 @@ export default function LiveScreen() {
             )}
           />
 
-          <View className="px-4 py-3 border-t border-zinc-200 dark:border-zinc-800 flex-row items-center gap-2">
+          <View className="px-4 py-3 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex-row items-center gap-2">
             <TextInput
               value={chatText}
               onChangeText={setChatText}
-              placeholder="Send a live message..."
-              placeholderTextColor="#71717a"
-              className="flex-1 rounded-full bg-zinc-100 dark:bg-zinc-900 px-4 py-2 text-sm text-zinc-900 dark:text-zinc-100"
+              placeholder="Say something in live chat..."
+              placeholderTextColor={palette.onSurfaceVariant}
+              className="flex-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low px-4 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface"
               onSubmitEditing={() => void handleSendChat()}
             />
             <Pressable
               disabled={!chatText.trim() || sendingChat}
               onPress={() => void handleSendChat()}
-              className="w-9 h-9 rounded-full bg-zinc-900 dark:bg-zinc-100 items-center justify-center"
+              style={{
+                backgroundColor: shared.storyUnviewed,
+                opacity: !chatText.trim() || sendingChat ? 0.5 : 1,
+              }}
+              className="w-10 h-10 rounded-full items-center justify-center"
             >
-              <Send size={15} color={isDark ? '#18181b' : '#ffffff'} />
+              <Send size={16} color={palette.onPrimary} />
             </Pressable>
           </View>
         </KeyboardShiftView>
@@ -717,56 +744,64 @@ export default function LiveScreen() {
         onRequestClose={() => setGoLiveOpen(false)}
       >
         <View className="flex-1 bg-black/60 justify-end">
-          <View className="rounded-t-3xl bg-white dark:bg-zinc-950 p-5 gap-4">
+          <View className="rounded-t-2xl bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 gap-4">
             <View className="flex-row items-center justify-between">
-              <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-                Go Live
+              <Text className="text-[17px] font-bold text-light-on-surface dark:text-dark-on-surface">
+                Go Live Setup
               </Text>
-              <Pressable onPress={() => setGoLiveOpen(false)} className="p-1">
-                <X size={20} color="#71717a" />
+              <Pressable
+                onPress={() => setGoLiveOpen(false)}
+                className="w-8 h-8 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center"
+              >
+                <X size={16} color={palette.onSurfaceVariant} />
               </Pressable>
             </View>
 
             {createdIngest ? (
               <View className="gap-3">
-                <View className="rounded-2xl bg-zinc-100 dark:bg-zinc-900 p-3.5 gap-1.5">
-                  <Text className="text-[11px] font-semibold uppercase text-zinc-500">
+                <View className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-3.5 gap-1.5">
+                  <Text className="text-[11px] font-semibold uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     RTMP Ingest URL
                   </Text>
-                  <Text selectable className="text-xs text-zinc-900 dark:text-zinc-100">
+                  <Text selectable className="font-mono text-xs text-light-on-surface dark:text-dark-on-surface">
                     {createdIngest.rtmpUrl || 'rtmp://live.nebron.app/live'}
                   </Text>
-                  <Text className="text-[11px] font-semibold uppercase text-zinc-500 mt-2">
+                  <Text className="text-[11px] font-semibold uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant mt-2">
                     Stream Key
                   </Text>
-                  <Text selectable className="text-xs text-zinc-900 dark:text-zinc-100">
+                  <Text selectable className="font-mono text-xs text-light-on-surface dark:text-dark-on-surface">
                     {createdIngest.streamKey || createdIngest.roomName}
                   </Text>
                 </View>
 
-                <Button
-                  loading={startingBroadcast}
-                  title="Start Live Broadcast"
+                <Pressable
+                  disabled={startingBroadcast}
                   onPress={() => void handleGoLive(createdIngest.id)}
-                />
+                  style={{ backgroundColor: shared.likeActive }}
+                  className="w-full py-3 rounded-full items-center justify-center active:opacity-85"
+                >
+                  <Text className="text-sm font-semibold text-white">
+                    {startingBroadcast ? 'Starting...' : 'Start Live Broadcast'}
+                  </Text>
+                </Pressable>
               </View>
             ) : (
               <View className="gap-3">
                 <View>
-                  <Text className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  <Text className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1.5">
                     Stream Title
                   </Text>
                   <TextInput
                     value={newTitle}
                     onChangeText={setNewTitle}
                     placeholder="Late night Q&A..."
-                    placeholderTextColor="#71717a"
-                    className="rounded-xl bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
+                    placeholderTextColor={palette.onSurfaceVariant}
+                    className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface"
                   />
                 </View>
 
                 <View>
-                  <Text className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  <Text className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1.5">
                     Category
                   </Text>
                   <View className="flex-row flex-wrap gap-2">
@@ -776,13 +811,18 @@ export default function LiveScreen() {
                         <Pressable
                           key={cat}
                           onPress={() => setNewCategory(cat)}
-                          className={`rounded-full px-3 py-1 ${
-                            active ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-100 dark:bg-zinc-900'
+                          style={active ? { backgroundColor: shared.storyUnviewed } : undefined}
+                          className={`rounded-full px-3 py-1.5 ${
+                            active
+                              ? ''
+                              : 'bg-light-surface-container dark:bg-dark-surface-container'
                           }`}
                         >
                           <Text
-                            className={`text-xs font-medium capitalize ${
-                              active ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
+                            className={`text-xs font-semibold capitalize ${
+                              active
+                                ? 'text-dark-on-primary'
+                                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                             }`}
                           >
                             {cat}
@@ -794,23 +834,27 @@ export default function LiveScreen() {
                 </View>
 
                 <View>
-                  <Text className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  <Text className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1.5">
                     Audience
                   </Text>
-                  <View className="flex-row gap-2">
+                  <View className="flex-row rounded-full bg-light-surface-container dark:bg-dark-surface-container p-1">
                     {(['everyone', 'followers'] as LiveStreamAudience[]).map((aud) => {
                       const active = newAudience === aud;
                       return (
                         <Pressable
                           key={aud}
                           onPress={() => setNewAudience(aud)}
-                          className={`flex-1 rounded-xl py-2 items-center ${
-                            active ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-100 dark:bg-zinc-900'
+                          className={`flex-1 rounded-full py-2 items-center ${
+                            active
+                              ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+                              : ''
                           }`}
                         >
                           <Text
                             className={`text-xs font-semibold capitalize ${
-                              active ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
+                              active
+                                ? 'text-light-on-surface dark:text-dark-on-surface'
+                                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                             }`}
                           >
                             {aud}
@@ -822,10 +866,10 @@ export default function LiveScreen() {
                 </View>
 
                 <View>
-                  <Text className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  <Text className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1.5">
                     Broadcast Source
                   </Text>
-                  <View className="flex-row gap-2 mb-3">
+                  <View className="flex-row rounded-full bg-light-surface-container dark:bg-dark-surface-container p-1 mb-2">
                     {(
                       [
                         { key: 'whip', label: 'Mobile Camera' },
@@ -837,13 +881,17 @@ export default function LiveScreen() {
                         <Pressable
                           key={src.key}
                           onPress={() => setIngestType(src.key)}
-                          className={`flex-1 rounded-xl py-2 items-center ${
-                            active ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-100 dark:bg-zinc-900'
+                          className={`flex-1 rounded-full py-2 items-center ${
+                            active
+                              ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+                              : ''
                           }`}
                         >
                           <Text
                             className={`text-xs font-semibold ${
-                              active ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
+                              active
+                                ? 'text-light-on-surface dark:text-dark-on-surface'
+                                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                             }`}
                           >
                             {src.label}
