@@ -4,15 +4,15 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   Text,
   View,
 } from 'react-native';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { ArrowUp, Bell, ImagePlus, Menu, Search, UserPlus } from 'lucide-react-native';
+import { ArrowUp, BadgeCheck, Bell, ImagePlus, Menu, Search } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
-import { Button } from '@/components/ui/Button';
 import { FeedSkeletonList } from '@/components/ui/Skeleton';
 import { StoriesBar } from '@/components/feed/StoriesBar';
 import { AppMenuModal } from '@/components/layout/AppMenuModal';
@@ -28,20 +28,22 @@ import { exploreApi } from '@/lib/explore-api';
 import { reelsApi } from '@/lib/reels-api';
 import { socialApi } from '@/lib/social-api';
 import { storiesApi } from '@/lib/stories-api';
+import { useAppTheme } from '@/lib/theme';
 import type { Post } from '@/types';
 
 type FeedTab = 'for-you' | 'following' | 'following-tags';
 
-const FEED_TABS: Array<{ key: FeedTab; label: string }> = [
-  { key: 'for-you', label: 'For You' },
-  { key: 'following', label: 'Following' },
-  { key: 'following-tags', label: 'Following tags' },
+const FEED_TABS: Array<{ key: FeedTab; label: string; flexClass: string }> = [
+  { key: 'for-you', label: 'For You', flexClass: 'flex-1' },
+  { key: 'following', label: 'Following', flexClass: 'flex-1' },
+  { key: 'following-tags', label: 'Following tags', flexClass: 'flex-[1.35]' },
 ];
 
 export default function HomeTabScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data: profile } = useProfile();
+  const { palette, shared } = useAppTheme();
 
   const [feedTab, setFeedTab] = React.useState<FeedTab>('for-you');
   const [selectedStoryGroupIdx, setSelectedStoryGroupIdx] = React.useState<number | null>(null);
@@ -59,6 +61,12 @@ export default function HomeTabScreen() {
   const storiesQuery = useQuery({
     queryKey: ['stories'],
     queryFn: () => storiesApi.getStories(),
+  });
+
+  const requestsQuery = useQuery({
+    queryKey: ['incoming-follow-requests'],
+    queryFn: () => exploreApi.listIncomingRequests(10),
+    staleTime: 30_000,
   });
 
   const followingFeed = useInfiniteQuery({
@@ -110,6 +118,9 @@ export default function HomeTabScreen() {
     () => (activeQuery.data?.pages || []).flatMap((p) => p.data || []),
     [activeQuery.data]
   );
+
+  const hasUnreadNotifications = (requestsQuery.data?.data?.length ?? 0) > 0;
+  const suggestions = suggestionsQuery.data || [];
 
   const patchPostInFeedCache = (postId: string, updater: (p: Post) => Post) => {
     queryClient.setQueriesData<{ pages?: Array<{ data?: Post[] }> }>(
@@ -178,6 +189,102 @@ export default function HomeTabScreen() {
     void activeQuery.refetch();
   };
 
+  const handleToggleFollowSuggestion = async (userId: string) => {
+    const currentlyFollowed = followedSuggestions.has(userId);
+    setFollowedSuggestions((prev) => {
+      const next = new Set(prev);
+      if (currentlyFollowed) next.delete(userId);
+      else next.add(userId);
+      return next;
+    });
+    try {
+      if (currentlyFollowed) {
+        await socialApi.unfollowUser(userId);
+      } else {
+        await socialApi.followUser(userId, 'suggestion');
+      }
+    } catch {
+      setFollowedSuggestions((prev) => {
+        const next = new Set(prev);
+        if (currentlyFollowed) next.add(userId);
+        else next.delete(userId);
+        return next;
+      });
+    }
+  };
+
+  const renderSuggestionsCarousel = () => {
+    if ((feedTab !== 'following' && feedTab !== 'for-you') || suggestions.length === 0) {
+      return null;
+    }
+
+    return (
+      <View className="gap-2.5 pt-1 pb-2">
+        <Text className="px-4 text-[15px] font-semibold text-light-on-surface dark:text-dark-on-surface">
+          Suggested for you
+        </Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="px-4 gap-3"
+        >
+          {suggestions.slice(0, 6).map((u) => {
+            const followed = followedSuggestions.has(u.userId);
+            return (
+              <View
+                key={u.userId}
+                className="w-40 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/50 dark:border-dark-outline-variant/40 p-3 items-center gap-2 shadow-sm"
+              >
+                <Pressable
+                  onPress={() => router.push(`/users/${u.userId}` as never)}
+                  className="items-center gap-2 w-full"
+                >
+                  <Avatar uri={u.avatarUrl} name={u.name || u.username} size="lg" />
+                  <View className="items-center w-full">
+                    <View className="flex-row items-center justify-center gap-1 w-full">
+                      <Text
+                        className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface shrink"
+                        numberOfLines={1}
+                      >
+                        {u.name || u.username}
+                      </Text>
+                      {u.verified ? <BadgeCheck size={13} color={shared.infoBlue} /> : null}
+                    </View>
+                    <Text
+                      className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                      numberOfLines={1}
+                    >
+                      @{u.username}
+                    </Text>
+                  </View>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => void handleToggleFollowSuggestion(u.userId)}
+                  className={`w-full py-1.5 rounded-full items-center ${
+                    followed
+                      ? 'bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant'
+                      : 'bg-light-primary dark:bg-dark-primary'
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-semibold ${
+                      followed
+                        ? 'text-light-on-surface dark:text-dark-on-surface'
+                        : 'text-white dark:text-dark-on-primary'
+                    }`}
+                  >
+                    {followed ? 'Following' : 'Follow'}
+                  </Text>
+                </Pressable>
+              </View>
+            );
+          })}
+        </ScrollView>
+      </View>
+    );
+  };
+
   const viewabilityConfig = React.useRef({ itemVisiblePercentThreshold: 55 }).current;
   const onViewableItemsChanged = React.useRef(
     ({ viewableItems }: { viewableItems: Array<{ item: Post; isViewable?: boolean | null }> }) => {
@@ -199,79 +306,94 @@ export default function HomeTabScreen() {
 
   return (
     <Screen edges={['top', 'left', 'right']}>
-      {/* Top Header */}
-      <View className="h-14 px-4 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
-        <View className="flex-row items-center gap-2.5">
-          <Pressable
-            onPress={() => setMenuOpen(true)}
-            className="p-2 -ml-1.5 active:opacity-70"
-            accessibilityLabel="Open menu"
-          >
-            <Menu size={20} color="#a1a1aa" />
-          </Pressable>
-          <Text className="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Nebron
-          </Text>
-        </View>
-
-        <View className="flex-row items-center gap-3">
-          <Pressable
-            onPress={() => router.push('/search' as never)}
-            className="p-2 active:opacity-70"
-            accessibilityLabel="Search"
-          >
-            <Search size={19} color="#a1a1aa" />
-          </Pressable>
-          <Pressable
-            onPress={() => router.push('/notifications' as never)}
-            className="p-2 active:opacity-70"
-            accessibilityLabel="Notifications"
-          >
-            <Bell size={19} color="#a1a1aa" />
-          </Pressable>
-          <Pressable onPress={() => router.push('/profile' as never)}>
-            <Avatar uri={profile?.avatarUrl} name={profile?.name || profile?.username} size="sm" />
-          </Pressable>
-        </View>
-      </View>
-
-      {/* For You / Following / Following Tags Switcher */}
-      <View className="flex-row bg-white dark:bg-zinc-950">
-        {FEED_TABS.map((tab) => {
-          const active = feedTab === tab.key;
-          return (
+      {/* 1. Top Header Bar + Segmented Pill Feed Switcher */}
+      <View
+        style={{ backgroundColor: palette.headerGlassBg }}
+        className="px-4 pt-3 pb-3 gap-3 border-b border-light-outline-variant/30 dark:border-dark-outline-variant/30"
+      >
+        <View className="flex-row items-center justify-between">
+          <View className="flex-row items-center gap-2.5">
             <Pressable
-              key={tab.key}
-              onPress={() => {
-                setFeedTab(tab.key);
-                setNewPostCount(0);
-              }}
-              className={`flex-1 py-3 items-center border-b-2 ${
-                active ? 'border-zinc-900 dark:border-zinc-100' : 'border-transparent'
-              }`}
+              onPress={() => setMenuOpen(true)}
+              className="w-9 h-9 rounded-full bg-light-surface-container/80 dark:bg-dark-surface-container/80 items-center justify-center active:opacity-75"
+              accessibilityLabel="Open menu"
             >
-              <Text
-                className={`text-xs font-semibold ${
-                  active ? 'text-zinc-900 dark:text-zinc-100' : 'text-zinc-500'
-                }`}
-                numberOfLines={1}
-              >
-                {tab.label}
-              </Text>
+              <Menu size={19} color={palette.onSurface} />
             </Pressable>
-          );
-        })}
+            <Text className="text-xl font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+              Nebron
+            </Text>
+          </View>
+
+          <View className="flex-row items-center gap-1 rounded-full bg-light-surface-container/80 dark:bg-dark-surface-container/80 p-1">
+            <Pressable
+              onPress={() => router.push('/search' as never)}
+              className="w-8 h-8 rounded-full items-center justify-center active:opacity-70"
+              accessibilityLabel="Search"
+            >
+              <Search size={18} color={palette.onSurfaceVariant} />
+            </Pressable>
+            <Pressable
+              onPress={() => router.push('/notifications' as never)}
+              className="relative w-8 h-8 rounded-full items-center justify-center active:opacity-70"
+              accessibilityLabel="Notifications"
+            >
+              <Bell size={18} color={palette.onSurfaceVariant} />
+              {hasUnreadNotifications ? (
+                <View className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-light-secondary dark:bg-dark-secondary" />
+              ) : null}
+            </Pressable>
+            <Pressable
+              onPress={() => router.push('/profile' as never)}
+              className="w-8 h-8 rounded-full overflow-hidden"
+              accessibilityLabel="Your profile"
+            >
+              <Avatar uri={profile?.avatarUrl} name={profile?.name || profile?.username} size="sm" />
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Segmented Pill Feed Switcher */}
+        <View className="flex-row gap-1 rounded-full bg-light-surface-container/75 dark:bg-dark-surface-container/75 p-1">
+          {FEED_TABS.map((tab) => {
+            const active = feedTab === tab.key;
+            return (
+              <Pressable
+                key={tab.key}
+                onPress={() => {
+                  setFeedTab(tab.key);
+                  setNewPostCount(0);
+                }}
+                className={`${tab.flexClass} py-1.5 px-2 rounded-full items-center justify-center ${
+                  active ? 'bg-light-primary dark:bg-dark-primary' : ''
+                }`}
+              >
+                <Text
+                  className={`text-xs font-semibold ${
+                    active
+                      ? 'text-white dark:text-dark-on-primary'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                  }`}
+                  numberOfLines={1}
+                >
+                  {tab.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
       <View className="flex-1 relative">
+        {/* Floating "X new posts" Pill */}
         {newPostCount > 0 ? (
           <View className="absolute top-3 left-0 right-0 z-20 items-center pointer-events-box-none">
             <Pressable
               onPress={handleRefreshAndScrollTop}
-              className="flex-row items-center gap-1.5 rounded-full bg-zinc-900 dark:bg-zinc-100 px-3.5 py-1.5 shadow-lg"
+              className="flex-row items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary px-4 py-1.5 shadow-lg"
             >
-              <ArrowUp size={13} color="#3b82f6" />
-              <Text className="text-xs font-semibold text-white dark:text-zinc-950">
+              <ArrowUp size={14} color={palette.onPrimary} />
+              <Text className="text-xs font-semibold text-white dark:text-dark-on-primary">
                 {newPostCount} new {newPostCount === 1 ? 'post' : 'posts'}
               </Text>
             </Pressable>
@@ -288,6 +410,7 @@ export default function HomeTabScreen() {
           maxToRenderPerBatch={4}
           initialNumToRender={5}
           removeClippedSubviews
+          contentContainerStyle={{ paddingBottom: 108 }}
           onScroll={(e) => {
             scrollYRef.current = e.nativeEvent.contentOffset.y;
           }}
@@ -295,7 +418,7 @@ export default function HomeTabScreen() {
           viewabilityConfig={viewabilityConfig}
           onViewableItemsChanged={onViewableItemsChanged}
           ListHeaderComponent={
-            <View>
+            <View className="gap-3.5 pb-4">
               <StoriesBar
                 groups={storiesQuery.data?.groups || []}
                 myAvatarUrl={profile?.avatarUrl}
@@ -307,21 +430,22 @@ export default function HomeTabScreen() {
                 }}
                 onAddStory={handleAddStory}
               />
-              {/* Inline Quick Composer Card (matching Web Home) */}
+
+              {/* Inline Quick Composer Pill */}
               <Pressable
                 onPress={() => setCreateOpen(true)}
-                className="flex-row items-center gap-3 px-4 py-3 bg-white dark:bg-zinc-950"
+                className="mx-4 flex-row items-center gap-3 rounded-full p-2 pl-3 bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/50 dark:border-dark-outline-variant/40 shadow-sm active:opacity-85"
               >
                 <Avatar
                   uri={profile?.avatarUrl}
                   name={profile?.name || profile?.username}
                   size="sm"
                 />
-                <View className="flex-1 rounded-full bg-zinc-100 dark:bg-zinc-900 px-4 py-2.5">
-                  <Text className="text-sm text-zinc-500">What&apos;s happening?</Text>
-                </View>
-                <View className="h-9 w-9 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900">
-                  <ImagePlus size={17} color="#71717a" />
+                <Text className="flex-1 text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  What&apos;s happening?
+                </Text>
+                <View className="w-8 h-8 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center">
+                  <ImagePlus size={17} color={palette.onSurfaceVariant} />
                 </View>
               </Pressable>
             </View>
@@ -330,6 +454,7 @@ export default function HomeTabScreen() {
             <RefreshControl
               refreshing={activeQuery.isRefetching}
               onRefresh={handleRefreshAndScrollTop}
+              tintColor={palette.primary}
             />
           }
           onEndReached={() => {
@@ -342,74 +467,34 @@ export default function HomeTabScreen() {
             activeQuery.isLoading ? (
               <FeedSkeletonList count={3} />
             ) : (
-              <View className="py-10 px-4 gap-4">
-                <View className="items-center gap-1.5">
-                  <Text className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              <View className="py-6 gap-4">
+                <View className="mx-4 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 items-center gap-1.5">
+                  <Text className="text-base font-bold text-light-on-surface dark:text-dark-on-surface">
                     Your feed is quiet
                   </Text>
-                  <Text className="text-xs text-zinc-500 text-center">
+                  <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
                     {feedTab === 'following-tags'
                       ? 'Posts matching your followed hashtags will appear here.'
                       : 'Follow creators or create your first post to get started.'}
                   </Text>
                 </View>
 
-                {(feedTab === 'following' || feedTab === 'for-you') &&
-                (suggestionsQuery.data?.length || 0) > 0 ? (
-                  <View className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 gap-3">
-                    <Text className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                      Suggested for you
-                    </Text>
-                    {(suggestionsQuery.data || []).slice(0, 4).map((u) => {
-                      const followed = followedSuggestions.has(u.userId);
-                      return (
-                        <View
-                          key={u.userId}
-                          className="flex-row items-center justify-between gap-3"
-                        >
-                          <Pressable
-                            onPress={() => router.push(`/users/${u.userId}` as never)}
-                            className="flex-row items-center gap-2.5 flex-1"
-                          >
-                            <Avatar uri={u.avatarUrl} name={u.name || u.username} size="sm" />
-                            <View className="flex-1">
-                              <Text
-                                className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
-                                numberOfLines={1}
-                              >
-                                {u.name || u.username}
-                              </Text>
-                              <Text className="text-xs text-zinc-500" numberOfLines={1}>
-                                @{u.username}
-                              </Text>
-                            </View>
-                          </Pressable>
-                          <Button
-                            size="sm"
-                            variant={followed ? 'secondary' : 'primary'}
-                            title={followed ? 'Following' : 'Follow'}
-                            disabled={followed}
-                            onPress={async () => {
-                              setFollowedSuggestions((prev) => new Set(prev).add(u.userId));
-                              await socialApi.followUser(u.userId, 'suggestion').catch(() => undefined);
-                            }}
-                          >
-                            {!followed ? <UserPlus size={13} color="#71717a" /> : null}
-                          </Button>
-                        </View>
-                      );
-                    })}
-                  </View>
-                ) : null}
+                {renderSuggestionsCarousel()}
               </View>
             )
           }
           ListFooterComponent={
-            activeQuery.isFetchingNextPage ? (
-              <View className="py-4 items-center">
-                <ActivityIndicator size="small" color="#71717a" />
-              </View>
-            ) : undefined
+            <View className="gap-3">
+              {posts.length > 0 ? renderSuggestionsCarousel() : null}
+              {activeQuery.isFetchingNextPage ? (
+                <View className="py-3 flex-row items-center justify-center gap-2">
+                  <ActivityIndicator size="small" color={palette.primary} />
+                  <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Loading more posts...
+                  </Text>
+                </View>
+              ) : null}
+            </View>
           }
           renderItem={({ item }) => (
             <PostCard
