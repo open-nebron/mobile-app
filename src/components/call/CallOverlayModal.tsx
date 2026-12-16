@@ -23,12 +23,16 @@ import {
 } from '@livekit/react-native';
 import { Track } from 'livekit-client';
 import {
+  AudioLines,
   ChevronDown,
+  Hand,
+  MessageSquare,
   Mic,
   MicOff,
   Phone,
   PhoneOff,
   SwitchCamera,
+  UserPlus,
   Video,
   VideoOff,
   Volume2,
@@ -37,8 +41,12 @@ import {
 import { Avatar } from '@/components/ui/Avatar';
 import { Screen } from '@/components/ui/Screen';
 import { useToast } from '@/components/ui/Toast';
+import { ShareSheetModal } from '@/components/share/ShareSheetModal';
 import { useProfile } from '@/hooks/useProfile';
 import { profileApi } from '@/lib/profile-api';
+import { spacesApi } from '@/lib/spaces-api';
+import { useAppTheme } from '@/lib/theme';
+import type { ShareTarget } from '@/lib/share-utils';
 import { formatCallDuration } from '@/lib/voice-api';
 import { useCallStore } from '@/stores/call-store';
 
@@ -78,13 +86,16 @@ function ParticipantTile({
   isLocal,
   isSpeaking,
   isMicEnabled,
+  badgeLabel,
 }: {
   identity: string;
   fallbackName?: string;
   isLocal: boolean;
   isSpeaking: boolean;
   isMicEnabled: boolean;
+  badgeLabel?: string;
 }) {
+  const { palette, shared } = useAppTheme();
   const { data: myProfile } = useProfile();
   const userQuery = useQuery({
     queryKey: ['user', identity],
@@ -95,36 +106,97 @@ function ParticipantTile({
 
   const avatarUri = isLocal ? myProfile?.avatarUrl : userQuery.data?.avatarUrl;
   const rawName = isLocal
-    ? myProfile?.name || myProfile?.username || 'You'
-    : userQuery.data?.name || userQuery.data?.username || fallbackName || 'Participant';
-  const display = isLocal && rawName !== 'You' ? `${rawName} (You)` : rawName;
+    ? 'You'
+    : userQuery.data?.username
+      ? `@${userQuery.data.username}`
+      : userQuery.data?.name || fallbackName || 'Member';
+  const statusText = !isMicEnabled
+    ? 'Muted'
+    : isSpeaking
+      ? 'Speaking'
+      : isLocal
+        ? 'Live'
+        : badgeLabel || 'In Voice';
 
   return (
     <View
-      className={`min-w-[148px] flex-1 basis-[44%] rounded-3xl bg-zinc-900 p-5 items-center justify-center gap-3 border ${
-        isSpeaking ? 'border-emerald-500' : 'border-zinc-800/80'
-      }`}
+      style={
+        isSpeaking
+          ? { borderWidth: 2, borderColor: shared.storyUnviewed }
+          : undefined
+      }
+      className="w-[48.5%] rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 items-center justify-center gap-2.5"
     >
       <View className="relative">
         <Avatar uri={avatarUri} name={rawName} size="lg" />
-        {!isMicEnabled ? (
-          <View className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-zinc-950 border border-zinc-700 items-center justify-center">
-            <MicOff size={11} color="#f87171" />
-          </View>
-        ) : null}
-      </View>
-      <View className="items-center gap-0.5 w-full">
-        <Text className="text-sm font-semibold text-zinc-100 text-center" numberOfLines={1}>
-          {display}
-        </Text>
-        <Text
-          className={`text-[11px] font-medium ${
-            isSpeaking ? 'text-emerald-400' : 'text-zinc-500'
+        <View
+          style={
+            isSpeaking && isMicEnabled
+              ? { backgroundColor: shared.storyUnviewed }
+              : undefined
+          }
+          className={`absolute -bottom-1 -right-1 w-6 h-6 rounded-full items-center justify-center ${
+            isSpeaking && isMicEnabled
+              ? ''
+              : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest'
           }`}
         >
-          {!isMicEnabled ? 'Muted' : isSpeaking ? 'Speaking' : 'In Voice'}
+          {!isMicEnabled ? (
+            <MicOff size={12} color={palette.onSurface} />
+          ) : (
+            <Mic
+              size={12}
+              color={isSpeaking ? palette.surface : palette.onSurface}
+            />
+          )}
+        </View>
+      </View>
+      <View className="items-center gap-0.5 w-full">
+        <Text
+          className="text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface text-center"
+          numberOfLines={1}
+        >
+          {rawName}
+        </Text>
+        <Text
+          style={{
+            color: !isMicEnabled
+              ? palette.onSurfaceVariant
+              : isSpeaking || isLocal
+                ? shared.storyUnviewed
+                : palette.onSurfaceVariant,
+          }}
+          className="text-[11px] font-mono font-medium"
+        >
+          {statusText}
         </Text>
       </View>
+    </View>
+  );
+}
+
+function ListenerAvatar({
+  identity,
+  fallbackName,
+  index,
+}: {
+  identity: string;
+  fallbackName?: string;
+  index: number;
+}) {
+  const userQuery = useQuery({
+    queryKey: ['user', identity],
+    queryFn: () => profileApi.getUserById(identity),
+    enabled: Boolean(identity),
+    staleTime: 120_000,
+  });
+  return (
+    <View style={{ marginLeft: index === 0 ? 0 : -8 }}>
+      <Avatar
+        uri={userQuery.data?.avatarUrl}
+        name={userQuery.data?.name || fallbackName || 'Listener'}
+        size="xs"
+      />
     </View>
   );
 }
@@ -158,6 +230,8 @@ function RemoteVideoTile({ trackRef }: { trackRef: TrackReference }) {
 function LiveRoomStage({
   title,
   subtitle,
+  isSpaceVoice,
+  spaceId,
   isVideoPreferred,
   canPublish,
   minimized,
@@ -166,12 +240,15 @@ function LiveRoomStage({
 }: {
   title: string;
   subtitle: string;
+  isSpaceVoice: boolean;
+  spaceId?: string;
   isVideoPreferred: boolean;
   canPublish: boolean;
   minimized: boolean;
   onMinimize: () => void;
   onLeave: () => void;
 }) {
+  const { palette, shared } = useAppTheme();
   const { showToast } = useToast();
   const participants = useParticipants();
   const {
@@ -183,9 +260,12 @@ function LiveRoomStage({
     onlySubscribed: false,
   });
 
-  const [speakerOn, setSpeakerOn] = React.useState(isVideoPreferred);
+  const [speakerOn, setSpeakerOn] = React.useState(isVideoPreferred || isSpaceVoice);
   const [facingMode, setFacingMode] = React.useState<'user' | 'environment'>('user');
   const [pendingMic, setPendingMic] = React.useState(false);
+  const [handRaised, setHandRaised] = React.useState(false);
+  const [invitePending, setInvitePending] = React.useState(false);
+  const [shareTarget, setShareTarget] = React.useState<ShareTarget | null>(null);
 
   const elapsed = useElapsedSeconds(undefined, true);
   const muted = !isMicrophoneEnabled;
@@ -245,6 +325,40 @@ function LiveRoomStage({
     }
   };
 
+  const handleToggleHand = () => {
+    const next = !handRaised;
+    setHandRaised(next);
+    try {
+      void localParticipant.setMetadata?.(JSON.stringify({ handRaised: next }));
+    } catch {
+      // Metadata update is best-effort
+    }
+    showToast(next ? 'Hand raised' : 'Hand lowered', undefined, 'success');
+  };
+
+  const handleInvite = async () => {
+    if (!spaceId || invitePending) return;
+    setInvitePending(true);
+    try {
+      const invite = await spacesApi.createInvite(spaceId);
+      setShareTarget({
+        kind: 'space_invite',
+        spaceId,
+        spaceName: subtitle,
+        code: invite.code,
+        url: invite.url,
+      });
+    } catch (err) {
+      showToast(
+        'Invite Unavailable',
+        err instanceof Error ? err.message : 'Could not create invite.',
+        'error'
+      );
+    } finally {
+      setInvitePending(false);
+    }
+  };
+
   const activeTracks = tracks.filter(
     (t): t is TrackReference =>
       isTrackReference(t) &&
@@ -258,47 +372,75 @@ function LiveRoomStage({
     (t) => t.participant.isLocal && t.source === Track.Source.Camera
   );
 
+  // Split speakers (first 6 or those with mic/speaking) vs extra listeners for stage + listener strip
+  const stageParticipants = participants.slice(0, 6);
+  const listenerParticipants = participants.slice(6);
+
   if (minimized) {
     return null;
   }
 
   return (
-    <Screen edges={['top', 'bottom', 'left', 'right']} className="bg-zinc-950">
-      {/* Sleek Floating Top Bar */}
-      <View className="flex-row items-center justify-between px-4 pt-2 pb-3">
-        <Pressable
-          onPress={onMinimize}
-          className="w-10 h-10 rounded-full bg-zinc-900/90 items-center justify-center"
-        >
-          <ChevronDown size={20} color="#e4e4e7" />
-        </Pressable>
-
-        <View className="items-center flex-1 mx-3">
-          <Text className="text-base font-bold text-zinc-100" numberOfLines={1}>
-            {title}
-          </Text>
-          <View className="flex-row items-center gap-1.5 mt-0.5">
-            <View className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <Text className="text-xs font-medium text-zinc-400">
-              {subtitle} · {formatCallDuration(elapsed)}
+    <Screen
+      edges={['top', 'bottom', 'left', 'right']}
+      className="bg-light-surface dark:bg-dark-surface justify-between"
+    >
+      {/* TOP HEADER */}
+      <View className="flex-row items-center justify-between px-4 pt-2 pb-3 gap-2">
+        <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+          <Pressable
+            onPress={onMinimize}
+            className="w-9 h-9 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center"
+            accessibilityLabel="Minimize voice room"
+          >
+            <ChevronDown size={19} color={palette.onSurface} />
+          </Pressable>
+          <View className="flex-1 min-w-0">
+            <View className="flex-row items-center gap-1.5">
+              <AudioLines size={16} color={shared.storyUnviewed} />
+              <Text
+                className="text-base font-bold text-light-on-surface dark:text-dark-on-surface"
+                numberOfLines={1}
+              >
+                {title.replace(/^#/, '')}
+              </Text>
+            </View>
+            <Text
+              className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
+              numberOfLines={1}
+            >
+              {isSpaceVoice
+                ? `${subtitle} · E2E Audio · ${formatCallDuration(elapsed)}`
+                : `${subtitle} · ${formatCallDuration(elapsed)}`}
             </Text>
           </View>
         </View>
 
-        {camEnabled ? (
-          <Pressable
-            onPress={() => void flipCamera()}
-            className="w-10 h-10 rounded-full bg-zinc-900/90 items-center justify-center"
-          >
-            <SwitchCamera size={18} color="#e4e4e7" />
-          </Pressable>
-        ) : (
-          <View className="w-10 h-10" />
-        )}
+        <View className="flex-row items-center gap-2">
+          {camEnabled ? (
+            <Pressable
+              onPress={() => void flipCamera()}
+              className="w-9 h-9 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center"
+              accessibilityLabel="Flip camera"
+            >
+              <SwitchCamera size={17} color={palette.onSurface} />
+            </Pressable>
+          ) : null}
+          {isSpaceVoice && spaceId ? (
+            <Pressable
+              onPress={() => void handleInvite()}
+              disabled={invitePending}
+              className="w-9 h-9 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center"
+              accessibilityLabel="Invite to voice"
+            >
+              <UserPlus size={17} color={palette.onSurface} />
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
-      {/* Main Stage */}
-      <View className="flex-1 px-3 pb-2">
+      {/* MAIN STAGE: VIDEO OR 2-COLUMN GLASS SPEAKERS GRID + LISTENERS STRIP */}
+      <View className="flex-1 px-4 pb-24">
         {remoteTracks.length > 0 ? (
           <View className="flex-1 gap-2.5">
             {remoteTracks.map((tr) => (
@@ -306,7 +448,7 @@ function LiveRoomStage({
             ))}
           </View>
         ) : localTrack && camEnabled ? (
-          <View className="flex-1 rounded-3xl overflow-hidden bg-zinc-900">
+          <View className="flex-1 rounded-lg overflow-hidden bg-light-surface-container-low dark:bg-dark-surface-container-low">
             <VideoTrack
               trackRef={localTrack}
               style={{ flex: 1 }}
@@ -320,14 +462,25 @@ function LiveRoomStage({
           </View>
         ) : (
           <ScrollView
-            contentContainerStyle={{
-              flexGrow: 1,
-              justifyContent: 'center',
-              padding: 12,
-            }}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ gap: 14, paddingTop: 4, paddingBottom: 16 }}
           >
-            <View className="flex-row flex-wrap gap-3">
-              {participants.map((p) => (
+            {/* Stage Section Header */}
+            <View className="flex-row items-center justify-between px-0.5">
+              <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                On Stage · {stageParticipants.length}
+              </Text>
+              <Text
+                style={{ color: shared.storyUnviewed }}
+                className="text-xs font-mono font-medium"
+              >
+                48kHz Stereo
+              </Text>
+            </View>
+
+            {/* 2-Column Glass Grid */}
+            <View className="flex-row flex-wrap justify-between gap-y-2.5">
+              {stageParticipants.map((p) => (
                 <ParticipantTile
                   key={p.sid}
                   identity={p.identity}
@@ -338,15 +491,70 @@ function LiveRoomStage({
                 />
               ))}
             </View>
+
+            {/* Listeners / Hand Raise Strip */}
+            <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low px-3.5 py-3 flex-row items-center justify-between gap-2">
+              <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+                {listenerParticipants.length > 0 ? (
+                  <View className="flex-row items-center">
+                    {listenerParticipants.slice(0, 3).map((lp, idx) => (
+                      <ListenerAvatar
+                        key={lp.sid}
+                        identity={lp.identity}
+                        fallbackName={lp.name}
+                        index={idx}
+                      />
+                    ))}
+                  </View>
+                ) : null}
+                <Text
+                  className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex-1"
+                  numberOfLines={1}
+                >
+                  {listenerParticipants.length > 0
+                    ? `${listenerParticipants.length} listening`
+                    : `${participants.length} in room · Tap Hand to signal`}
+                </Text>
+              </View>
+
+              <Pressable
+                onPress={handleToggleHand}
+                style={
+                  handRaised
+                    ? { backgroundColor: `${palette.secondary}26` }
+                    : undefined
+                }
+                className={`px-3 py-1.5 rounded-full flex-row items-center gap-1.5 ${
+                  handRaised
+                    ? ''
+                    : 'bg-light-surface-container dark:bg-dark-surface-container'
+                }`}
+              >
+                <Hand
+                  size={13}
+                  color={handRaised ? palette.secondary : palette.onSurface}
+                />
+                <Text
+                  style={handRaised ? { color: palette.secondary } : undefined}
+                  className={`text-xs font-semibold ${
+                    handRaised
+                      ? ''
+                      : 'text-light-on-surface dark:text-dark-on-surface'
+                  }`}
+                >
+                  {handRaised ? 'Raised' : 'Hand'}
+                </Text>
+              </Pressable>
+            </View>
           </ScrollView>
         )}
 
         {/* Local Video PiP when viewing remote video */}
         {remoteTracks.length > 0 && localTrack && camEnabled ? (
-          <View className="absolute bottom-4 right-5 w-28 h-40 rounded-2xl border border-white/25 bg-zinc-900">
+          <View className="absolute bottom-24 right-5 w-28 h-40 rounded-lg border border-white/25 bg-dark-surface-container overflow-hidden">
             <VideoTrack
               trackRef={localTrack}
-              style={{ flex: 1, borderRadius: 16 }}
+              style={{ flex: 1 }}
               objectFit="cover"
               mirror={facingMode === 'user'}
               zOrder={1}
@@ -355,72 +563,76 @@ function LiveRoomStage({
         ) : null}
       </View>
 
-      {/* Bottom Control Dock with Labels */}
-      <View className="mx-4 mb-4 mt-2 rounded-3xl bg-zinc-900 px-5 py-3.5 flex-row items-center justify-around">
+      {/* BOTTOM FLOATING GLASS AUDIO CONTROLS */}
+      <View className="absolute bottom-5 left-4 right-4 bg-light-surface-container-high/95 dark:bg-dark-surface-container-high/95 rounded-full px-3 py-2 flex-row items-center justify-between border border-light-outline-variant/40 dark:border-dark-outline-variant/40 shadow-xl">
         <Pressable
           onPress={() => void toggleMic()}
-          className="items-center gap-1.5"
+          className="w-11 h-11 rounded-full bg-light-primary dark:bg-dark-primary items-center justify-center active:opacity-80"
+          accessibilityLabel={muted ? 'Unmute microphone' : 'Mute microphone'}
         >
-          <View
-            className={`w-12 h-12 rounded-full items-center justify-center ${
-              muted ? 'bg-zinc-100' : 'bg-zinc-800'
-            }`}
-          >
-            {muted ? <MicOff size={20} color="#09090b" /> : <Mic size={20} color="#fafafa" />}
-          </View>
-          <Text className="text-[11px] font-medium text-zinc-400">
-            {muted ? 'Unmute' : 'Mute'}
-          </Text>
+          {muted ? (
+            <MicOff size={19} color={palette.onPrimary} />
+          ) : (
+            <Mic size={19} color={palette.onPrimary} />
+          )}
         </Pressable>
 
         <Pressable
           onPress={() => setSpeakerOn((v) => !v)}
-          className="items-center gap-1.5"
+          className={`w-11 h-11 rounded-full items-center justify-center active:opacity-80 ${
+            speakerOn
+              ? 'bg-light-surface-container dark:bg-dark-surface-container'
+              : 'bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest'
+          }`}
+          accessibilityLabel={speakerOn ? 'Switch to earpiece' : 'Switch to speaker'}
         >
-          <View
-            className={`w-12 h-12 rounded-full items-center justify-center ${
-              speakerOn ? 'bg-zinc-100' : 'bg-zinc-800'
-            }`}
-          >
-            {speakerOn ? (
-              <Volume2 size={20} color="#09090b" />
-            ) : (
-              <VolumeX size={20} color="#fafafa" />
-            )}
-          </View>
-          <Text className="text-[11px] font-medium text-zinc-400">
-            {speakerOn ? 'Speaker' : 'Phone'}
-          </Text>
+          {speakerOn ? (
+            <Volume2 size={19} color={palette.onSurface} />
+          ) : (
+            <VolumeX size={19} color={palette.onSurfaceVariant} />
+          )}
         </Pressable>
 
         <Pressable
           onPress={() => void toggleCam()}
-          className="items-center gap-1.5"
+          className={`w-11 h-11 rounded-full items-center justify-center active:opacity-80 ${
+            camEnabled
+              ? 'bg-light-primary dark:bg-dark-primary'
+              : 'bg-light-surface-container dark:bg-dark-surface-container'
+          }`}
+          accessibilityLabel="Toggle camera"
         >
-          <View
-            className={`w-12 h-12 rounded-full items-center justify-center ${
-              camEnabled ? 'bg-zinc-100' : 'bg-zinc-800'
-            }`}
-          >
-            {camEnabled ? (
-              <Video size={20} color="#09090b" />
-            ) : (
-              <VideoOff size={20} color="#fafafa" />
-            )}
-          </View>
-          <Text className="text-[11px] font-medium text-zinc-400">Camera</Text>
+          {camEnabled ? (
+            <Video size={19} color={palette.onPrimary} />
+          ) : (
+            <VideoOff size={19} color={palette.onSurface} />
+          )}
+        </Pressable>
+
+        <Pressable
+          onPress={onMinimize}
+          className="w-11 h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center active:opacity-80"
+          accessibilityLabel="Open room chat"
+        >
+          <MessageSquare size={19} color={palette.onSurface} />
         </Pressable>
 
         <Pressable
           onPress={onLeave}
-          className="items-center gap-1.5"
+          className="px-4 h-11 rounded-full bg-light-error-container dark:bg-dark-error-container flex-row items-center gap-1.5 active:opacity-80"
+          accessibilityLabel="Leave voice room"
         >
-          <View className="w-12 h-12 rounded-full items-center justify-center bg-red-600">
-            <PhoneOff size={20} color="#ffffff" />
-          </View>
-          <Text className="text-[11px] font-medium text-red-400">End</Text>
+          <PhoneOff size={16} color={palette.onErrorContainer} />
+          <Text className="text-xs font-semibold text-light-on-error-container dark:text-dark-on-error-container">
+            Leave
+          </Text>
         </Pressable>
       </View>
+
+      <ShareSheetModal
+        target={shareTarget}
+        onClose={() => setShareTarget(null)}
+      />
     </Screen>
   );
 }
@@ -597,7 +809,7 @@ export function CallOverlayModal() {
                     ? callState.isGroup
                       ? 'Group Call'
                       : peerName
-                    : `#${activeVoice?.channelName || 'Voice'}`
+                    : activeVoice?.channelName || 'Voice'
                 }
                 subtitle={
                   callState.kind === 'active'
@@ -606,6 +818,8 @@ export function CallOverlayModal() {
                       : 'Voice Call'
                     : activeVoice?.spaceName || 'Space Voice'
                 }
+                isSpaceVoice={callState.kind !== 'active' && Boolean(activeVoice)}
+                spaceId={callState.kind !== 'active' ? activeVoice?.spaceId : undefined}
                 isVideoPreferred={liveVideo}
                 canPublish={canPublish}
                 minimized={minimized}
