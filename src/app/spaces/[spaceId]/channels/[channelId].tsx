@@ -40,6 +40,7 @@ import {
   MessageSquare,
   MessageSquareText,
   MicOff,
+  MoreHorizontal,
   Navigation,
   Paperclip,
   Pencil,
@@ -53,6 +54,7 @@ import {
   SmilePlus,
   Sticker,
   Trash2,
+  User,
   UserPlus,
   Users,
   Volume2,
@@ -433,6 +435,8 @@ export default function SpaceChannelScreen() {
 
   const [showChannelsDrawer, setShowChannelsDrawer] = React.useState(false);
   const [showMembersDrawer, setShowMembersDrawer] = React.useState(false);
+  const [memberFilter, setMemberFilter] = React.useState<'all' | 'online' | 'bot' | 'offline'>('all');
+  const [offlineCollapsed, setOfflineCollapsed] = React.useState(false);
   const [hubTab, setHubTab] = React.useState<'rooms' | 'voice'>('rooms');
   const [hubSearch, setHubSearch] = React.useState('');
   const [collapsedCategoryIds, setCollapsedCategoryIds] = React.useState<Set<string>>(
@@ -1179,59 +1183,121 @@ export default function SpaceChannelScreen() {
     );
   };
 
-  const renderMemberRow = (member: SpaceMember, offline = false) => {
+  const renderMemberRow = (
+    member: SpaceMember,
+    offline = false,
+    variant: 'lead' | 'member' = 'member'
+  ) => {
     const displayName = member.nickname || member.name || member.username || 'Member';
+    const handle = member.username ? `@${member.username}` : undefined;
     const roleColor = member.topRole?.color || undefined;
-    const canModerate =
-      (allowKick || allowBan) && !member.isOwner && member.userId !== profile?.userId;
+    const isOnlineDot = member.online === true || (!hasPresence && !offline);
+
+    const openProfile = () => {
+      setShowMembersDrawer(false);
+      router.push(`/users/${member.userId}`);
+    };
 
     return (
       <Pressable
         key={member.userId}
-        onPress={() => {
-          setShowMembersDrawer(false);
-          router.push(`/users/${member.userId}`);
-        }}
-        onLongPress={() => {
-          if (canModerate) {
-            setModMember(member);
-          } else if (userContextApps.length > 0) {
-            setAppsTarget({
-              commands: userContextApps,
-              userId: member.userId,
-              title: `Apps • ${displayName}`,
-            });
-          }
-        }}
-        className={`flex-row items-center gap-3 px-4 py-2 ${offline ? 'opacity-55' : ''}`}
+        onPress={() => setModMember(member)}
+        onLongPress={() => setModMember(member)}
+        className={`rounded-md px-2.5 py-2.5 flex-row items-center justify-between gap-2 active:bg-light-surface-container dark:active:bg-dark-surface-container ${
+          offline ? 'opacity-75' : ''
+        }`}
       >
-        <View className="relative">
-          <Avatar uri={member.avatarUrl || null} name={displayName} size="sm" />
-          {typeof member.online === 'boolean' ? (
+        <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+          <View className="relative">
             <View
-              className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-zinc-950 ${
-                member.online ? 'bg-emerald-500' : 'bg-zinc-500'
-              }`}
+              style={
+                member.isOwner
+                  ? { borderWidth: 2, borderColor: shared.storyUnviewed, borderRadius: 9999, padding: 1 }
+                  : undefined
+              }
+            >
+              <Avatar uri={member.avatarUrl || null} name={displayName} size="sm" />
+            </View>
+            <View
+              style={{
+                backgroundColor: isOnlineDot ? shared.storyUnviewed : shared.storyViewed,
+              }}
+              className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-light-surface-container-low dark:border-dark-surface-container-low"
             />
-          ) : null}
-        </View>
-        <View className="flex-1">
-          <View className="flex-row items-center gap-1.5">
+          </View>
+          <View className="flex-1 min-w-0">
+            <View className="flex-row items-center gap-1.5 flex-wrap">
+              <Text
+                className="text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface shrink"
+                style={
+                  member.isOwner && !roleColor
+                    ? { color: palette.secondary }
+                    : roleColor
+                      ? { color: roleColor }
+                      : undefined
+                }
+                numberOfLines={1}
+              >
+                {displayName}
+              </Text>
+              {member.isOwner ? (
+                <View className="px-1.5 py-0.5 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container">
+                  <Text className="text-[10px] font-semibold text-light-on-secondary-container dark:text-dark-on-secondary-container">
+                    Owner
+                  </Text>
+                </View>
+              ) : member.topRole?.name ? (
+                <View className="px-1.5 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container">
+                  <Text className="text-[10px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {member.topRole.name}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
             <Text
-              className="text-sm font-medium text-zinc-100 shrink"
-              style={roleColor ? { color: roleColor } : undefined}
+              className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
               numberOfLines={1}
             >
-              {displayName}
+              {handle || (offline ? 'Offline' : 'Active')}
             </Text>
-            {member.isOwner ? <Crown size={12} color="#f59e0b" /> : null}
           </View>
-          {member.topRole?.name ? (
-            <Text className="text-[11px] text-zinc-500" numberOfLines={1}>
-              {member.topRole.name}
-            </Text>
-          ) : null}
         </View>
+
+        {variant === 'lead' ? (
+          <Pressable
+            onPress={openProfile}
+            className="px-2.5 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container"
+          >
+            <Text className="text-[11px] font-semibold text-light-on-surface dark:text-dark-on-surface">
+              Message
+            </Text>
+          </Pressable>
+        ) : !offline ? (
+          <View className="flex-row items-center gap-1">
+            <Pressable
+              onPress={openProfile}
+              className="w-7 h-7 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center"
+              accessibilityLabel={`Message ${displayName}`}
+            >
+              <MessageSquare size={13} color={palette.onSurfaceVariant} />
+            </Pressable>
+            <Pressable
+              onPress={() => setModMember(member)}
+              className="w-7 h-7 rounded-full items-center justify-center"
+              accessibilityLabel={`Actions for ${displayName}`}
+            >
+              <MoreHorizontal size={15} color={palette.onSurfaceVariant} />
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable
+            onPress={() => setModMember(member)}
+            className="w-7 h-7 rounded-full items-center justify-center"
+            accessibilityLabel={`Actions for ${displayName}`}
+          >
+            <MoreHorizontal size={15} color={palette.onSurfaceVariant} />
+          </Pressable>
+        )}
       </Pressable>
     );
   };
@@ -2395,118 +2461,285 @@ export default function SpaceChannelScreen() {
         })()}
       </SlideDrawer>
 
-      {/* Member List Drawer */}
+      {/* Member List Drawer — Space Members Hub */}
       <SlideDrawer
         visible={showMembersDrawer}
         side="right"
-        widthFraction={0.8}
-        maxWidth={300}
+        widthFraction={0.90}
+        maxWidth={370}
         onClose={() => setShowMembersDrawer(false)}
       >
-        <View className="flex-1 bg-zinc-950 h-full pt-12 pb-6">
-            <View className="flex-row items-center justify-between px-4 pb-3">
-              <Text className="text-base font-bold text-zinc-100">Members</Text>
-              <Pressable onPress={() => setShowMembersDrawer(false)} className="p-1.5">
-                <X size={18} color="#a1a1aa" />
-              </Pressable>
-            </View>
+        {(() => {
+          const currentSpace = detailQuery.data?.space;
+          const mq = memberSearch.trim().toLowerCase();
+          const filteredBots = mq
+            ? installedBots.filter((b) => (b.name || '').toLowerCase().includes(mq))
+            : installedBots;
 
-            <View className="px-3 py-2.5">
-              <View className="flex-row items-center gap-2 rounded-lg bg-zinc-900 px-2.5 py-1.5">
-                <Search size={14} color="#71717a" />
+          const leadsMembers = onlineMembers.filter(
+            (m) => m.isOwner || Boolean(m.topRole?.name)
+          );
+          const regularOnlineMembers = onlineMembers.filter(
+            (m) => !m.isOwner && !m.topRole?.name
+          );
+          const allCount = filteredMembers.length + filteredBots.length;
+
+          const showOnlineSections = memberFilter === 'all' || memberFilter === 'online';
+          const showBotsSection = memberFilter === 'all' || memberFilter === 'bot';
+          const showOfflineSection = memberFilter === 'all' || memberFilter === 'offline';
+
+          return (
+            <View className="flex-1 bg-light-surface dark:bg-dark-surface h-full pt-12">
+              {/* 1. HEADER */}
+              <View className="px-4 pb-3 flex-row items-center justify-between gap-2">
+                <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+                  <SpaceIconBadge space={currentSpace} size="md" />
+                  <View className="flex-1 min-w-0">
+                    <Text
+                      className="text-base font-bold text-light-on-surface dark:text-dark-on-surface"
+                      numberOfLines={1}
+                    >
+                      Members
+                    </Text>
+                    <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {currentSpace?.memberCount || members.length} members ·{' '}
+                      {hasPresence ? `${onlineMembers.length} online` : `${filteredMembers.length} active`}
+                    </Text>
+                  </View>
+                </View>
+
+                {allowCreateInvites ? (
+                  <Pressable
+                    onPress={() => inviteMutation.mutate()}
+                    className="px-3 py-1.5 rounded-full bg-light-primary dark:bg-dark-primary flex-row items-center gap-1"
+                  >
+                    <UserPlus size={13} color={palette.onPrimary} />
+                    <Text className="text-xs font-semibold text-light-on-primary dark:text-dark-on-primary">
+                      Invite
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    onPress={() => setShowMembersDrawer(false)}
+                    className="w-8 h-8 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center"
+                  >
+                    <X size={16} color={palette.onSurfaceVariant} />
+                  </Pressable>
+                )}
+              </View>
+
+              {/* 2. SEGMENTED FILTER PILLS */}
+              <View className="pb-2.5">
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ paddingHorizontal: 16, gap: 6 }}
+                >
+                  {(
+                    [
+                      { key: 'all', label: `All (${allCount})` },
+                      { key: 'online', label: `Online (${onlineMembers.length})` },
+                      { key: 'bot', label: `Bots (${filteredBots.length})` },
+                      { key: 'offline', label: `Offline (${offlineMembers.length})` },
+                    ] as const
+                  ).map((f) => {
+                    const active = memberFilter === f.key;
+                    return (
+                      <Pressable
+                        key={f.key}
+                        onPress={() => setMemberFilter(f.key)}
+                        className={`px-3 py-1.5 rounded-full ${
+                          active
+                            ? 'bg-light-primary dark:bg-dark-primary'
+                            : 'bg-light-surface-container-low dark:bg-dark-surface-container-low'
+                        }`}
+                      >
+                        <Text
+                          className={`text-xs font-semibold ${
+                            active
+                              ? 'text-light-on-primary dark:text-dark-on-primary'
+                              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                          }`}
+                        >
+                          {f.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+
+              {/* 3. MEMBER LIST BODY */}
+              {membersQuery.isLoading ? (
+                <View className="flex-1 items-center justify-center">
+                  <ActivityIndicator color={palette.primary} />
+                </View>
+              ) : (
+                <ScrollView
+                  className="flex-1"
+                  contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 88, gap: 14 }}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {/* SECTION 1: LEADS & PRODUCERS */}
+                  {showOnlineSections && leadsMembers.length > 0 ? (
+                    <View className="gap-1.5">
+                      <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant px-0.5">
+                        Leads & Roles · {leadsMembers.length}
+                      </Text>
+                      <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-1.5 gap-0.5">
+                        {leadsMembers.map((m) => renderMemberRow(m, false, 'lead'))}
+                      </View>
+                    </View>
+                  ) : null}
+
+                  {/* SECTION 2: ONLINE MEMBERS */}
+                  {showOnlineSections && regularOnlineMembers.length > 0 ? (
+                    <View className="gap-1.5">
+                      <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant px-0.5">
+                        {hasPresence ? 'Online' : 'Members'} · {regularOnlineMembers.length}
+                      </Text>
+                      <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-1.5 gap-0.5">
+                        {regularOnlineMembers.map((m) => renderMemberRow(m, false, 'member'))}
+                      </View>
+                    </View>
+                  ) : null}
+
+                  {/* SECTION 3: BOTS & APPS (2-COL BENTO CARDS) */}
+                  {showBotsSection && filteredBots.length > 0 ? (
+                    <View className="gap-1.5">
+                      <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant px-0.5">
+                        Bots & Apps · {filteredBots.length}
+                      </Text>
+                      <View className="flex-row flex-wrap justify-between gap-y-2">
+                        {filteredBots.map((bot) => {
+                          const pres = botPresencesQuery.data?.[bot.botId];
+                          const status = pres?.status ?? 'offline';
+                          const dotColor =
+                            status === 'online'
+                              ? shared.storyUnviewed
+                              : status === 'idle'
+                                ? palette.secondary
+                                : status === 'dnd'
+                                  ? shared.likeActive
+                                  : shared.storyViewed;
+
+                          return (
+                            <Pressable
+                              key={bot.botId}
+                              onPress={() => {
+                                if (userContextApps.length > 0) {
+                                  setAppsTarget({
+                                    commands: userContextApps,
+                                    userId: bot.botId,
+                                    title: `Apps • ${bot.name}`,
+                                  });
+                                }
+                              }}
+                              className="w-[48.5%] rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3 justify-between gap-2.5 active:opacity-80"
+                            >
+                              <View className="flex-row items-center justify-between">
+                                <View className="relative">
+                                  {bot.avatarUrl ? (
+                                    <Avatar uri={bot.avatarUrl} name={bot.name} size="sm" />
+                                  ) : (
+                                    <View className="w-9 h-9 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container items-center justify-center">
+                                      <Bot size={16} color={palette.onSecondaryContainer} />
+                                    </View>
+                                  )}
+                                  <View
+                                    style={{ backgroundColor: dotColor }}
+                                    className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border border-light-surface-container-low dark:border-dark-surface-container-low"
+                                  />
+                                </View>
+                                <View
+                                  style={{ backgroundColor: shared.infoBlue }}
+                                  className="px-1.5 py-0.5 rounded-sm"
+                                >
+                                  <Text
+                                    style={{ color: shared.onInfoBlue }}
+                                    className="text-[10px] font-mono font-bold"
+                                  >
+                                    BOT
+                                  </Text>
+                                </View>
+                              </View>
+                              <View>
+                                <Text
+                                  className="text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface"
+                                  numberOfLines={1}
+                                >
+                                  {bot.name}
+                                </Text>
+                                <Text
+                                  className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
+                                  numberOfLines={1}
+                                >
+                                  {pres?.activity || (status === 'online' ? 'Active' : 'Idle')}
+                                </Text>
+                              </View>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  ) : null}
+
+                  {/* SECTION 4: COLLAPSIBLE OFFLINE */}
+                  {showOfflineSection && hasPresence && offlineMembers.length > 0 ? (
+                    <View className="gap-1.5">
+                      <Pressable
+                        onPress={() => setOfflineCollapsed((c) => !c)}
+                        className="flex-row items-center justify-between px-0.5 py-0.5"
+                      >
+                        <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Offline · {offlineMembers.length}
+                        </Text>
+                        {offlineCollapsed ? (
+                          <ChevronRight size={15} color={palette.onSurfaceVariant} />
+                        ) : (
+                          <ChevronDown size={15} color={palette.onSurfaceVariant} />
+                        )}
+                      </Pressable>
+                      {!offlineCollapsed ? (
+                        <View className="rounded-lg bg-light-surface-container-low/70 dark:bg-dark-surface-container-low/70 p-1.5 gap-0.5">
+                          {offlineMembers.map((m) => renderMemberRow(m, true, 'member'))}
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </ScrollView>
+              )}
+
+              {/* 4. BOTTOM FIXED FILTER + CLOSE BAR */}
+              <View className="absolute bottom-5 left-4 right-4 bg-light-surface-container-high/95 dark:bg-dark-surface-container-high/95 rounded-full px-3.5 py-2 flex-row items-center gap-2 border border-light-outline-variant/40 dark:border-dark-outline-variant/40 shadow-xl">
+                <Search size={15} color={palette.onSurfaceVariant} />
                 <TextInput
                   value={memberSearch}
                   onChangeText={setMemberSearch}
                   placeholder="Filter members..."
-                  placeholderTextColor="#71717a"
-                  className="flex-1 text-xs text-zinc-100"
+                  placeholderTextColor={palette.onSurfaceVariant}
+                  className="flex-1 text-xs text-light-on-surface dark:text-dark-on-surface py-0"
                 />
+                {memberSearch.trim() ? (
+                  <Pressable onPress={() => setMemberSearch('')} className="px-1.5 py-0.5">
+                    <Text className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Clear
+                    </Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  onPress={() => setShowMembersDrawer(false)}
+                  className="px-2.5 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container"
+                >
+                  <Text className="text-[11px] font-semibold text-light-on-surface dark:text-dark-on-surface">
+                    Close
+                  </Text>
+                </Pressable>
               </View>
             </View>
-
-            {membersQuery.isLoading ? (
-              <View className="flex-1 items-center justify-center">
-                <ActivityIndicator />
-              </View>
-            ) : (
-              <ScrollView className="flex-1 pt-3">
-                <Text className="px-4 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                  {hasPresence
-                    ? `Online — ${onlineMembers.length}`
-                    : `Members — ${onlineMembers.length}`}
-                </Text>
-                {onlineMembers.map((m) => renderMemberRow(m, false))}
-
-                {hasPresence && offlineMembers.length > 0 ? (
-                  <View className="mt-4">
-                    <Text className="px-4 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                      Offline — {offlineMembers.length}
-                    </Text>
-                    {offlineMembers.map((m) => renderMemberRow(m, true))}
-                  </View>
-                ) : null}
-
-                {installedBots.length > 0 ? (
-                  <View className="mt-4 pb-6">
-                    <Text className="px-4 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                      Bots — {installedBots.length}
-                    </Text>
-                    {installedBots.map((bot) => {
-                      const pres = botPresencesQuery.data?.[bot.botId];
-                      const status = pres?.status ?? 'offline';
-                      const dotClass =
-                        status === 'online'
-                          ? 'bg-emerald-500'
-                          : status === 'idle'
-                            ? 'bg-amber-400'
-                            : status === 'dnd'
-                              ? 'bg-rose-500'
-                              : 'bg-zinc-500';
-                      return (
-                        <Pressable
-                          key={bot.botId}
-                          onPress={() => {
-                            if (userContextApps.length > 0) {
-                              setAppsTarget({
-                                commands: userContextApps,
-                                userId: bot.botId,
-                                title: `Apps • ${bot.name}`,
-                              });
-                            }
-                          }}
-                          className="flex-row items-center gap-3 px-4 py-2"
-                        >
-                          <View className="relative">
-                            <Avatar uri={bot.avatarUrl || null} name={bot.name} size="sm" />
-                            <View
-                              className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-zinc-950 ${dotClass}`}
-                            />
-                          </View>
-                          <View className="flex-1">
-                            <View className="flex-row items-center gap-1.5">
-                              <Text className="text-sm font-medium text-zinc-100 shrink" numberOfLines={1}>
-                                {bot.name}
-                              </Text>
-                              <View className="rounded bg-indigo-600 px-1.5 py-0.5">
-                                <Text className="text-[9px] font-bold text-white uppercase">
-                                  [BOT]
-                                </Text>
-                              </View>
-                            </View>
-                            {pres?.activity ? (
-                              <Text className="text-[11px] text-zinc-400" numberOfLines={1}>
-                                {pres.activity}
-                              </Text>
-                            ) : null}
-                          </View>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                ) : null}
-              </ScrollView>
-            )}
-        </View>
+          );
+        })()}
       </SlideDrawer>
 
       {/* Channel Threads List Modal */}
@@ -2828,9 +3061,45 @@ export default function SpaceChannelScreen() {
 
       <ActionSheetModal
         visible={Boolean(modMember)}
-        title={modMember?.nickname || modMember?.name || modMember?.username || 'Member'}
+        title={
+          modMember?.username
+            ? `@${modMember.username}`
+            : modMember?.nickname || modMember?.name || 'Member'
+        }
         actions={[
-          ...(allowKick && modMember
+          ...(modMember
+            ? [
+                {
+                  label: 'View profile',
+                  icon: <User size={16} color={palette.onSurfaceVariant} />,
+                  onPress: () => {
+                    const targetId = modMember.userId;
+                    setShowMembersDrawer(false);
+                    router.push(`/users/${targetId}`);
+                  },
+                },
+              ]
+            : []),
+          ...(modMember && userContextApps.length > 0
+            ? [
+                {
+                  label: `Apps (${userContextApps.length})`,
+                  icon: <Bot size={16} color={shared.infoBlue} />,
+                  onPress: () => {
+                    const target = modMember;
+                    setAppsTarget({
+                      commands: userContextApps,
+                      userId: target.userId,
+                      title: `Apps • ${target.nickname || target.name || target.username || 'User'}`,
+                    });
+                  },
+                },
+              ]
+            : []),
+          ...(allowKick &&
+          modMember &&
+          !modMember.isOwner &&
+          modMember.userId !== profile?.userId
             ? [
                 {
                   label: 'Kick member',
@@ -2844,23 +3113,10 @@ export default function SpaceChannelScreen() {
                 },
               ]
             : []),
-          ...(modMember && userContextApps.length > 0
-            ? [
-                {
-                  label: `Apps (${userContextApps.length})`,
-                  icon: <Bot size={16} color="#6366f1" />,
-                  onPress: () => {
-                    const target = modMember;
-                    setAppsTarget({
-                      commands: userContextApps,
-                      userId: target.userId,
-                      title: `Apps • ${target.nickname || target.name || target.username || 'User'}`,
-                    });
-                  },
-                },
-              ]
-            : []),
-          ...(allowBan && modMember
+          ...(allowBan &&
+          modMember &&
+          !modMember.isOwner &&
+          modMember.userId !== profile?.userId
             ? [
                 {
                   label: 'Ban member',
