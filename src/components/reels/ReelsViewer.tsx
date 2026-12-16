@@ -354,15 +354,12 @@ function ReelSlide({
         nativeControls={false}
       />
 
-      {/* Top & Bottom Contrast Scrims */}
-      <View
-        pointerEvents="none"
-        className="absolute top-0 left-0 right-0 h-32 bg-dark-surface-dim/55"
-      />
-      <View
-        pointerEvents="none"
-        className="absolute bottom-0 left-0 right-0 h-56 bg-dark-surface-dim/75"
-      />
+      {/* Soft Feathered Bottom Scrim (no harsh top/bottom bands) */}
+      <View pointerEvents="none" className="absolute bottom-0 left-0 right-0 h-56" style={{ backgroundColor: 'rgba(9,9,11,0.04)' }} />
+      <View pointerEvents="none" className="absolute bottom-0 left-0 right-0 h-44" style={{ backgroundColor: 'rgba(9,9,11,0.05)' }} />
+      <View pointerEvents="none" className="absolute bottom-0 left-0 right-0 h-32" style={{ backgroundColor: 'rgba(9,9,11,0.06)' }} />
+      <View pointerEvents="none" className="absolute bottom-0 left-0 right-0 h-20" style={{ backgroundColor: 'rgba(9,9,11,0.08)' }} />
+      <View pointerEvents="none" className="absolute bottom-0 left-0 right-0 h-12" style={{ backgroundColor: 'rgba(9,9,11,0.10)' }} />
 
       <Pressable onPress={handleVideoTap} className="absolute inset-0 items-center justify-center">
         {heartBurst ? (
@@ -453,12 +450,19 @@ function ReelSlide({
             </View>
             <View>
               <View className="flex-row items-center gap-1">
-                <Text className="text-sm font-semibold text-dark-on-surface" numberOfLines={1}>
+                <Text
+                  style={{ textShadowColor: 'rgba(0,0,0,0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 }}
+                  className="text-sm font-semibold text-dark-on-surface"
+                  numberOfLines={1}
+                >
                   @{item.author?.username || 'creator'}
                 </Text>
                 {item.author?.verified ? <BadgeCheck size={14} color={SHARED_COLORS.infoBlue} /> : null}
               </View>
-              <Text className="font-mono text-[11px] text-dark-on-surface-variant">
+              <Text
+                style={{ textShadowColor: 'rgba(0,0,0,0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 }}
+                className="font-mono text-[11px] text-dark-on-surface-variant"
+              >
                 {item.viewCount} views
               </Text>
             </View>
