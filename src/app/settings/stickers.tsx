@@ -2,14 +2,15 @@ import * as React from 'react';
 import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Plus, Sticker, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, Sticker, Trash2 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
-import { Button } from '@/components/ui/Button';
 import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { stickersApi } from '@/lib/stickers-api';
+import { useAppTheme } from '@/lib/theme';
 
 export default function StickersSettingsScreen() {
+  const { palette } = useAppTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -48,72 +49,100 @@ export default function StickersSettingsScreen() {
   });
 
   return (
-    <Screen edges={['top', 'bottom']}>
-      <View className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200/70 dark:border-zinc-900">
+    <Screen edges={['top', 'bottom']} className="bg-light-surface dark:bg-dark-surface">
+      {/* TOP BAR */}
+      <View className="flex-row items-center gap-2.5 px-4 py-2.5 bg-light-surface dark:bg-dark-surface">
         <Pressable
           onPress={() => router.back()}
-          className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+          className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center"
+          accessibilityLabel="Back to Settings"
         >
-          <ArrowLeft size={18} color="#a1a1aa" />
+          <ArrowLeft size={18} color={palette.onSurface} />
         </Pressable>
-        <View>
-          <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-            Sticker Packs
-          </Text>
-          <Text className="text-xs text-zinc-500">Manage custom chat & space stickers</Text>
-        </View>
+        <Text className="text-lg font-bold text-light-on-surface dark:text-dark-on-surface">
+          Sticker Packs
+        </Text>
       </View>
 
-      <ScrollView className="flex-1 px-4 pt-5" contentContainerStyle={{ paddingBottom: 40, gap: 18 }}>
-        <View className="rounded-2xl bg-zinc-100 dark:bg-zinc-900/70 p-4 gap-3">
-          <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+      <ScrollView
+        className="flex-1 px-4 pt-2"
+        contentContainerStyle={{ paddingBottom: 44, gap: 18 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
+        {/* Create Sticker Pack Form */}
+        <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 gap-2.5">
+          <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Create Sticker Pack
           </Text>
-          <TextInput
-            value={title}
-            onChangeText={setTitle}
-            placeholder="Pack title (e.g. Reactions)"
-            placeholderTextColor="#71717a"
-            className="rounded-xl bg-white dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
-          />
-          <Button
-            title={createMutation.isPending ? 'Creating...' : 'Create Pack'}
-            disabled={!title.trim() || createMutation.isPending}
-            onPress={() => createMutation.mutate()}
-          />
+          <View className="flex-row items-center gap-2">
+            <TextInput
+              value={title}
+              onChangeText={setTitle}
+              placeholder="Pack title (e.g. Synth Moods)"
+              placeholderTextColor={palette.onSurfaceVariant}
+              className="flex-1 rounded-lg bg-light-surface-container dark:bg-dark-surface-container px-3 py-2 text-xs text-light-on-surface dark:text-dark-on-surface"
+            />
+            <Pressable
+              disabled={!title.trim() || createMutation.isPending}
+              onPress={() => createMutation.mutate()}
+              className={`px-4 py-2 rounded-full ${
+                title.trim() && !createMutation.isPending
+                  ? 'bg-light-primary dark:bg-dark-primary active:opacity-85'
+                  : 'bg-light-surface-container-high dark:bg-dark-surface-container-high opacity-60'
+              }`}
+            >
+              <Text
+                className={`text-xs font-semibold ${
+                  title.trim() && !createMutation.isPending
+                    ? 'text-light-on-primary dark:text-dark-on-primary'
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                }`}
+              >
+                {createMutation.isPending ? 'Creating...' : 'Create'}
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
+        {/* Your Packs List */}
         <View className="gap-2.5">
-          <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+          <Text className="px-1 text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Your Packs ({(packsQuery.data || []).length})
           </Text>
           {packsQuery.isLoading ? (
             <CardListSkeleton count={3} />
           ) : (packsQuery.data || []).length === 0 ? (
-            <View className="py-12 items-center gap-2">
-              <Sticker size={24} color="#71717a" />
-              <Text className="text-xs text-zinc-500">No custom sticker packs yet.</Text>
+            <View className="py-12 items-center gap-2 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low">
+              <Sticker size={24} color={palette.onSurfaceVariant} />
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                No custom sticker packs yet.
+              </Text>
             </View>
           ) : (
             (packsQuery.data || []).map((pack) => (
               <View
                 key={pack.id}
-                className="rounded-2xl bg-zinc-100 dark:bg-zinc-900/70 p-4 gap-3"
+                className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 gap-3"
               >
-                <View className="flex-row items-center justify-between">
-                  <View className="flex-1 mr-2">
-                    <Text className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                <View className="flex-row items-center justify-between gap-2">
+                  <View className="flex-1 min-w-0">
+                    <Text
+                      className="text-[15px] font-semibold text-light-on-surface dark:text-dark-on-surface"
+                      numberOfLines={1}
+                    >
                       {pack.name}
                     </Text>
-                    <Text className="text-xs text-zinc-500">
+                    <Text className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
                       {pack.stickers?.length || 0} stickers
                     </Text>
                   </View>
                   <Pressable
                     onPress={() => deleteMutation.mutate(pack.id)}
-                    className="p-2 rounded-lg bg-red-500/10"
+                    className="w-8 h-8 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center active:opacity-80"
+                    accessibilityLabel={`Delete ${pack.name}`}
                   >
-                    <Trash2 size={15} color="#f87171" />
+                    <Trash2 size={15} color={palette.error} />
                   </Pressable>
                 </View>
 
@@ -123,7 +152,7 @@ export default function StickersSettingsScreen() {
                       <Image
                         key={st.id}
                         source={{ uri: st.fileUrl }}
-                        className="w-12 h-12 rounded-xl bg-zinc-800/40"
+                        className="w-16 h-16 rounded-md bg-light-surface-container dark:bg-dark-surface-container"
                         resizeMode="contain"
                       />
                     ))}
