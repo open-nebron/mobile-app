@@ -21,6 +21,7 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowLeft,
+  ArrowUp,
   BadgeCheck,
   Bell,
   Check,
@@ -40,6 +41,7 @@ import {
   Image as ImageIcon,
   Pin,
   PinOff,
+  Plus,
   Reply,
   Search,
   Send,
@@ -69,6 +71,7 @@ import {
 import { useToast } from '@/components/ui/Toast';
 import { MessageRichBody } from '@/components/chat/MessageRichBody';
 import { SlashCommandBar } from '@/components/chat/SlashCommandBar';
+import { MentionSuggestionsBar } from '@/components/chat/MentionSuggestionsBar';
 import { StickerPickerModal } from '@/components/chat/StickerPickerModal';
 import { EmojiPickerModal } from '@/components/chat/EmojiPickerModal';
 import { LocationShareModal } from '@/components/chat/LocationShareModal';
@@ -85,6 +88,7 @@ import { normalizeMediaUrl } from '@/lib/server-config';
 import { useProfile } from '@/hooks/useProfile';
 import { useConversationDisplay } from '@/hooks/useUser';
 import { getWsClient } from '@/hooks/useWs';
+import { useAppTheme } from '@/lib/theme';
 import { useChatPrefsStore } from '@/stores/chat-store';
 import { useCallStore } from '@/stores/call-store';
 import { useServerStore } from '@/stores/server-store';
@@ -106,6 +110,7 @@ export default function ChatRoomScreen() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const { data: profile } = useProfile();
+  const { palette, shared } = useAppTheme();
   const serverConfig = useServerStore((s) => s.config);
 
   const {
@@ -811,139 +816,193 @@ export default function ChatRoomScreen() {
   const lockColor = isProtected ? '#10b981' : '#71717a';
 
   return (
-    <Screen edges={['top', 'bottom', 'left', 'right']}>
+    <Screen edges={['top', 'bottom', 'left', 'right']} className="bg-light-surface dark:bg-dark-surface">
       <KeyboardShiftView
         mode="screen"
         onKeyboardShow={() => listRef.current?.scrollToEnd({ animated: true })}
       >
-        {/* Header matching Web ConversationHeader */}
-        <View className="h-14 px-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex-row items-center justify-between gap-2">
-          <View className="flex-row items-center gap-2 flex-1 min-w-0">
-            <Pressable onPress={() => router.back()} className="p-1.5">
-              <ArrowLeft size={20} color="#71717a" />
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                if (isGroup) setGroupSettingsOpen(true);
-                else if (peerUserId) router.push(`/users/${peerUserId}` as never);
-              }}
-              className="flex-row items-center gap-2.5 flex-1 min-w-0"
-            >
-              <View className="relative">
-                {isGroup ? (
-                  <View className="w-9 h-9 rounded-full bg-zinc-200 dark:bg-zinc-800 items-center justify-center">
-                    <Users size={16} color="#71717a" />
-                  </View>
-                ) : (
-                  <Avatar uri={peerAvatarUrl} name={title} size="sm" />
-                )}
-                {isDirect && isOnline && (
-                  <View className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border border-white dark:border-zinc-950" />
-                )}
-              </View>
-              <View className="flex-1 min-w-0">
-                <View className="flex-row items-center gap-1">
-                  <Text
-                    className="text-sm font-bold text-zinc-900 dark:text-zinc-100"
-                    numberOfLines={1}
-                  >
-                    {title}
-                  </Text>
-                  {isDirect && peerVerified && <BadgeCheck size={13} color="#3b82f6" />}
-                  {isMuted && <VolumeX size={12} color="#71717a" />}
+        {/* 1. FLOATING SPLIT-ISLAND HEADER */}
+        <View className="px-3 pt-2 pb-2 bg-light-surface dark:bg-dark-surface gap-2">
+          <View className="flex-row items-center justify-between gap-2">
+            {/* Left Island: Identity Capsule */}
+            <View className="flex-row items-center gap-1.5 bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/50 dark:border-dark-outline-variant/50 rounded-full pl-1.5 pr-3 py-1.5 flex-1 min-w-0">
+              <Pressable
+                onPress={() => router.back()}
+                className="w-8 h-8 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center"
+                accessibilityLabel="Back to Messages"
+              >
+                <ArrowLeft size={16} color={palette.onSurface} />
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  if (isGroup) setGroupSettingsOpen(true);
+                  else if (peerUserId) router.push(`/users/${peerUserId}` as never);
+                }}
+                className="flex-row items-center gap-2 flex-1 min-w-0"
+              >
+                <View className="relative">
+                  {isGroup ? (
+                    <View className="w-9 h-9 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center">
+                      <Users size={16} color={palette.onSurfaceVariant} />
+                    </View>
+                  ) : (
+                    <View
+                      style={
+                        isOnline
+                          ? { borderWidth: 2, borderColor: `${shared.storyUnviewed}B3`, borderRadius: 9999, padding: 1 }
+                          : undefined
+                      }
+                    >
+                      <Avatar uri={peerAvatarUrl} name={title} size="sm" />
+                    </View>
+                  )}
+                  {isDirect && isOnline && (
+                    <View
+                      style={{ backgroundColor: shared.storyUnviewed }}
+                      className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-light-surface-container-low dark:border-dark-surface-container-low"
+                    />
+                  )}
                 </View>
-                <View className="flex-row items-center gap-1.5">
+                <View className="flex-1 min-w-0">
+                  <View className="flex-row items-center gap-1">
+                    <Text
+                      className="text-sm font-bold text-light-on-surface dark:text-dark-on-surface shrink"
+                      numberOfLines={1}
+                    >
+                      {title}
+                    </Text>
+                    {isDirect && peerVerified && (
+                      <BadgeCheck size={13} color={shared.infoBlue} />
+                    )}
+                    {isMuted && <VolumeX size={12} color={palette.onSurfaceVariant} />}
+                  </View>
                   <Text
-                    className={`text-[11px] ${
-                      typingUser || isOnline ? 'text-emerald-500 font-medium' : 'text-zinc-500'
-                    }`}
+                    style={{
+                      color:
+                        typingUser || isOnline
+                          ? shared.storyUnviewed
+                          : palette.onSurfaceVariant,
+                    }}
+                    className="text-[11px] font-mono"
+                    numberOfLines={1}
                   >
                     {subtitle}
                   </Text>
-                  {isProtected && (
-                    <Text className="text-[10px] font-medium text-emerald-500">
-                      • Encrypted
-                    </Text>
-                  )}
                 </View>
-              </View>
-            </Pressable>
+              </Pressable>
+            </View>
+
+            {/* Right Island: Studio Action Dock */}
+            <View className="flex-row items-center gap-0.5 bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/50 dark:border-dark-outline-variant/50 rounded-full p-1">
+              <Pressable
+                onPress={() => {
+                  const start = async () => {
+                    if (isDirect && peerUserId) {
+                      await useCallStore.getState().startDirectCall(peerUserId, 'audio');
+                    } else if (isGroup && conversationId) {
+                      await useCallStore.getState().startGroupCall(conversationId, 'audio');
+                    }
+                  };
+                  void start().catch((err: Error) => {
+                    showToast('Call Failed', err.message || 'Could not start voice call.', 'error');
+                  });
+                }}
+                className="w-8 h-8 rounded-full items-center justify-center active:bg-light-surface-container dark:active:bg-dark-surface-container"
+                accessibilityLabel="Voice call"
+              >
+                <Phone size={16} color={palette.onSurfaceVariant} />
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  const start = async () => {
+                    if (isDirect && peerUserId) {
+                      await useCallStore.getState().startDirectCall(peerUserId, 'video');
+                    } else if (isGroup && conversationId) {
+                      await useCallStore.getState().startGroupCall(conversationId, 'video');
+                    }
+                  };
+                  void start().catch((err: Error) => {
+                    showToast('Video Call Failed', err.message || 'Could not start video call.', 'error');
+                  });
+                }}
+                className="w-8 h-8 rounded-full items-center justify-center active:bg-light-surface-container dark:active:bg-dark-surface-container"
+                accessibilityLabel="Video call"
+              >
+                <Video size={17} color={palette.onSurfaceVariant} />
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setThreadSearchOpen((v) => !v);
+                  if (threadSearchOpen) setThreadQuery('');
+                }}
+                className="w-8 h-8 rounded-full items-center justify-center active:bg-light-surface-container dark:active:bg-dark-surface-container"
+                accessibilityLabel="Find in conversation"
+              >
+                <Search size={16} color={palette.onSurfaceVariant} />
+              </Pressable>
+              <Pressable
+                onPress={() => setHeaderMenuOpen(true)}
+                className="w-8 h-8 rounded-full items-center justify-center active:bg-light-surface-container dark:active:bg-dark-surface-container"
+                accessibilityLabel="Conversation menu"
+              >
+                <MoreVertical size={16} color={palette.onSurfaceVariant} />
+              </Pressable>
+            </View>
           </View>
 
-          <View className="flex-row items-center">
+          {/* Thread Context & Pinned Ribbon */}
+          {(isProtected || starredIds.size > 0) && (
             <Pressable
-              onPress={() => {
-                const start = async () => {
-                  if (isDirect && peerUserId) {
-                    await useCallStore.getState().startDirectCall(peerUserId, 'audio');
-                  } else if (isGroup && conversationId) {
-                    await useCallStore.getState().startGroupCall(conversationId, 'audio');
-                  }
-                };
-                void start().catch((err: Error) => {
-                  showToast('Call Failed', err.message || 'Could not start voice call.', 'error');
-                });
-              }}
-              className="p-2"
-              accessibilityLabel="Voice call"
+              onPress={() => setPinnedModalOpen(true)}
+              className="flex-row items-center justify-between gap-2 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/40 dark:border-dark-outline-variant/40 rounded-md px-3 py-1.5"
             >
-              <Phone size={17} color="#71717a" />
+              <View className="flex-row items-center gap-1.5 flex-1 min-w-0">
+                <Pin size={12} color={palette.secondary} />
+                <Text
+                  className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex-1"
+                  numberOfLines={1}
+                >
+                  {isProtected ? 'E2E Protected · Tap for pinned messages' : 'View pinned messages'}
+                </Text>
+              </View>
+              <View className="flex-row items-center gap-1">
+                {starredIds.size > 0 && (
+                  <View className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+                    <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {starredIds.size}★
+                    </Text>
+                  </View>
+                )}
+                {isProtected && (
+                  <Pressable
+                    onPress={() => setEncryptionOpen(true)}
+                    className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/40 dark:border-dark-outline-variant/40 flex-row items-center gap-1"
+                  >
+                    <Lock size={10} color={lockColor} />
+                    <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      E2E
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
             </Pressable>
-            <Pressable
-              onPress={() => {
-                const start = async () => {
-                  if (isDirect && peerUserId) {
-                    await useCallStore.getState().startDirectCall(peerUserId, 'video');
-                  } else if (isGroup && conversationId) {
-                    await useCallStore.getState().startGroupCall(conversationId, 'video');
-                  }
-                };
-                void start().catch((err: Error) => {
-                  showToast('Video Call Failed', err.message || 'Could not start video call.', 'error');
-                });
-              }}
-              className="p-2"
-              accessibilityLabel="Video call"
-            >
-              <Video size={18} color="#71717a" />
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                setThreadSearchOpen((v) => !v);
-                if (threadSearchOpen) setThreadQuery('');
-              }}
-              className="p-2"
-              accessibilityLabel="Find in conversation"
-            >
-              <Search size={17} color="#71717a" />
-            </Pressable>
-            <Pressable onPress={() => setEncryptionOpen(true)} className="p-2">
-              <Lock size={16} color={lockColor} />
-            </Pressable>
-            <Pressable
-              onPress={() => setHeaderMenuOpen(true)}
-              className="p-2"
-              accessibilityLabel="Conversation menu"
-            >
-              <MoreVertical size={18} color="#71717a" />
-            </Pressable>
-          </View>
+          )}
         </View>
 
         {/* In-Thread Search Bar */}
         {threadSearchOpen && (
-          <View className="px-3 py-2 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 flex-row items-center gap-2">
-            <Search size={14} color="#71717a" />
+          <View className="mx-3 mb-1 px-3.5 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container flex-row items-center gap-2">
+            <Search size={14} color={palette.onSurfaceVariant} />
             <TextInput
               value={threadQuery}
               onChangeText={setThreadQuery}
-              placeholder="Find in conversation..."
-              placeholderTextColor="#71717a"
+              placeholder="Search in thread..."
+              placeholderTextColor={palette.onSurfaceVariant}
               autoFocus
-              className="flex-1 text-xs text-zinc-900 dark:text-zinc-100 py-1"
+              className="flex-1 text-xs text-light-on-surface dark:text-dark-on-surface py-1"
             />
             {threadQuery.trim().length > 0 && (
-              <Text className="text-[11px] text-zinc-500">
+              <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {searchMatches.length === 0
                   ? '0'
                   : `${searchMatchIdx + 1}/${searchMatches.length}`}
@@ -956,7 +1015,7 @@ export default function ChatRoomScreen() {
               }
               className="p-1"
             >
-              <ChevronUp size={16} color="#71717a" />
+              <ChevronUp size={16} color={palette.onSurfaceVariant} />
             </Pressable>
             <Pressable
               disabled={searchMatches.length === 0}
@@ -1163,13 +1222,11 @@ export default function ChatRoomScreen() {
 
                     {showUnreadDivider && (
                       <View className="flex-row items-center gap-2 my-2">
-                        <View className="flex-1 h-[1px] bg-red-500/40" />
-                        <View className="px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-500/30">
-                          <Text className="text-[10px] font-semibold text-red-500">
-                            New messages
-                          </Text>
-                        </View>
-                        <View className="flex-1 h-[1px] bg-red-500/40" />
+                        <View className="w-2 h-2 rounded-full bg-light-error dark:bg-dark-error" />
+                        <Text className="text-[10px] font-mono font-semibold uppercase tracking-wider text-light-error dark:text-dark-error">
+                          New messages
+                        </Text>
+                        <View className="flex-1 h-[1px] bg-light-error/40 dark:bg-dark-error/40" />
                       </View>
                     )}
 
@@ -1220,12 +1277,12 @@ export default function ChatRoomScreen() {
                             ).catch(() => {});
                             setActionMsg(item);
                           }}
-                          className={`max-w-[85%] py-1 px-1 ${
-                            isHighlighted ? 'border-l-2 border-amber-400 pl-2 ' : ''
-                          }${
-                            mentionsMe && !isSelf
-                              ? 'border-l-2 border-amber-500 bg-amber-500/10 pl-2 '
-                              : ''
+                          className={`max-w-[85%] py-0.5 ${
+                            isSelf
+                              ? 'border-r-2 border-light-on-surface-variant dark:border-dark-on-surface-variant pr-3 items-end'
+                              : mentionsMe || isHighlighted
+                                ? 'border-l-2 border-light-secondary dark:border-dark-secondary pl-3'
+                                : 'border-l-2 border-light-outline dark:border-dark-outline pl-3'
                           }`}
                         >
                           {item.forwardedFrom && (
@@ -1321,21 +1378,21 @@ export default function ChatRoomScreen() {
           {showScrollBottom && (
             <Pressable
               onPress={() => listRef.current?.scrollToEnd({ animated: true })}
-              className="absolute bottom-3 right-4 flex-row items-center gap-1.5 rounded-full border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1.5 shadow-lg"
+              className="absolute bottom-3 right-4 flex-row items-center gap-1.5 rounded-full bg-light-surface-container-high/95 dark:bg-dark-surface-container-high/95 px-3 py-1.5 shadow-lg"
             >
-              <ArrowDown size={14} color="#3b82f6" />
-              <Text className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                Latest messages
+              <ArrowDown size={14} color={palette.onSurface} />
+              <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                Latest
               </Text>
             </Pressable>
           )}
         </View>
 
-        {/* Composer matching Web MessageComposer */}
-        <View className="border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2.5 gap-2">
+        {/* 3. FULL-WIDTH BORDERLESS COMPOSE DECK */}
+        <View className="bg-light-surface dark:bg-dark-surface">
           {/* Encryption Notice Banner matching Web */}
           {!warnDismissed && keySummary && keySummary.mode !== 'encrypted' && (
-            <View className="flex-row items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5">
+            <View className="mx-3 mb-2 flex-row items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5">
               <View className="flex-row items-center gap-2 flex-1 min-w-0">
                 <AlertTriangle size={14} color="#f59e0b" />
                 <Text className="text-[11px] text-amber-700 dark:text-amber-300 flex-1" numberOfLines={2}>
@@ -1367,7 +1424,7 @@ export default function ChatRoomScreen() {
           {mentionFragment !== null &&
             (mentionSearchQuery.data || []).length > 0 &&
             !isBlocked && (
-              <View className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 overflow-hidden">
+              <View className="mx-3 mb-2 rounded-xl border border-light-outline-variant/40 dark:border-dark-outline-variant/40 bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden">
                 {(mentionSearchQuery.data || []).slice(0, 4).map((u) => (
                   <Pressable
                     key={u.userId}
@@ -1376,46 +1433,50 @@ export default function ChatRoomScreen() {
                       setBody(next);
                       if (conversationId) setDraft(conversationId, next);
                     }}
-                    className="flex-row items-center gap-2.5 px-3 py-2 border-b border-zinc-200 dark:border-zinc-800"
+                    className="flex-row items-center gap-2.5 px-3 py-2 border-b border-light-outline-variant/30 dark:border-dark-outline-variant/30"
                   >
                     <Avatar uri={u.avatarUrl} name={u.name || u.username} size="sm" />
-                    <Text className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
                       {u.name || u.username}
                     </Text>
-                    <Text className="text-xs text-zinc-500">@{u.username}</Text>
+                    <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      @{u.username}
+                    </Text>
                   </Pressable>
                 ))}
               </View>
             )}
 
           {showUrlPreview && detectedUrl && (
-            <View className="flex-row items-center justify-between bg-zinc-100 dark:bg-zinc-900 px-3 py-1.5 rounded-lg">
+            <View className="mx-3 mb-2 flex-row items-center justify-between bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-1.5 rounded-lg">
               <View className="flex-row items-center gap-1.5 flex-1 min-w-0">
-                <Link2 size={13} color="#3b82f6" />
-                <Text className="text-xs text-blue-500 flex-1" numberOfLines={1}>
+                <Link2 size={13} color={shared.infoBlue} />
+                <Text style={{ color: shared.infoBlue }} className="text-xs flex-1" numberOfLines={1}>
                   {detectedUrl}
                 </Text>
               </View>
               <Pressable onPress={() => setDismissedUrl(detectedUrl)}>
-                <X size={14} color="#71717a" />
+                <X size={14} color={palette.onSurfaceVariant} />
               </Pressable>
             </View>
           )}
 
           {/* Pending Sticker Preview matching Web */}
           {pendingSticker && !editingMsg && (
-            <View className="flex-row items-center justify-between rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 px-3 py-2 gap-2">
+            <View className="mx-3 mb-2 flex-row items-center justify-between rounded-xl border border-light-outline-variant/40 dark:border-dark-outline-variant/40 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 gap-2">
               <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
                 <Image
                   source={{ uri: normalizeMediaUrl(pendingSticker.fileUrl, serverConfig) }}
-                  className="w-11 h-11 rounded-lg bg-zinc-200 dark:bg-zinc-800"
+                  className="w-11 h-11 rounded-lg bg-light-surface-container dark:bg-dark-surface-container"
                   resizeMode="contain"
                 />
                 <View className="flex-1 min-w-0">
-                  <Text className="text-xs font-semibold text-zinc-900 dark:text-zinc-100" numberOfLines={1}>
+                  <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface" numberOfLines={1}>
                     :{pendingSticker.name}:
                   </Text>
-                  <Text className="text-[11px] text-zinc-500">Ready to send sticker</Text>
+                  <Text className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Ready to send sticker
+                  </Text>
                 </View>
               </View>
               <Button
@@ -1425,14 +1486,18 @@ export default function ChatRoomScreen() {
                 onPress={() => void handleSendPendingSticker()}
               />
               <Pressable onPress={() => setPendingSticker(null)} className="p-1">
-                <X size={16} color="#71717a" />
+                <X size={16} color={palette.onSurfaceVariant} />
               </Pressable>
             </View>
           )}
 
           {(replyTo || editingMsg) && (
-            <View className="flex-row items-center justify-between bg-zinc-100 dark:bg-zinc-900 px-3 py-1.5 rounded-lg">
-              <Text className="text-xs text-zinc-500 flex-1" numberOfLines={1}>
+            <View className="bg-light-surface-container dark:bg-dark-surface-container px-4 py-1.5 flex-row items-center justify-between gap-2">
+              <Text
+                style={{ color: palette.secondary }}
+                className="text-xs font-medium flex-1"
+                numberOfLines={1}
+              >
                 {editingMsg ? `Editing: ${editingMsg.body}` : `Replying: ${replyTo?.body}`}
               </Text>
               <Pressable
@@ -1441,21 +1506,24 @@ export default function ChatRoomScreen() {
                   setEditingMsg(null);
                 }}
               >
-                <X size={14} color="#71717a" />
+                <X size={14} color={palette.onSurfaceVariant} />
               </Pressable>
             </View>
           )}
 
-          <View className="flex-row items-center gap-1.5 rounded-2xl border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 px-2 py-1">
-            {!editingMsg && !isBlocked && (
-              <Pressable
-                onPress={() => setAttachSheetOpen(true)}
-                className="p-2"
-                accessibilityLabel="Share location"
-              >
-                <Paperclip size={18} color="#71717a" />
-              </Pressable>
-            )}
+          {!editingMsg && !isBlocked && (
+            <MentionSuggestionsBar
+              text={body}
+              onSelectUsername={(next) => {
+                setBody(next);
+                if (conversationId) setDraft(conversationId, next);
+              }}
+            />
+          )}
+
+          {/* Full-Width Borderless Typing Surface */}
+          <View className="rounded-t-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40 px-4 pt-3 pb-3 gap-2">
+            {/* Tier 1: 100% Full-Width Typing Field */}
             <TextInput
               editable={!isBlocked}
               value={body}
@@ -1466,43 +1534,80 @@ export default function ChatRoomScreen() {
                   getWsClient().sendTyping(conversationId, val.trim().length > 0);
                 }
               }}
-              placeholder={isBlocked ? 'Unblock contact to send messages' : 'Type a message...'}
-              placeholderTextColor="#71717a"
+              placeholder={
+                isBlocked
+                  ? 'Unblock contact to send messages'
+                  : `Message ${title} or /commands...`
+              }
+              placeholderTextColor={palette.onSurfaceVariant}
               multiline
-              className="flex-1 max-h-28 px-1.5 py-2 text-sm text-zinc-900 dark:text-zinc-100"
+              className="max-h-28 text-[15px] text-light-on-surface dark:text-dark-on-surface py-0"
             />
-            {!editingMsg && !isBlocked && (
-              <>
+
+            {/* Tier 2: Utility & Send Row */}
+            <View className="flex-row items-center justify-between">
+              <View className="flex-row items-center gap-3">
+                {!editingMsg && !isBlocked && (
+                  <>
+                    <Pressable
+                      onPress={() => setAttachSheetOpen(true)}
+                      className="flex-row items-center gap-1 py-1 active:opacity-75"
+                      accessibilityLabel="Share media or location"
+                    >
+                      <Plus size={16} color={palette.onSurfaceVariant} />
+                      <Text className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Attach
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setStickerOpen(true)}
+                      className="p-1 active:opacity-75"
+                      accessibilityLabel="Stickers"
+                    >
+                      <Sticker size={17} color={palette.onSurfaceVariant} />
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setEmojiPickerOpen(true)}
+                      className="p-1 active:opacity-75"
+                      accessibilityLabel="Insert emoji"
+                    >
+                      <SmilePlus size={17} color={palette.onSurfaceVariant} />
+                    </Pressable>
+                  </>
+                )}
                 <Pressable
-                  onPress={() => setStickerOpen(true)}
-                  className="p-1.5"
-                  accessibilityLabel="Stickers"
+                  onPress={() => setEncryptionOpen(true)}
+                  className="p-1 active:opacity-75"
+                  accessibilityLabel="Encryption status"
                 >
-                  <Sticker size={18} color="#71717a" />
+                  <Lock size={15} color={lockColor} />
                 </Pressable>
-                <Pressable
-                  onPress={() => setEmojiPickerOpen(true)}
-                  className="p-1.5"
-                  accessibilityLabel="Insert emoji"
+              </View>
+
+              <Pressable
+                disabled={isBlocked || !body.trim() || sendMutation.isPending}
+                onPress={() => sendMutation.mutate(undefined)}
+                className={`px-4 py-1.5 rounded-full flex-row items-center gap-1 ${
+                  !isBlocked && body.trim()
+                    ? 'bg-light-primary dark:bg-dark-primary'
+                    : 'bg-light-surface-container-high dark:bg-dark-surface-container-high opacity-60'
+                }`}
+              >
+                <Text
+                  className={`text-xs font-semibold ${
+                    !isBlocked && body.trim()
+                      ? 'text-light-on-primary dark:text-dark-on-primary'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                  }`}
                 >
-                  <SmilePlus size={18} color="#71717a" />
-                </Pressable>
-              </>
-            )}
-            <Pressable onPress={() => setEncryptionOpen(true)} className="p-1.5">
-              <Lock size={15} color={lockColor} />
-            </Pressable>
-            <Pressable
-              disabled={isBlocked || !body.trim() || sendMutation.isPending}
-              onPress={() => sendMutation.mutate(undefined)}
-              className={`w-9 h-9 rounded-full items-center justify-center ${
-                !isBlocked && body.trim()
-                  ? 'bg-zinc-900 dark:bg-zinc-100'
-                  : 'bg-zinc-300 dark:bg-zinc-800'
-              }`}
-            >
-              <Send size={15} color={!isBlocked && body.trim() ? '#10b981' : '#71717a'} />
-            </Pressable>
+                  Send
+                </Text>
+                <ArrowUp
+                  size={13}
+                  color={!isBlocked && body.trim() ? palette.onPrimary : palette.onSurfaceVariant}
+                />
+              </Pressable>
+            </View>
           </View>
         </View>
       </KeyboardShiftView>
