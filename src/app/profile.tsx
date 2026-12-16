@@ -34,12 +34,14 @@ import { isCreatorStudioEligible } from '@/lib/analytics-api';
 import { reelsApi } from '@/lib/reels-api';
 import { buildReelRoute } from '@/lib/reels-utils';
 import { socialApi } from '@/lib/social-api';
+import { useAppTheme } from '@/lib/theme';
 import { useProfile } from '@/hooks/useProfile';
 import type { Post, ReelItem } from '@/types';
 
 type ProfileTab = 'posts' | 'reels' | 'likes' | 'about';
 
 export default function OwnProfileScreen() {
+  const { palette, shared } = useAppTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data: profile, isLoading, isRefetching, refetch } = useProfile();
@@ -102,43 +104,50 @@ export default function OwnProfileScreen() {
   const reels: ReelItem[] = reelsQuery.data?.items || [];
 
   const header = (
-    <View>
+    <View className="bg-light-surface dark:bg-dark-surface">
       {/* Top App Bar */}
-      <View className="flex-row items-center justify-between px-4 py-3 bg-white dark:bg-zinc-950">
-        <View className="flex-row items-center gap-2">
-          <Pressable onPress={() => router.back()} className="p-1">
-            <ArrowLeft size={20} color="#71717a" />
+      <View className="flex-row items-center justify-between px-4 py-2.5 bg-light-surface dark:bg-dark-surface">
+        <View className="flex-row items-center gap-1.5 flex-1 min-w-0">
+          <Pressable
+            onPress={() => router.back()}
+            className="w-9 h-9 rounded-full items-center justify-center"
+            accessibilityLabel="Back"
+          >
+            <ArrowLeft size={19} color={palette.onSurface} />
           </Pressable>
-          <View className="flex-row items-center gap-1">
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+          <View className="flex-row items-center gap-1 flex-1 min-w-0">
+            <Text
+              className="text-base font-bold text-light-on-surface dark:text-dark-on-surface shrink"
+              numberOfLines={1}
+            >
               @{profile.username}
             </Text>
-            {profile.verified ? <BadgeCheck size={15} color="#3b82f6" /> : null}
-            {profile.isPrivate ? <Lock size={13} color="#71717a" /> : null}
+            {profile.verified ? <BadgeCheck size={15} color={shared.infoBlue} /> : null}
+            {profile.isPrivate ? <Lock size={13} color={palette.onSurfaceVariant} /> : null}
           </View>
         </View>
 
-        <View className="flex-row items-center gap-2">
+        <View className="flex-row items-center gap-0.5 bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-full p-1">
           <Pressable
             onPress={() => router.push('/saved' as never)}
-            className="h-9 w-9 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900"
-            accessibilityLabel="Saved items"
+            className="w-8 h-8 items-center justify-center rounded-full active:opacity-75"
+            accessibilityLabel="Saved posts"
           >
-            <Bookmark size={17} color="#71717a" />
+            <Bookmark size={16} color={palette.onSurfaceVariant} />
           </Pressable>
           <Pressable
             onPress={() => setQrOpen(true)}
-            className="h-9 w-9 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900"
-            accessibilityLabel="Share QR"
+            className="w-8 h-8 items-center justify-center rounded-full active:opacity-75"
+            accessibilityLabel="Profile QR code"
           >
-            <QrCode size={18} color="#71717a" />
+            <QrCode size={17} color={palette.onSurfaceVariant} />
           </Pressable>
           <Pressable
             onPress={() => router.push('/settings' as never)}
-            className="h-9 w-9 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900"
+            className="w-8 h-8 items-center justify-center rounded-full active:opacity-75"
             accessibilityLabel="Settings"
           >
-            <Settings size={18} color="#71717a" />
+            <Settings size={17} color={palette.onSurfaceVariant} />
           </Pressable>
         </View>
       </View>
@@ -149,23 +158,26 @@ export default function OwnProfileScreen() {
         creatorEligible={creatorEligible}
         fallbackPostCount={postsQuery.data?.length || 0}
         onSelectTab={(t) => setTab(t)}
+        onSelectLikes={() => setTab('likes')}
       />
 
-      {/* Web-Parity Profile Tabs: Posts | Reels | Likes | About */}
-      <View className="flex-row bg-white dark:bg-zinc-950">
+      {/* Segmented Pill Tabs: POSTS | REELS | LIKES | ABOUT */}
+      <View className="mx-4 mt-3 mb-2 flex-row p-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low gap-1">
         {(['posts', 'reels', 'likes', 'about'] as ProfileTab[]).map((key) => {
           const active = tab === key;
           return (
             <Pressable
               key={key}
               onPress={() => setTab(key)}
-              className={`flex-1 py-3 items-center border-b-2 ${
-                active ? 'border-zinc-900 dark:border-zinc-100' : 'border-transparent'
+              className={`flex-1 py-1.5 rounded-full items-center ${
+                active ? 'bg-light-primary dark:bg-dark-primary' : ''
               }`}
             >
               <Text
                 className={`text-xs font-semibold uppercase tracking-wide ${
-                  active ? 'text-zinc-900 dark:text-zinc-100' : 'text-zinc-500'
+                  active
+                    ? 'text-light-on-primary dark:text-dark-on-primary'
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                 }`}
               >
                 {key}
@@ -175,19 +187,22 @@ export default function OwnProfileScreen() {
         })}
       </View>
 
-      {/* Inline Post Composer on own Posts tab (matching Web ProfileTabs) */}
+      {/* Inline Quick Composer */}
       {tab === 'posts' ? (
         <Pressable
           onPress={() => setCreateOpen(true)}
-          className="flex-row items-center gap-3 px-4 py-3 bg-white dark:bg-zinc-950"
+          className="mx-4 mb-2 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low px-3.5 py-3 flex-row items-center justify-between gap-2.5 active:opacity-85"
         >
-          <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="sm" />
-          <View className="flex-1 rounded-full bg-zinc-100 dark:bg-zinc-900 px-4 py-2">
-            <Text className="text-xs text-zinc-500">Share something with your followers...</Text>
+          <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+            <Avatar uri={profile.avatarUrl} name={profile.name || profile.username} size="sm" />
+            <Text
+              className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex-1"
+              numberOfLines={1}
+            >
+              Share something with your followers...
+            </Text>
           </View>
-          <View className="h-8 w-8 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900">
-            <ImagePlus size={15} color="#71717a" />
-          </View>
+          <ImagePlus size={18} color={shared.storyUnviewed} />
         </Pressable>
       ) : null}
     </View>
