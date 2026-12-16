@@ -2,40 +2,34 @@ import * as React from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bell, Mail, MessageSquare, PhoneCall, Radio, Heart } from 'lucide-react-native';
+import { ArrowLeft } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { notificationsApi } from '@/lib/notifications-api';
 import { registerForPushNotificationsAsync } from '@/lib/push-notifications';
+import { useAppTheme } from '@/lib/theme';
 
 const TYPE_TOGGLES = [
   {
     type: 'chat.message.created',
     title: 'Direct & Group Messages',
-    description: 'Notify when new chat messages arrive',
-    icon: MessageSquare,
   },
   {
     type: 'voice.call.ringing',
     title: 'Incoming Voice & Video Calls',
-    description: 'Ring and push alert for incoming calls',
-    icon: PhoneCall,
   },
   {
     type: 'core.post.liked',
     title: 'Likes & Comments',
-    description: 'Activity alerts on your posts and reels',
-    icon: Heart,
   },
   {
     type: 'core.live.started',
     title: 'Live Streams',
-    description: 'Alerts when creators you follow go live',
-    icon: Radio,
   },
 ] as const;
 
 export default function NotificationsSettingsScreen() {
+  const { palette } = useAppTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -83,32 +77,40 @@ export default function NotificationsSettingsScreen() {
   };
 
   return (
-    <Screen edges={['top', 'bottom']}>
-      <View className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
-        <Pressable onPress={() => router.back()} className="p-1">
-          <ArrowLeft size={20} color="#71717a" />
+    <Screen edges={['top', 'bottom']} className="bg-light-surface dark:bg-dark-surface">
+      {/* TOP BAR */}
+      <View className="flex-row items-center gap-2.5 px-4 py-2.5 bg-light-surface dark:bg-dark-surface">
+        <Pressable
+          onPress={() => router.back()}
+          className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center"
+          accessibilityLabel="Back to Settings"
+        >
+          <ArrowLeft size={18} color={palette.onSurface} />
         </Pressable>
-        <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Notifications</Text>
+        <Text className="text-lg font-bold text-light-on-surface dark:text-dark-on-surface">
+          Notifications
+        </Text>
       </View>
 
       {prefsQuery.isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator />
+          <ActivityIndicator color={palette.primary} />
         </View>
       ) : (
-        <ScrollView className="flex-1 px-4 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
-          <View className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden mb-5">
+        <ScrollView
+          className="flex-1 px-4 pt-2"
+          contentContainerStyle={{ paddingBottom: 44, gap: 18 }}
+        >
+          {/* Delivery Channels */}
+          <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden">
             <View className="flex-row items-center justify-between p-4 gap-3">
-              <View className="flex-row items-center gap-3 flex-1">
-                <Bell size={18} color="#3b82f6" />
-                <View className="flex-1">
-                  <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                    Push Notifications
-                  </Text>
-                  <Text className="text-xs text-zinc-500 mt-0.5">
-                    Receive alerts on this device when the app is in background or closed
-                  </Text>
-                </View>
+              <View className="flex-1">
+                <Text className="text-[15px] font-semibold text-light-on-surface dark:text-dark-on-surface">
+                  Push Notifications
+                </Text>
+                <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                  Instant alerts on this device
+                </Text>
               </View>
               <ToggleSwitch
                 value={prefs.pushEnabled}
@@ -118,17 +120,14 @@ export default function NotificationsSettingsScreen() {
               />
             </View>
 
-            <View className="flex-row items-center justify-between p-4 gap-3 border-t border-zinc-200 dark:border-zinc-800">
-              <View className="flex-row items-center gap-3 flex-1">
-                <Mail size={18} color="#71717a" />
-                <View className="flex-1">
-                  <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                    Email Digests
-                  </Text>
-                  <Text className="text-xs text-zinc-500 mt-0.5">
-                    Hourly summary if unread notifications stay unseen over 24 hours
-                  </Text>
-                </View>
+            <View className="flex-row items-center justify-between p-4 gap-3 border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+              <View className="flex-1">
+                <Text className="text-[15px] font-semibold text-light-on-surface dark:text-dark-on-surface">
+                  Email Digests
+                </Text>
+                <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                  Hourly summary for unseen alerts &gt; 24h
+                </Text>
               </View>
               <ToggleSwitch
                 value={prefs.emailDigest}
@@ -137,36 +136,34 @@ export default function NotificationsSettingsScreen() {
             </View>
           </View>
 
-          <Text className="text-xs font-semibold uppercase tracking-wider text-zinc-500 px-1 mb-2">
-            Categories
-          </Text>
-          <View className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
-            {TYPE_TOGGLES.map((opt, idx) => {
-              const Icon = opt.icon;
-              const isEnabled = !prefs.mutedTypes.includes(opt.type);
-              return (
-                <View
-                  key={opt.type}
-                  className={`flex-row items-center justify-between p-4 gap-3 ${
-                    idx > 0 ? 'border-t border-zinc-200 dark:border-zinc-800' : ''
-                  }`}
-                >
-                  <View className="flex-row items-center gap-3 flex-1">
-                    <Icon size={18} color="#71717a" />
-                    <View className="flex-1">
-                      <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                        {opt.title}
-                      </Text>
-                      <Text className="text-xs text-zinc-500 mt-0.5">{opt.description}</Text>
-                    </View>
+          {/* Alert Categories */}
+          <View className="gap-1.5">
+            <Text className="px-1 text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Alert Categories
+            </Text>
+            <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden">
+              {TYPE_TOGGLES.map((opt, idx) => {
+                const isEnabled = !prefs.mutedTypes.includes(opt.type);
+                return (
+                  <View
+                    key={opt.type}
+                    className={`flex-row items-center justify-between p-4 gap-3 ${
+                      idx > 0
+                        ? 'border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40'
+                        : ''
+                    }`}
+                  >
+                    <Text className="text-sm font-medium text-light-on-surface dark:text-dark-on-surface flex-1">
+                      {opt.title}
+                    </Text>
+                    <ToggleSwitch
+                      value={isEnabled}
+                      onValueChange={(next) => handleToggleMutedType(opt.type, next)}
+                    />
                   </View>
-                  <ToggleSwitch
-                    value={isEnabled}
-                    onValueChange={(next) => handleToggleMutedType(opt.type, next)}
-                  />
-                </View>
-              );
-            })}
+                );
+              })}
+            </View>
           </View>
         </ScrollView>
       )}
