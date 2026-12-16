@@ -171,74 +171,108 @@ export default function UserProfileScreen() {
     const commands = botCommandsQuery.data || [];
 
     return (
-      <Screen edges={['top', 'bottom']}>
-        <View className="flex-row items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
-          <View className="flex-row items-center gap-2.5 flex-1">
-            <Pressable onPress={() => router.back()} className="p-1">
-              <ArrowLeft size={20} color="#71717a" />
+      <Screen edges={['top', 'bottom']} className="bg-light-surface dark:bg-dark-surface">
+        {/* HEADER */}
+        <View className="flex-row items-center justify-between px-4 py-2.5 bg-light-surface dark:bg-dark-surface">
+          <View className="flex-row items-center gap-1.5 flex-1 min-w-0">
+            <Pressable
+              onPress={() => router.back()}
+              className="w-9 h-9 rounded-full items-center justify-center"
+              accessibilityLabel="Back"
+            >
+              <ArrowLeft size={19} color={palette.onSurface} />
             </Pressable>
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100 shrink" numberOfLines={1}>
+            <Text
+              className="text-base font-bold text-light-on-surface dark:text-dark-on-surface shrink"
+              numberOfLines={1}
+            >
               {botProfile.name}
             </Text>
-            {botProfile.isVerified ? <BadgeCheck size={15} color="#3b82f6" /> : null}
-            <View className="rounded bg-indigo-600 px-1.5 py-0.5">
-              <Text className="text-[10px] font-bold text-white uppercase">BOT</Text>
+            {botProfile.isVerified ? <BadgeCheck size={15} color={shared.infoBlue} /> : null}
+            <View style={{ backgroundColor: shared.infoBlue }} className="rounded-sm px-2 py-0.5">
+              <Text
+                style={{ color: shared.onInfoBlue }}
+                className="text-[11px] font-mono font-bold uppercase"
+              >
+                BOT
+              </Text>
             </View>
           </View>
         </View>
 
-        <ScrollView className="flex-1 bg-zinc-50 dark:bg-zinc-950" contentContainerStyle={{ padding: 16, gap: 16 }}>
-          <View className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 gap-3">
+        <ScrollView
+          className="flex-1 bg-light-surface dark:bg-dark-surface"
+          contentContainerStyle={{ padding: 16, gap: 16 }}
+        >
+          {/* INFO CARD */}
+          <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 gap-3.5">
             <View className="flex-row items-center gap-3.5">
               <Avatar uri={botProfile.avatarUrl} name={botProfile.name} size="lg" />
-              <View className="flex-1">
-                <View className="flex-row items-center gap-2">
-                  <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100" numberOfLines={1}>
+              <View className="flex-1 min-w-0">
+                <View className="flex-row items-center gap-1.5">
+                  <Text
+                    className="text-lg font-bold text-light-on-surface dark:text-dark-on-surface shrink"
+                    numberOfLines={1}
+                  >
                     {botProfile.name}
                   </Text>
-                  <View className="flex-row items-center gap-1 rounded bg-indigo-600 px-1.5 py-0.5">
-                    <Bot size={11} color="#ffffff" />
-                    <Text className="text-[10px] font-bold text-white uppercase">BOT</Text>
-                  </View>
+                  {botProfile.isVerified ? <BadgeCheck size={15} color={shared.infoBlue} /> : null}
                 </View>
-                <Text className="text-xs text-zinc-500 mt-0.5" numberOfLines={1}>
+                <Text
+                  className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
+                  numberOfLines={1}
+                >
                   App ID: {botProfile.id}
                 </Text>
               </View>
             </View>
 
-            <Text className="text-sm text-zinc-700 dark:text-zinc-300 leading-5">
+            <Text className="text-sm text-light-on-surface dark:text-dark-on-surface leading-5">
               {botProfile.description?.trim() || 'Nebron Bot & Interactive App'}
             </Text>
 
-            <Button
-              title="Add Bot to Space"
+            <Pressable
               onPress={() => setAddSpaceOpen(true)}
-            />
+              className="w-full py-2.5 rounded-full bg-light-primary dark:bg-dark-primary flex-row items-center justify-center gap-2 active:opacity-85"
+            >
+              <Plus size={16} color={palette.onPrimary} />
+              <Text className="text-xs font-semibold text-light-on-primary dark:text-dark-on-primary">
+                Add Bot to Space
+              </Text>
+            </Pressable>
           </View>
 
-          <View className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 gap-2.5">
-            <Text className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-              Slash Commands ({commands.length})
-            </Text>
+          {/* SLASH COMMANDS CARD */}
+          <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 gap-3">
+            <View className="flex-row items-center justify-between">
+              <Text className="text-[15px] font-bold text-light-on-surface dark:text-dark-on-surface">
+                Slash Commands
+              </Text>
+              <Text className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {commands.length} commands
+              </Text>
+            </View>
+
             {botCommandsQuery.isLoading ? (
-              <ActivityIndicator size="small" color="#71717a" />
+              <ActivityIndicator size="small" color={palette.onSurfaceVariant} />
             ) : commands.length === 0 ? (
-              <Text className="text-xs text-zinc-500">No slash commands registered yet.</Text>
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                No slash commands registered yet.
+              </Text>
             ) : (
               <View className="gap-2">
                 {commands.map((cmd) => (
                   <View
                     key={cmd.id || cmd.name}
-                    className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-3"
+                    className="rounded-md bg-light-surface-container dark:bg-dark-surface-container px-3 py-2.5 gap-0.5"
                   >
-                    <View className="flex-row items-center gap-1.5">
-                      <Terminal size={13} color="#6366f1" />
-                      <Text className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                        /{cmd.name}
-                      </Text>
-                    </View>
-                    <Text className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                    <Text
+                      style={{ color: shared.storyUnviewed }}
+                      className="text-xs font-mono font-medium"
+                    >
+                      /{cmd.name}
+                    </Text>
+                    <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       {cmd.description}
                     </Text>
                   </View>
@@ -247,31 +281,42 @@ export default function UserProfileScreen() {
             )}
           </View>
 
-          <View className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 gap-2.5">
-            <Text className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+          {/* GATEWAY INTENTS CARD */}
+          <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 gap-2.5">
+            <Text className="text-[15px] font-bold text-light-on-surface dark:text-dark-on-surface">
               Gateway Intents
             </Text>
-            <View className="flex-row flex-wrap gap-2">
+            <View className="flex-row flex-wrap gap-1.5">
               {intents.length === 0 ? (
-                <Text className="text-xs text-zinc-500">Default intents</Text>
+                <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Default intents
+                </Text>
               ) : (
                 intents.map((label) => (
                   <View
                     key={label}
-                    className="rounded-full bg-indigo-500/10 border border-indigo-500/20 px-3 py-1"
+                    className="rounded-full bg-light-surface-container dark:bg-dark-surface-container px-3 py-1"
                   >
-                    <Text className="text-[11px] font-medium text-indigo-400">{label}</Text>
+                    <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                      {label}
+                    </Text>
                   </View>
                 ))
               )}
             </View>
           </View>
 
-          <View className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 flex-row items-start gap-2.5">
-            <ShieldAlert size={16} color="#f59e0b" />
-            <Text className="flex-1 text-xs text-amber-200 leading-5">
-              E2E Privacy Rule: Bots cannot read encrypted ciphertext in E2E-enabled channels or DMs.
-            </Text>
+          {/* E2E PRIVACY RULE BANNER */}
+          <View className="rounded-lg bg-light-secondary-container/50 dark:bg-dark-secondary-container/40 border border-light-secondary/40 dark:border-dark-secondary/40 p-3.5 flex-row items-start gap-2.5">
+            <ShieldAlert size={18} color={palette.secondary} />
+            <View className="flex-1 gap-0.5">
+              <Text className="text-xs font-semibold text-light-on-secondary-container dark:text-dark-on-secondary-container">
+                E2E Privacy Rule
+              </Text>
+              <Text className="text-xs text-light-on-secondary-container dark:text-dark-on-secondary-container leading-5">
+                Bots cannot read encrypted ciphertext in E2E-enabled channels or DMs. Only explicit slash commands are processed.
+              </Text>
+            </View>
           </View>
         </ScrollView>
 
@@ -282,17 +327,21 @@ export default function UserProfileScreen() {
           onRequestClose={() => setAddSpaceOpen(false)}
         >
           <View className="flex-1 justify-end bg-black/60">
-            <View className="max-h-[75%] rounded-t-3xl bg-white dark:bg-zinc-950 p-5 pb-8">
-              <View className="flex-row items-center justify-between mb-4">
-                <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-                  Add {botProfile.name} to Space
+            <View className="max-h-[75%] rounded-t-xl bg-light-surface-container dark:bg-dark-surface-container p-5 pb-8">
+              <View className="w-10 h-1 rounded-full bg-light-outline-variant dark:bg-dark-outline-variant self-center mb-3" />
+              <View className="flex-row items-center justify-between mb-1">
+                <Text className="text-base font-bold text-light-on-surface dark:text-dark-on-surface">
+                  Install {botProfile.name}
                 </Text>
                 <Pressable onPress={() => setAddSpaceOpen(false)} className="p-1">
-                  <X size={20} color="#71717a" />
+                  <X size={18} color={palette.onSurfaceVariant} />
                 </Pressable>
               </View>
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mb-4">
+                Choose a Space you manage:
+              </Text>
               {mySpacesQuery.isLoading ? (
-                <ActivityIndicator className="my-8" />
+                <ActivityIndicator className="my-8" color={palette.primary} />
               ) : (
                 <ScrollView className="max-h-96" contentContainerClassName="gap-2">
                   {(mySpacesQuery.data || []).map((sp) => (
@@ -300,22 +349,41 @@ export default function UserProfileScreen() {
                       key={sp.id}
                       disabled={installBotMutation.isPending}
                       onPress={() => installBotMutation.mutate(sp.id)}
-                      className="flex-row items-center gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 p-3"
+                      className="flex-row items-center justify-between gap-3 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3 active:opacity-80"
                     >
-                      <SpaceIconBadge space={sp} size="sm" />
-                      <View className="flex-1">
-                        <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100" numberOfLines={1}>
-                          {sp.name}
-                        </Text>
-                        <Text className="text-[11px] text-zinc-500">
-                          {sp.encryptionEnabled ? 'E2E enabled (metadata only)' : `${sp.memberCount} members`}
+                      <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+                        <SpaceIconBadge space={sp} size="sm" />
+                        <View className="flex-1 min-w-0">
+                          <Text
+                            className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface"
+                            numberOfLines={1}
+                          >
+                            {sp.name}
+                          </Text>
+                          <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            {sp.encryptionEnabled
+                              ? 'E2E enabled (metadata only)'
+                              : `${sp.memberCount} members`}
+                          </Text>
+                        </View>
+                      </View>
+                      <View className="px-3 py-1 rounded-full bg-light-primary dark:bg-dark-primary">
+                        <Text className="text-xs font-semibold text-light-on-primary dark:text-dark-on-primary">
+                          Install
                         </Text>
                       </View>
-                      <Plus size={16} color="#6366f1" />
                     </Pressable>
                   ))}
                 </ScrollView>
               )}
+              <Pressable
+                onPress={() => setAddSpaceOpen(false)}
+                className="mt-4 w-full py-2.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high items-center"
+              >
+                <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                  Cancel
+                </Text>
+              </Pressable>
             </View>
           </View>
         </Modal>
