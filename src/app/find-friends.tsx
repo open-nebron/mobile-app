@@ -1,11 +1,9 @@
 import * as React from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   Text,
   TextInput,
-  useColorScheme,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -15,17 +13,14 @@ import {
   ArrowLeft,
   BadgeCheck,
   Clock,
-  FileSpreadsheet,
   HelpCircle,
   Mail,
   Send,
   ShieldCheck,
-  UserCheck,
   UserPlus,
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
-import { Button } from '@/components/ui/Button';
 import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import {
@@ -36,6 +31,7 @@ import {
 } from '@/lib/contacts-api';
 import { exploreApi } from '@/lib/explore-api';
 import { socialApi } from '@/lib/social-api';
+import { useAppTheme } from '@/lib/theme';
 
 const SAMPLE_CSV = `name,email,phone
 Alice Rivera,alice@example.com,+15550101
@@ -43,7 +39,7 @@ Bob Chen,bob@example.com,+15550102`;
 
 export default function FindFriendsScreen() {
   const router = useRouter();
-  const isDark = useColorScheme() === 'dark';
+  const { palette, shared } = useAppTheme();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
@@ -193,22 +189,22 @@ export default function FindFriendsScreen() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <View className="h-14 px-4 bg-white dark:bg-zinc-950 flex-row items-center justify-between">
+      <View className="px-4 py-3 bg-light-background dark:bg-dark-background flex-row items-center justify-between">
         <View className="flex-row items-center gap-3">
-          <Pressable onPress={() => router.back()} className="p-1.5 -ml-1.5">
-            <ArrowLeft size={20} color="#71717a" />
+          <Pressable
+            onPress={() => router.back()}
+            className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center active:opacity-80"
+          >
+            <ArrowLeft size={18} color={palette.onSurface} />
           </Pressable>
-          <View>
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              Find Friends
-            </Text>
-            <Text className="text-[11px] text-zinc-500">Suggested people & contacts sync</Text>
-          </View>
+          <Text className="text-[17px] font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+            Find Friends
+          </Text>
         </View>
         {lastSyncedIso ? (
-          <View className="flex-row items-center gap-1 rounded-full bg-zinc-100 dark:bg-zinc-900 px-2.5 py-1">
-            <Clock size={12} color="#71717a" />
-            <Text className="text-[10px] text-zinc-500">
+          <View className="flex-row items-center gap-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low px-2.5 py-1">
+            <Clock size={12} color={palette.onSurfaceVariant} />
+            <Text className="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {formatDistanceToNow(new Date(lastSyncedIso), { addSuffix: true })}
             </Text>
           </View>
@@ -216,45 +212,53 @@ export default function FindFriendsScreen() {
       </View>
 
       <ScrollView
-        className="flex-1 px-4 pt-4"
-        contentContainerStyle={{ paddingBottom: 48 }}
+        className="flex-1 px-4 pt-2"
+        contentContainerStyle={{ paddingBottom: 48, gap: 16 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
         {/* Privacy Guarantee Note */}
-        <View className="mb-4 flex-row items-start gap-2.5 rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-3.5">
-          <ShieldCheck size={16} color="#a1a1aa" className="mt-0.5" />
-          <Text className="flex-1 text-xs text-zinc-500 leading-4">
-            Emails and phone numbers in CSV sync are salted SHA-256 hashed in memory; plaintext contact lists are never stored.
+        <View className="flex-row items-start gap-2.5 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 border border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+          <ShieldCheck size={17} color={shared.storyUnviewed} style={{ marginTop: 1 }} />
+          <Text className="flex-1 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-4">
+            Contacts are hashed with{' '}
+            <Text className="font-mono text-light-on-surface dark:text-dark-on-surface">
+              SHA-256
+            </Text>{' '}
+            in memory before matching. Raw emails are never stored.
           </Text>
         </View>
 
         {/* CSV Match Section */}
-        <View className="mb-5 rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-4 gap-3">
-          <View className="flex-row items-center justify-between">
+        <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 gap-3">
+          <View className="flex-row items-center justify-between gap-2">
+            <Text className="text-[15px] font-semibold text-light-on-surface dark:text-dark-on-surface">
+              Match from Contacts CSV
+            </Text>
             <View className="flex-row items-center gap-2">
-              <FileSpreadsheet size={16} color="#a1a1aa" />
-              <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                Match from Contacts CSV
-              </Text>
+              <Pressable onPress={() => setCsvText(SAMPLE_CSV)} className="active:opacity-75">
+                <Text
+                  style={{ color: shared.storyUnviewed }}
+                  className="text-xs font-semibold"
+                >
+                  Load sample CSV
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setShowGoogleHelp((prev) => !prev)}
+                className="w-7 h-7 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center active:opacity-80"
+              >
+                <HelpCircle size={14} color={palette.onSurfaceVariant} />
+              </Pressable>
             </View>
-            <Pressable
-              onPress={() => setShowGoogleHelp((prev) => !prev)}
-              className="flex-row items-center gap-1 rounded-full bg-zinc-200/80 dark:bg-zinc-800 px-2.5 py-1"
-            >
-              <HelpCircle size={12} color="#a1a1aa" />
-              <Text className="text-[11px] font-medium text-zinc-700 dark:text-zinc-300">
-                Export guide
-              </Text>
-            </Pressable>
           </View>
 
           {showGoogleHelp ? (
-            <View className="rounded-xl bg-zinc-200/60 dark:bg-zinc-800/80 p-3 gap-1">
-              <Text className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            <View className="rounded-md bg-light-surface-container dark:bg-dark-surface-container p-3 gap-1">
+              <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
                 Exporting Google Contacts:
               </Text>
-              <Text className="text-[11px] text-zinc-500">
+              <Text className="text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Open Google Contacts → Export → Google CSV, then paste or fill the CSV rows below (`name,email,phone`).
               </Text>
             </View>
@@ -264,53 +268,58 @@ export default function FindFriendsScreen() {
             value={csvText}
             onChangeText={setCsvText}
             multiline
-            placeholder={SAMPLE_CSV}
-            placeholderTextColor="#71717a"
-            className="min-h-[96px] rounded-xl bg-white dark:bg-zinc-950 p-3 text-xs text-zinc-900 dark:text-zinc-100"
+            placeholder="Paste CSV rows (name,email)..."
+            placeholderTextColor={palette.onSurfaceVariant}
+            className="min-h-[92px] rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-3 font-mono text-xs text-light-on-surface dark:text-dark-on-surface"
             textAlignVertical="top"
           />
 
           <View className="flex-row items-center justify-between gap-2">
+            <View className="flex-1 min-w-0">
+              {previewState.error ? (
+                <Text style={{ color: palette.error }} className="text-xs">
+                  {previewState.error}
+                </Text>
+              ) : previewState.preview ? (
+                <Text className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {previewState.preview.totalRows} contacts ready
+                </Text>
+              ) : (
+                <Text className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  0 contacts ready
+                </Text>
+              )}
+            </View>
+
             <Pressable
-              onPress={() => setCsvText(SAMPLE_CSV)}
-              className="rounded-xl bg-zinc-200/80 dark:bg-zinc-800 px-3 py-2"
+              disabled={!csvText.trim() || Boolean(previewState.error) || uploading}
+              onPress={() => void handleMatchContacts()}
+              style={{
+                backgroundColor: shared.storyUnviewed,
+                opacity: !csvText.trim() || Boolean(previewState.error) || uploading ? 0.5 : 1,
+              }}
+              className="px-4 py-2 rounded-full items-center justify-center active:opacity-85"
             >
-              <Text className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                Load sample CSV
+              <Text className="text-xs font-semibold text-dark-on-primary">
+                {uploading ? 'Matching...' : 'Find Matches'}
               </Text>
             </Pressable>
-
-            <Button
-              size="sm"
-              loading={uploading}
-              disabled={!csvText.trim() || Boolean(previewState.error)}
-              title="Find Matches"
-              onPress={() => void handleMatchContacts()}
-            />
           </View>
-
-          {previewState.error ? (
-            <Text className="text-xs text-red-500">{previewState.error}</Text>
-          ) : previewState.preview ? (
-            <Text className="text-[11px] text-zinc-500">
-              Preview ready: {previewState.preview.totalRows} contact row(s) detected.
-            </Text>
-          ) : null}
         </View>
 
         {/* Matched Results */}
         {uploadResult ? (
-          <View className="mb-5 rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-4 gap-3">
-            <View className="flex-row items-center justify-between">
-              <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                Matched on Nebron ({uploadResult.matched.length})
+          <View className="gap-2.5">
+            <View className="flex-row items-center justify-between px-1">
+              <Text className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Matched Results ({uploadResult.matched.length})
               </Text>
               {uploadResult.matched.length > 0 ? (
-                <Pressable
-                  onPress={() => void handleFollowAllMatched()}
-                  className="rounded-full bg-zinc-900 dark:bg-zinc-100 px-3 py-1"
-                >
-                  <Text className="text-[11px] font-semibold text-white dark:text-zinc-950">
+                <Pressable onPress={() => void handleFollowAllMatched()} className="active:opacity-75">
+                  <Text
+                    style={{ color: shared.storyUnviewed }}
+                    className="text-xs font-semibold"
+                  >
                     Follow All
                   </Text>
                 </Pressable>
@@ -318,48 +327,69 @@ export default function FindFriendsScreen() {
             </View>
 
             {uploadResult.matched.length === 0 ? (
-              <Text className="text-xs text-zinc-500">
-                No existing accounts matched those contacts. Invite them below.
-              </Text>
+              <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4">
+                <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  No existing accounts matched those contacts. Invite them below.
+                </Text>
+              </View>
             ) : (
               uploadResult.matched.map((user) => {
                 const isFollowing = followedIds[user.userId] ?? user.isFollowing;
                 return (
-                  <View key={user.userId} className="flex-row items-center justify-between gap-3 py-1">
+                  <View
+                    key={user.userId}
+                    className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-center justify-between gap-3"
+                  >
                     <Pressable
                       onPress={() => router.push(`/users/${user.userId}` as never)}
-                      className="flex-row items-center gap-2.5 flex-1 min-w-0"
+                      className="flex-row items-center gap-3 flex-1 min-w-0"
                     >
                       <Avatar uri={user.avatarUrl} name={user.name || user.username} size="sm" />
                       <View className="flex-1 min-w-0">
                         <View className="flex-row items-center gap-1">
                           <Text
-                            className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 shrink"
+                            className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface shrink"
                             numberOfLines={1}
                           >
                             {user.name || user.username}
                           </Text>
-                          {user.verified ? <BadgeCheck size={13} color="#3b82f6" /> : null}
+                          {user.verified ? <BadgeCheck size={14} color={shared.infoBlue} /> : null}
                         </View>
-                        <Text className="text-xs text-zinc-500" numberOfLines={1}>
+                        <Text
+                          className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
+                          numberOfLines={1}
+                        >
                           @{user.username}
                         </Text>
                       </View>
                     </Pressable>
-                    <Button
-                      size="sm"
-                      variant={isFollowing ? 'outline' : 'primary'}
-                      title={isFollowing ? 'Following' : 'Follow'}
+                    <Pressable
                       onPress={() => void handleToggleFollow(user.userId, isFollowing)}
-                    />
+                      style={!isFollowing ? { backgroundColor: shared.storyUnviewed } : undefined}
+                      className={`px-3.5 py-2 rounded-full items-center justify-center active:opacity-80 ${
+                        isFollowing
+                          ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+                          : ''
+                      }`}
+                    >
+                      <Text
+                        className={`text-xs font-semibold ${
+                          isFollowing
+                            ? 'text-light-on-surface dark:text-dark-on-surface'
+                            : 'text-dark-on-primary'
+                        }`}
+                      >
+                        {isFollowing ? 'Following' : 'Follow'}
+                      </Text>
+                    </Pressable>
                   </View>
                 );
               })
             )}
 
             {uploadResult.unmatchedEmails.length > 0 ? (
-              <View className="pt-2 border-t border-zinc-200 dark:border-zinc-800 gap-2">
-                <Text className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 gap-2.5 mt-1">
+                <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
                   Invite to Nebron ({uploadResult.unmatchedEmails.length})
                 </Text>
                 {uploadResult.unmatchedEmails.slice(0, 8).map((email) => {
@@ -367,24 +397,33 @@ export default function FindFriendsScreen() {
                   return (
                     <View key={email} className="flex-row items-center justify-between gap-2">
                       <View className="flex-row items-center gap-2 flex-1 min-w-0">
-                        <Mail size={13} color="#71717a" />
-                        <Text className="text-xs text-zinc-500 shrink" numberOfLines={1}>
+                        <Mail size={13} color={palette.onSurfaceVariant} />
+                        <Text
+                          className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant shrink"
+                          numberOfLines={1}
+                        >
                           {email}
                         </Text>
                       </View>
                       <Pressable
                         disabled={sent || inviteMutation.isPending}
                         onPress={() => inviteMutation.mutate([email])}
-                        className={`flex-row items-center gap-1 rounded-full px-3 py-1 ${
+                        style={!sent ? { backgroundColor: shared.storyUnviewed } : undefined}
+                        className={`flex-row items-center gap-1 rounded-full px-3 py-1.5 ${
                           sent
-                            ? 'bg-zinc-200/70 dark:bg-zinc-800'
-                            : 'bg-zinc-900 dark:bg-zinc-100'
+                            ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+                            : ''
                         }`}
                       >
-                        <Send size={11} color={sent ? '#71717a' : isDark ? '#18181b' : '#ffffff'} />
+                        <Send
+                          size={11}
+                          color={sent ? palette.onSurfaceVariant : palette.onPrimary}
+                        />
                         <Text
-                          className={`text-[11px] font-semibold ${
-                            sent ? 'text-zinc-500' : 'text-white dark:text-zinc-950'
+                          className={`text-xs font-semibold ${
+                            sent
+                              ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                              : 'text-dark-on-primary'
                           }`}
                         >
                           {sent ? 'Invited' : 'Invite'}
@@ -398,77 +437,78 @@ export default function FindFriendsScreen() {
           </View>
         ) : null}
 
-        {/* People You May Know */}
-        <View className="mb-2">
-          <Text className="mb-2.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+        {/* Suggested People */}
+        <View className="gap-2.5">
+          <Text className="px-1 text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Suggested People
           </Text>
           {suggestionsQuery.isLoading ? (
             <CardListSkeleton count={4} />
           ) : suggestions.length === 0 ? (
-            <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-6 items-center gap-1.5">
-              <UserPlus size={20} color="#71717a" />
-              <Text className="text-xs text-zinc-500">No new suggestions right now.</Text>
+            <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 items-center gap-2">
+              <UserPlus size={20} color={palette.onSurfaceVariant} />
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                No new suggestions right now.
+              </Text>
             </View>
           ) : (
-            <View className="overflow-hidden rounded-2xl bg-zinc-100/80 dark:bg-zinc-900">
-              {suggestions.map((person, idx) => {
+            <View className="gap-2">
+              {suggestions.map((person) => {
                 const isFollowing = followedIds[person.userId] ?? false;
                 return (
-                  <View key={person.userId}>
-                    {idx > 0 ? (
-                      <View className="h-[1px] bg-zinc-200/70 dark:bg-zinc-800/80 ml-[60px]" />
-                    ) : null}
-                    <View className="flex-row items-center justify-between gap-3 px-3.5 py-3">
-                      <Pressable
-                        onPress={() => router.push(`/users/${person.userId}` as never)}
-                        className="flex-row items-center gap-3 flex-1 min-w-0"
-                      >
-                        <Avatar
-                          uri={person.avatarUrl}
-                          name={person.name || person.username}
-                          size="md"
-                        />
-                        <View className="flex-1 min-w-0">
-                          <View className="flex-row items-center gap-1">
-                            <Text
-                              className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 shrink"
-                              numberOfLines={1}
-                            >
-                              {person.name || person.username}
-                            </Text>
-                            {person.verified ? <BadgeCheck size={13} color="#3b82f6" /> : null}
-                          </View>
-                          <Text className="text-xs text-zinc-500" numberOfLines={1}>
-                            @{person.username}
-                            {person.contextLabel ? ` · ${person.contextLabel}` : ''}
+                  <View
+                    key={person.userId}
+                    className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-center justify-between gap-3"
+                  >
+                    <Pressable
+                      onPress={() => router.push(`/users/${person.userId}` as never)}
+                      className="flex-row items-center gap-3 flex-1 min-w-0"
+                    >
+                      <Avatar
+                        uri={person.avatarUrl}
+                        name={person.name || person.username}
+                        size="sm"
+                      />
+                      <View className="flex-1 min-w-0">
+                        <View className="flex-row items-center gap-1">
+                          <Text
+                            className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface shrink"
+                            numberOfLines={1}
+                          >
+                            {person.name || person.username}
                           </Text>
+                          {person.verified ? (
+                            <BadgeCheck size={14} color={shared.infoBlue} />
+                          ) : null}
                         </View>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => void handleToggleFollow(person.userId, isFollowing)}
-                        className={`flex-row items-center gap-1 rounded-full px-3.5 py-1.5 ${
+                        <Text
+                          className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
+                          numberOfLines={1}
+                        >
+                          @{person.username}
+                          {person.contextLabel ? ` · ${person.contextLabel}` : ''}
+                        </Text>
+                      </View>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => void handleToggleFollow(person.userId, isFollowing)}
+                      style={isFollowing ? { backgroundColor: shared.storyUnviewed } : undefined}
+                      className={`px-3.5 py-2 rounded-full items-center justify-center active:opacity-80 ${
+                        isFollowing
+                          ? ''
+                          : 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+                      }`}
+                    >
+                      <Text
+                        className={`text-xs font-semibold ${
                           isFollowing
-                            ? 'bg-zinc-200 dark:bg-zinc-800'
-                            : 'bg-zinc-900 dark:bg-zinc-100'
+                            ? 'text-dark-on-primary'
+                            : 'text-light-on-surface dark:text-dark-on-surface'
                         }`}
                       >
-                        {isFollowing ? (
-                          <UserCheck size={13} color="#a1a1aa" />
-                        ) : (
-                          <UserPlus size={13} color={isDark ? '#18181b' : '#ffffff'} />
-                        )}
-                        <Text
-                          className={`text-xs font-semibold ${
-                            isFollowing
-                              ? 'text-zinc-700 dark:text-zinc-300'
-                              : 'text-white dark:text-zinc-950'
-                          }`}
-                        >
-                          {isFollowing ? 'Following' : 'Follow'}
-                        </Text>
-                      </Pressable>
-                    </View>
+                        {isFollowing ? 'Following' : 'Follow'}
+                      </Text>
+                    </Pressable>
                   </View>
                 );
               })}
