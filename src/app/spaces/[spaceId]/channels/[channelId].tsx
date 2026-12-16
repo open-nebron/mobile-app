@@ -19,8 +19,11 @@ import { format } from 'date-fns';
 import {
   ArrowLeft,
   ArrowUp,
+  BadgeCheck,
   BellOff,
   Bot,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Crown,
   FolderPlus,
@@ -28,6 +31,7 @@ import {
   Heart,
   Image as ImageIcon,
   Info,
+  LayoutGrid,
   Lock,
   LogOut,
   MapPin,
@@ -205,6 +209,207 @@ function VoiceChannelMiniList({
   );
 }
 
+function VoiceHubRoomCard({
+  spaceId,
+  channel,
+  memberById,
+  currentUserId,
+  currentUserName,
+  currentUserAvatar,
+  isConnectedHere,
+  compact = false,
+  onJoin,
+  onLongPress,
+}: {
+  spaceId: string;
+  channel: SpaceChannel;
+  memberById: Map<string, SpaceMember>;
+  currentUserId?: string;
+  currentUserName?: string | null;
+  currentUserAvatar?: string | null;
+  isConnectedHere: boolean;
+  compact?: boolean;
+  onJoin: () => void;
+  onLongPress?: () => void;
+}) {
+  const { palette, shared } = useAppTheme();
+  const voiceQuery = useQuery({
+    queryKey: ['space-voice-state', spaceId, channel.id],
+    queryFn: () => spacesApi.getVoiceState(spaceId, channel.id),
+    enabled: Boolean(spaceId && channel.id),
+    refetchInterval: 8_000,
+    staleTime: 4_000,
+  });
+
+  const participants = React.useMemo(() => {
+    const map = new Map<string, { userId: string; name: string; avatarUrl?: string | null }>();
+    for (const p of voiceQuery.data?.participants || []) {
+      const m = memberById.get(p.userId);
+      map.set(p.userId, {
+        userId: p.userId,
+        name: p.name || m?.nickname || m?.name || p.username || m?.username || 'Member',
+        avatarUrl: p.avatarUrl ?? m?.avatarUrl,
+      });
+    }
+    if (isConnectedHere && currentUserId && !map.has(currentUserId)) {
+      const m = memberById.get(currentUserId);
+      map.set(currentUserId, {
+        userId: currentUserId,
+        name: m?.nickname || m?.name || currentUserName || 'You',
+        avatarUrl: m?.avatarUrl ?? currentUserAvatar,
+      });
+    }
+    return Array.from(map.values());
+  }, [voiceQuery.data, memberById, isConnectedHere, currentUserId, currentUserName, currentUserAvatar]);
+
+  const isLive = participants.length > 0 || isConnectedHere;
+
+  if (compact) {
+    return (
+      <Pressable
+        onPress={onJoin}
+        onLongPress={onLongPress}
+        style={
+          isLive
+            ? { borderWidth: 1, borderColor: `${shared.storyUnviewed}66` }
+            : undefined
+        }
+        className="w-52 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3 justify-between gap-2.5 active:opacity-80"
+      >
+        <View className="flex-row items-center justify-between gap-2">
+          <Text
+            className="text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface flex-1"
+            numberOfLines={1}
+          >
+            {channel.name}
+          </Text>
+          <Text
+            style={{ color: isLive ? shared.storyUnviewed : palette.onSurfaceVariant }}
+            className="text-[11px] font-mono font-medium"
+          >
+            {isLive ? `${participants.length} live` : 'Open'}
+          </Text>
+        </View>
+        <View className="flex-row items-center justify-between gap-2">
+          {participants.length > 0 ? (
+            <View className="flex-row items-center">
+              {participants.slice(0, 3).map((p, idx) => (
+                <View key={p.userId} style={{ marginLeft: idx === 0 ? 0 : -6 }}>
+                  <Avatar uri={p.avatarUrl} name={p.name} size="xs" />
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text
+              className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant"
+              numberOfLines={1}
+            >
+              Tap to start
+            </Text>
+          )}
+          <View
+            className={`px-3 py-1 rounded-full ${
+              isConnectedHere
+                ? 'bg-emerald-500/20'
+                : 'bg-light-primary dark:bg-dark-primary'
+            }`}
+          >
+            <Text
+              style={isConnectedHere ? { color: shared.storyUnviewed } : undefined}
+              className={`text-[11px] font-semibold ${
+                isConnectedHere
+                  ? ''
+                  : 'text-light-on-primary dark:text-dark-on-primary'
+              }`}
+            >
+              {isConnectedHere ? 'Joined' : 'Join'}
+            </Text>
+          </View>
+        </View>
+      </Pressable>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={onJoin}
+      onLongPress={onLongPress}
+      style={
+        isLive
+          ? { borderWidth: 1, borderColor: `${shared.storyUnviewed}66` }
+          : undefined
+      }
+      className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 gap-2.5 active:opacity-80"
+    >
+      <View className="flex-row items-center justify-between gap-2">
+        <View className="flex-row items-center gap-2 flex-1 min-w-0">
+          <Volume2
+            size={16}
+            color={isLive ? shared.storyUnviewed : palette.onSurfaceVariant}
+          />
+          <Text
+            className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface flex-1"
+            numberOfLines={1}
+          >
+            {channel.name}
+          </Text>
+        </View>
+        <Text
+          style={{ color: isLive ? shared.storyUnviewed : palette.onSurfaceVariant }}
+          className="text-xs font-mono font-medium"
+        >
+          {isLive ? `${participants.length} live` : 'Idle'}
+        </Text>
+      </View>
+
+      <View className="flex-row items-center justify-between gap-2">
+        {participants.length > 0 ? (
+          <View className="flex-row items-center gap-2 flex-1 min-w-0">
+            <View className="flex-row items-center">
+              {participants.slice(0, 4).map((p, idx) => (
+                <View key={p.userId} style={{ marginLeft: idx === 0 ? 0 : -6 }}>
+                  <Avatar uri={p.avatarUrl} name={p.name} size="xs" />
+                </View>
+              ))}
+            </View>
+            <Text
+              className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex-1"
+              numberOfLines={1}
+            >
+              {participants.map((p) => p.name.split(' ')[0]).join(', ')}
+            </Text>
+          </View>
+        ) : (
+          <Text
+            className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex-1"
+            numberOfLines={1}
+          >
+            {channel.topic || 'Tap to join voice'}
+          </Text>
+        )}
+        <View
+          className={`px-3.5 py-1.5 rounded-full ${
+            isConnectedHere
+              ? 'bg-emerald-500/20'
+              : 'bg-light-primary dark:bg-dark-primary'
+          }`}
+        >
+          <Text
+            style={isConnectedHere ? { color: shared.storyUnviewed } : undefined}
+            className={`text-xs font-semibold ${
+              isConnectedHere
+                ? ''
+                : 'text-light-on-primary dark:text-dark-on-primary'
+            }`}
+          >
+            {isConnectedHere ? 'Connected' : 'Join'}
+          </Text>
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
 export default function SpaceChannelScreen() {
   const { spaceId, channelId } = useLocalSearchParams<{ spaceId: string; channelId: string }>();
   const router = useRouter();
@@ -228,6 +433,19 @@ export default function SpaceChannelScreen() {
 
   const [showChannelsDrawer, setShowChannelsDrawer] = React.useState(false);
   const [showMembersDrawer, setShowMembersDrawer] = React.useState(false);
+  const [hubTab, setHubTab] = React.useState<'rooms' | 'voice'>('rooms');
+  const [hubSearch, setHubSearch] = React.useState('');
+  const [collapsedCategoryIds, setCollapsedCategoryIds] = React.useState<Set<string>>(
+    () => new Set()
+  );
+  const toggleCategoryCollapsed = React.useCallback((catId: string) => {
+    setCollapsedCategoryIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(catId)) next.delete(catId);
+      else next.add(catId);
+      return next;
+    });
+  }, []);
   const messagesListRef = React.useRef<FlatList<ChatMessage>>(null);
   const drawerSwipeGesture = React.useMemo(
     () =>
@@ -783,6 +1001,101 @@ export default function SpaceChannelScreen() {
       },
     },
   ];
+
+  const renderBentoChannelTile = (ch: SpaceChannel) => {
+    const active = ch.id === channelId;
+    const unread = unreadByChannelId.get(ch.id) || 0;
+    const Icon =
+      ch.kind === 'announcement'
+        ? Megaphone
+        : ch.kind === 'forum'
+          ? MessageSquareText
+          : Hash;
+    const kindSubtitle =
+      ch.topic?.trim() ||
+      (ch.kind === 'announcement'
+        ? 'Broadcasts'
+        : ch.kind === 'forum'
+          ? 'Forum threads'
+          : 'Channel');
+
+    return (
+      <Pressable
+        key={ch.id}
+        onPress={() => handleSelectChannel(ch)}
+        onLongPress={() => {
+          if (allowManageChannels) {
+            setShowChannelsDrawer(false);
+            openEditChannelModal(ch);
+          }
+        }}
+        className={`w-[48.5%] rounded-lg p-3 justify-between gap-2 active:opacity-80 ${
+          active
+            ? 'bg-light-primary/10 dark:bg-dark-primary/15 border border-light-primary/30 dark:border-dark-primary/30'
+            : 'bg-light-surface-container-low dark:bg-dark-surface-container-low'
+        }`}
+      >
+        <View className="flex-row items-center justify-between gap-1">
+          <Icon
+            size={16}
+            color={
+              active
+                ? palette.primary
+                : ch.kind === 'announcement'
+                  ? palette.secondary
+                  : palette.onSurfaceVariant
+            }
+          />
+          <View className="flex-row items-center gap-1">
+            {unread > 0 ? (
+              <View
+                style={{ backgroundColor: shared.infoBlue }}
+                className="px-1.5 py-0.5 rounded-full"
+              >
+                <Text
+                  style={{ color: shared.onInfoBlue }}
+                  className="text-[10px] font-mono font-semibold"
+                >
+                  {unread}
+                </Text>
+              </View>
+            ) : null}
+            {allowManageChannels ? (
+              <Pressable
+                onPress={() => {
+                  setShowChannelsDrawer(false);
+                  openEditChannelModal(ch);
+                }}
+                hitSlop={8}
+                className="p-0.5 rounded"
+                accessibilityLabel={`Settings for ${ch.name}`}
+              >
+                <Settings size={12} color={palette.onSurfaceVariant} />
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+        <View>
+          <Text
+            className={`text-[13px] font-semibold ${
+              active
+                ? 'text-light-primary dark:text-dark-primary'
+                : 'text-light-on-surface dark:text-dark-on-surface'
+            }`}
+            numberOfLines={1}
+          >
+            {ch.name}
+          </Text>
+          <Text
+            className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
+            numberOfLines={1}
+          >
+            {kindSubtitle}
+          </Text>
+        </View>
+      </Pressable>
+    );
+  };
 
   const renderChannelRow = (ch: SpaceChannel) => {
     const active = ch.id === channelId;
@@ -1500,176 +1813,586 @@ export default function SpaceChannelScreen() {
       </View>
       </GestureDetector>
 
-      {/* Channel Drawer */}
+      {/* Channel Drawer — Large Space Hub / Voice Rooms / Search */}
       <SlideDrawer
         visible={showChannelsDrawer}
         side="left"
-        widthFraction={0.88}
-        maxWidth={356}
+        widthFraction={0.92}
+        maxWidth={390}
         onClose={() => setShowChannelsDrawer(false)}
       >
-        <View className="flex-1 bg-zinc-950 h-full pt-12 pb-6 flex-row">
-            {/* Web-style Left Space Rail */}
-            <ScrollView
-              className="w-16 max-w-[64px] bg-zinc-950"
-              contentContainerClassName="items-center py-2 gap-2.5"
-              showsVerticalScrollIndicator={false}
-            >
-              {(mySpacesQuery.data || (detailQuery.data?.space ? [detailQuery.data.space] : [])).map((sp) => {
-                const active = sp.id === spaceId;
-                return (
+        {(() => {
+          const allChannels = detailQuery.data?.channels || [];
+          const nonVoiceChannels = allChannels.filter((c) => c.kind !== 'voice');
+          const voiceChannels = allChannels.filter((c) => c.kind === 'voice');
+          const currentSpace = detailQuery.data?.space;
+          const queryNorm = hubSearch.trim().toLowerCase();
+          const isSearching = queryNorm.length > 0;
+
+          const matchedRooms = isSearching
+            ? nonVoiceChannels.filter(
+                (c) =>
+                  c.name.toLowerCase().includes(queryNorm) ||
+                  (c.topic || '').toLowerCase().includes(queryNorm)
+              )
+            : [];
+          const matchedVoice = isSearching
+            ? voiceChannels.filter(
+                (c) =>
+                  c.name.toLowerCase().includes(queryNorm) ||
+                  (c.topic || '').toLowerCase().includes(queryNorm)
+              )
+            : [];
+          const matchedMessages = isSearching
+            ? messages
+                .filter((m) => (m.body || '').toLowerCase().includes(queryNorm))
+                .slice(-6)
+                .reverse()
+            : [];
+
+          const uncategorizedRooms = groupedChannels.uncategorized.filter(
+            (c) => c.kind !== 'voice'
+          );
+
+          return (
+            <View className="flex-1 bg-light-surface dark:bg-dark-surface h-full pt-12">
+              {/* 1. TOP HORIZONTAL SPACE PILL SWITCHER */}
+              <View className="px-3.5 pb-2.5 flex-row items-center gap-2">
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 8, alignItems: 'center' }}
+                  className="flex-1"
+                >
+                  {(mySpacesQuery.data || (currentSpace ? [currentSpace] : [])).map((sp) => {
+                    const active = sp.id === spaceId;
+                    return (
+                      <Pressable
+                        key={sp.id}
+                        onPress={() => {
+                          setShowChannelsDrawer(false);
+                          if (sp.id !== spaceId) {
+                            router.replace(`/spaces/${sp.id}` as never);
+                          }
+                        }}
+                        className={`flex-row items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full ${
+                          active
+                            ? 'bg-light-primary dark:bg-dark-primary'
+                            : 'bg-light-surface-container-low dark:bg-dark-surface-container-low'
+                        }`}
+                      >
+                        <SpaceIconBadge space={sp} size="xs" active={active} />
+                        <Text
+                          className={`text-xs font-semibold max-w-[110px] ${
+                            active
+                              ? 'text-light-on-primary dark:text-dark-on-primary'
+                              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                          }`}
+                          numberOfLines={1}
+                        >
+                          {sp.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                   <Pressable
-                    key={sp.id}
                     onPress={() => {
                       setShowChannelsDrawer(false);
-                      if (sp.id !== spaceId) {
-                        router.replace(`/spaces/${sp.id}` as never);
-                      }
+                      router.push('/(tabs)/spaces' as never);
                     }}
-                    className="flex-row items-center w-full justify-center relative"
+                    className="w-8 h-8 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center"
+                    accessibilityLabel="All Spaces"
                   >
-                    {active && (
-                      <View className="absolute left-0 w-1 h-6 rounded-r-full bg-white" />
-                    )}
-                    <SpaceIconBadge space={sp} size="sm" active={active} />
+                    <LayoutGrid size={15} color={palette.onSurface} />
                   </Pressable>
-                );
-              })}
-              <Pressable
-                onPress={() => {
-                  setShowChannelsDrawer(false);
-                  router.push('/(tabs)/spaces' as never);
-                }}
-                className="w-9 h-9 rounded-xl border border-dashed border-zinc-700 items-center justify-center mt-1"
-                accessibilityLabel="All Spaces"
-              >
-                <Plus size={16} color="#a1a1aa" />
-              </Pressable>
-            </ScrollView>
-
-            <View className="flex-1 h-full">
-              <View className="flex-row items-center justify-between px-3.5 pb-3 border-b border-zinc-800">
-                <View className="flex-row items-center gap-2.5 flex-1 mr-2 min-w-0">
-                  <SpaceIconBadge space={detailQuery.data?.space} size="sm" />
-                  <View className="flex-1 min-w-0">
-                    <Text className="text-sm font-bold text-zinc-100" numberOfLines={1}>
-                      {detailQuery.data?.space.name || 'Space'}
-                    </Text>
-                    <Text className="text-[11px] text-zinc-500">
-                      {detailQuery.data?.space.memberCount || members.length} members
-                    </Text>
-                  </View>
-                </View>
-                <Pressable onPress={() => setShowChannelsDrawer(false)} className="p-2">
-                  <X size={18} color="#a1a1aa" />
+                </ScrollView>
+                <Pressable
+                  onPress={() => setShowChannelsDrawer(false)}
+                  className="w-8 h-8 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center"
+                  accessibilityLabel="Close drawer"
+                >
+                  <X size={16} color={palette.onSurfaceVariant} />
                 </Pressable>
               </View>
 
-            {/* Quick Space Toolbar */}
-            <View className="flex-row items-center gap-1.5 px-3 py-2.5 border-b border-zinc-800/80">
-              {allowCreateInvites ? (
-                <Pressable
-                  onPress={() => inviteMutation.mutate()}
-                  className="p-2 rounded-lg bg-zinc-900"
-                >
-                  <UserPlus size={16} color="#a1a1aa" />
-                </Pressable>
-              ) : null}
-              <Pressable
-                onPress={() => {
-                  setShowChannelsDrawer(false);
-                  setShowMuteSheet(true);
-                }}
-                className="p-2 rounded-lg bg-zinc-900"
+              {/* MAIN SCROLLABLE HUB BODY */}
+              <ScrollView
+                className="flex-1"
+                contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 88, gap: 14 }}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
               >
-                <BellOff
-                  size={16}
-                  color={mutesQuery.data?.spaceMuted ? '#f59e0b' : '#a1a1aa'}
-                />
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  setShowChannelsDrawer(false);
-                  setNicknameInput(memberById.get(profile?.userId || '')?.nickname || '');
-                  setShowNicknameModal(true);
-                }}
-                className="p-2 rounded-lg bg-zinc-900"
-              >
-                <Pencil size={15} color="#a1a1aa" />
-              </Pressable>
-              {allowManageSpace || allowCreateInvites ? (
-                <Pressable
-                  onPress={() => {
-                    setShowChannelsDrawer(false);
-                    setShowAdminModal(true);
-                  }}
-                  className="p-2 rounded-lg bg-zinc-900"
-                >
-                  <Settings size={16} color="#a1a1aa" />
-                </Pressable>
-              ) : null}
-              {allowManageChannels ? (
-                <>
-                  <Pressable
-                    onPress={() => {
-                      setShowChannelsDrawer(false);
-                      setShowCreateChannel(true);
-                    }}
-                    className="p-2 rounded-lg bg-zinc-900"
-                  >
-                    <Plus size={16} color="#3b82f6" />
-                  </Pressable>
-                  <Pressable
-                    onPress={() => {
-                      setShowChannelsDrawer(false);
-                      setShowCreateCategory(true);
-                    }}
-                    className="p-2 rounded-lg bg-zinc-900"
-                  >
-                    <FolderPlus size={16} color="#a1a1aa" />
-                  </Pressable>
-                </>
-              ) : null}
-              {!isOwner ? (
-                <Pressable
-                  onPress={() => {
-                    setShowChannelsDrawer(false);
-                    setConfirmLeaveOpen(true);
-                  }}
-                  className="ml-auto p-2 rounded-lg bg-red-500/10"
-                >
-                  <LogOut size={15} color="#ef4444" />
-                </Pressable>
-              ) : null}
-            </View>
+                {!isSearching ? (
+                  <>
+                    {/* 2. HERO SPACE IDENTITY CARD */}
+                    <View className="rounded-lg overflow-hidden bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 gap-3">
+                      {currentSpace?.bannerUrl ? (
+                        <Image
+                          source={{ uri: currentSpace.bannerUrl }}
+                          className="absolute inset-0 w-full h-full opacity-20"
+                          resizeMode="cover"
+                        />
+                      ) : null}
+                      <View className="flex-row items-center justify-between gap-2">
+                        <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+                          <SpaceIconBadge space={currentSpace} size="md" />
+                          <View className="flex-1 min-w-0">
+                            <View className="flex-row items-center gap-1">
+                              <Text
+                                className="text-base font-bold text-light-on-surface dark:text-dark-on-surface"
+                                numberOfLines={1}
+                              >
+                                {currentSpace?.name || 'Space'}
+                              </Text>
+                              {currentSpace?.verified ? (
+                                <BadgeCheck size={15} color={shared.infoBlue} />
+                              ) : null}
+                            </View>
+                            <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                              {currentSpace?.memberCount || members.length} members ·{' '}
+                              {allChannels.length} channels
+                            </Text>
+                          </View>
+                        </View>
+                        {allowManageSpace || allowCreateInvites ? (
+                          <Pressable
+                            onPress={() => {
+                              setShowChannelsDrawer(false);
+                              setShowAdminModal(true);
+                            }}
+                            className="w-8 h-8 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center"
+                            accessibilityLabel="Space settings"
+                          >
+                            <Settings size={15} color={palette.onSurface} />
+                          </Pressable>
+                        ) : null}
+                      </View>
 
-            <ScrollView className="flex-1 pt-3">
-              {groupedChannels.uncategorized.map(renderChannelRow)}
-              {groupedChannels.categorized.map(({ category, channels }) => (
-                <View key={category.id} className="mt-4">
-                  <View className="px-4 mb-1 flex-row items-center justify-between">
-                    <Text className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                      {category.name}
-                    </Text>
-                    {allowManageChannels ? (
-                      <Pressable
-                        onPress={() => {
-                          setShowChannelsDrawer(false);
-                          setEditingCategory({ id: category.id, name: category.name });
-                          setEditCatName(category.name);
-                        }}
-                        hitSlop={8}
+                      {/* Quick Action Pills */}
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={{ gap: 6 }}
                       >
-                        <Pencil size={11} color="#71717a" />
+                        {allowCreateInvites ? (
+                          <Pressable
+                            onPress={() => inviteMutation.mutate()}
+                            className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container"
+                          >
+                            <UserPlus size={13} color={palette.onSurface} />
+                            <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                              Invite
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                        <Pressable
+                          onPress={() => {
+                            setShowChannelsDrawer(false);
+                            setShowMuteSheet(true);
+                          }}
+                          className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container"
+                        >
+                          <BellOff
+                            size={13}
+                            color={
+                              mutesQuery.data?.spaceMuted ? palette.secondary : palette.onSurface
+                            }
+                          />
+                          <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                            {mutesQuery.data?.spaceMuted ? 'Muted' : 'Mute'}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            setShowChannelsDrawer(false);
+                            setNicknameInput(memberById.get(profile?.userId || '')?.nickname || '');
+                            setShowNicknameModal(true);
+                          }}
+                          className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container"
+                        >
+                          <Pencil size={13} color={palette.onSurface} />
+                          <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                            Nickname
+                          </Text>
+                        </Pressable>
+                        {allowManageChannels ? (
+                          <>
+                            <Pressable
+                              onPress={() => {
+                                setShowChannelsDrawer(false);
+                                setShowCreateChannel(true);
+                              }}
+                              className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container"
+                            >
+                              <Plus size={13} color={palette.onSurface} />
+                              <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                                Channel
+                              </Text>
+                            </Pressable>
+                            <Pressable
+                              onPress={() => {
+                                setShowChannelsDrawer(false);
+                                setShowCreateCategory(true);
+                              }}
+                              className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container"
+                            >
+                              <FolderPlus size={13} color={palette.onSurface} />
+                              <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                                Category
+                              </Text>
+                            </Pressable>
+                          </>
+                        ) : null}
+                        {!isOwner ? (
+                          <Pressable
+                            onPress={() => {
+                              setShowChannelsDrawer(false);
+                              setConfirmLeaveOpen(true);
+                            }}
+                            className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-red-500/15"
+                          >
+                            <LogOut size={13} color={palette.error} />
+                            <Text className="text-xs font-semibold text-red-400">Leave</Text>
+                          </Pressable>
+                        ) : null}
+                      </ScrollView>
+                    </View>
+
+                    {/* 3. HORIZONTAL LIVE VOICE STRIP */}
+                    {voiceChannels.length > 0 ? (
+                      <View className="gap-1.5">
+                        <View className="flex-row items-center justify-between px-0.5">
+                          <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            Voice Rooms
+                          </Text>
+                          <Text
+                            style={{ color: shared.storyUnviewed }}
+                            className="text-[11px] font-mono font-medium"
+                          >
+                            {voiceChannels.length} rooms
+                          </Text>
+                        </View>
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={{ gap: 8 }}
+                        >
+                          {voiceChannels.map((vc) => (
+                            <VoiceHubRoomCard
+                              key={vc.id}
+                              spaceId={spaceId!}
+                              channel={vc}
+                              memberById={memberById}
+                              currentUserId={profile?.userId}
+                              currentUserName={profile?.name}
+                              currentUserAvatar={profile?.avatarUrl}
+                              isConnectedHere={activeVoiceChannelId === vc.id}
+                              compact
+                              onJoin={() => handleSelectChannel(vc)}
+                              onLongPress={() => {
+                                if (allowManageChannels) {
+                                  setShowChannelsDrawer(false);
+                                  openEditChannelModal(vc);
+                                }
+                              }}
+                            />
+                          ))}
+                        </ScrollView>
+                      </View>
+                    ) : null}
+
+                    {/* 4. SEGMENTED PILL SWITCHER: ROOMS & FORUMS | VOICE ROOMS */}
+                    <View className="flex-row gap-1 bg-light-surface-container dark:bg-dark-surface-container rounded-full p-1">
+                      <Pressable
+                        onPress={() => setHubTab('rooms')}
+                        className={`flex-1 py-2 rounded-full items-center ${
+                          hubTab === 'rooms' ? 'bg-light-primary dark:bg-dark-primary' : ''
+                        }`}
+                      >
+                        <Text
+                          className={`text-xs font-semibold ${
+                            hubTab === 'rooms'
+                              ? 'text-light-on-primary dark:text-dark-on-primary'
+                              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                          }`}
+                        >
+                          Rooms & Forums ({nonVoiceChannels.length})
+                        </Text>
                       </Pressable>
+                      <Pressable
+                        onPress={() => setHubTab('voice')}
+                        className={`flex-1 py-2 rounded-full items-center ${
+                          hubTab === 'voice' ? 'bg-light-primary dark:bg-dark-primary' : ''
+                        }`}
+                      >
+                        <Text
+                          className={`text-xs font-semibold ${
+                            hubTab === 'voice'
+                              ? 'text-light-on-primary dark:text-dark-on-primary'
+                              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                          }`}
+                        >
+                          Voice Rooms ({voiceChannels.length})
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    {/* 5A. ROOMS & FORUMS PANEL (2-COL BENTO GRID + COLLAPSIBLE CATEGORIES) */}
+                    {hubTab === 'rooms' ? (
+                      <View className="gap-3.5">
+                        {uncategorizedRooms.length > 0 ? (
+                          <View className="flex-row flex-wrap justify-between gap-y-2">
+                            {uncategorizedRooms.map(renderBentoChannelTile)}
+                          </View>
+                        ) : null}
+
+                        {groupedChannels.categorized.map(({ category, channels: catChannels }) => {
+                          const roomList = catChannels.filter((c) => c.kind !== 'voice');
+                          if (roomList.length === 0) return null;
+                          const collapsed = collapsedCategoryIds.has(category.id);
+
+                          return (
+                            <View key={category.id} className="gap-2">
+                              <View className="flex-row items-center justify-between px-0.5">
+                                <Pressable
+                                  onPress={() => toggleCategoryCollapsed(category.id)}
+                                  className="flex-row items-center gap-1.5 flex-1 py-1"
+                                >
+                                  {collapsed ? (
+                                    <ChevronRight size={15} color={palette.onSurfaceVariant} />
+                                  ) : (
+                                    <ChevronDown size={15} color={palette.onSurfaceVariant} />
+                                  )}
+                                  <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                    {category.name}
+                                  </Text>
+                                  <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                    {roomList.length}
+                                  </Text>
+                                </Pressable>
+                                {allowManageChannels ? (
+                                  <Pressable
+                                    onPress={() => {
+                                      setShowChannelsDrawer(false);
+                                      setEditingCategory({ id: category.id, name: category.name });
+                                      setEditCatName(category.name);
+                                    }}
+                                    hitSlop={8}
+                                    className="p-1"
+                                  >
+                                    <Pencil size={12} color={palette.onSurfaceVariant} />
+                                  </Pressable>
+                                ) : null}
+                              </View>
+                              {!collapsed ? (
+                                <View className="flex-row flex-wrap justify-between gap-y-2">
+                                  {roomList.map(renderBentoChannelTile)}
+                                </View>
+                              ) : null}
+                            </View>
+                          );
+                        })}
+                      </View>
+                    ) : (
+                      /* 5B. VOICE ROOMS TAB PANEL */
+                      <View className="gap-2.5">
+                        {voiceChannels.length === 0 ? (
+                          <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 items-center gap-2">
+                            <Volume2 size={22} color={palette.onSurfaceVariant} />
+                            <Text className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+                              No voice rooms yet
+                            </Text>
+                            <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
+                              Create a voice channel to start live audio rooms.
+                            </Text>
+                          </View>
+                        ) : (
+                          voiceChannels.map((vc) => (
+                            <VoiceHubRoomCard
+                              key={vc.id}
+                              spaceId={spaceId!}
+                              channel={vc}
+                              memberById={memberById}
+                              currentUserId={profile?.userId}
+                              currentUserName={profile?.name}
+                              currentUserAvatar={profile?.avatarUrl}
+                              isConnectedHere={activeVoiceChannelId === vc.id}
+                              onJoin={() => handleSelectChannel(vc)}
+                              onLongPress={() => {
+                                if (allowManageChannels) {
+                                  setShowChannelsDrawer(false);
+                                  openEditChannelModal(vc);
+                                }
+                              }}
+                            />
+                          ))
+                        )}
+                      </View>
+                    )}
+                  </>
+                ) : (
+                  /* 6. SPACE CHANNEL & MESSAGE SEARCH RESULTS */
+                  <View className="gap-4">
+                    <View className="flex-row items-center justify-between">
+                      <Text className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Results for “{hubSearch.trim()}”
+                      </Text>
+                      <Pressable onPress={() => setHubSearch('')}>
+                        <Text className="text-xs font-semibold text-light-primary dark:text-dark-primary">
+                          Clear
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    {/* Rooms & Forums Matches */}
+                    {matchedRooms.length > 0 ? (
+                      <View className="gap-2">
+                        <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Rooms & Forums · {matchedRooms.length}
+                        </Text>
+                        {matchedRooms.map((ch) => {
+                          const Icon =
+                            ch.kind === 'announcement'
+                              ? Megaphone
+                              : ch.kind === 'forum'
+                                ? MessageSquareText
+                                : Hash;
+                          return (
+                            <Pressable
+                              key={ch.id}
+                              onPress={() => handleSelectChannel(ch)}
+                              className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3 flex-row items-center justify-between gap-2 active:opacity-80"
+                            >
+                              <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+                                <View className="w-8 h-8 rounded-md bg-light-surface-container dark:bg-dark-surface-container items-center justify-center">
+                                  <Icon size={16} color={palette.secondary} />
+                                </View>
+                                <View className="flex-1 min-w-0">
+                                  <Text
+                                    className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface"
+                                    numberOfLines={1}
+                                  >
+                                    {ch.name}
+                                  </Text>
+                                  <Text
+                                    className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                                    numberOfLines={1}
+                                  >
+                                    {ch.topic || ch.kind}
+                                  </Text>
+                                </View>
+                              </View>
+                              <ChevronRight size={15} color={palette.onSurfaceVariant} />
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    ) : null}
+
+                    {/* Voice Room Matches */}
+                    {matchedVoice.length > 0 ? (
+                      <View className="gap-2">
+                        <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Voice Rooms · {matchedVoice.length}
+                        </Text>
+                        {matchedVoice.map((vc) => (
+                          <VoiceHubRoomCard
+                            key={vc.id}
+                            spaceId={spaceId!}
+                            channel={vc}
+                            memberById={memberById}
+                            currentUserId={profile?.userId}
+                            currentUserName={profile?.name}
+                            currentUserAvatar={profile?.avatarUrl}
+                            isConnectedHere={activeVoiceChannelId === vc.id}
+                            onJoin={() => handleSelectChannel(vc)}
+                          />
+                        ))}
+                      </View>
+                    ) : null}
+
+                    {/* Recent Message Matches */}
+                    {matchedMessages.length > 0 ? (
+                      <View className="gap-2">
+                        <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Recent Messages · {matchedMessages.length}
+                        </Text>
+                        {matchedMessages.map((msg) => {
+                          const sender = memberById.get(msg.senderId);
+                          return (
+                            <Pressable
+                              key={msg.id}
+                              onPress={() => setShowChannelsDrawer(false)}
+                              className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3 gap-1 active:opacity-80"
+                            >
+                              <View className="flex-row items-center justify-between gap-2">
+                                <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                                  {sender?.nickname || sender?.name || sender?.username || 'Member'}
+                                </Text>
+                                <Text className="text-[10px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                  {format(new Date(msg.createdAt), 'MMM d, h:mm a')}
+                                </Text>
+                              </View>
+                              <Text
+                                className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                                numberOfLines={2}
+                              >
+                                {msg.body}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    ) : null}
+
+                    {matchedRooms.length === 0 &&
+                    matchedVoice.length === 0 &&
+                    matchedMessages.length === 0 ? (
+                      <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 items-center gap-1.5">
+                        <Search size={20} color={palette.onSurfaceVariant} />
+                        <Text className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+                          No matches found
+                        </Text>
+                        <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
+                          Try another channel name, topic, or message keyword.
+                        </Text>
+                      </View>
                     ) : null}
                   </View>
-                  {channels.map(renderChannelRow)}
-                </View>
-              ))}
-            </ScrollView>
+                )}
+              </ScrollView>
+
+              {/* 7. FIXED BOTTOM JUMP / SEARCH BAR */}
+              <View className="absolute bottom-5 left-3.5 right-3.5 bg-light-surface-container-high/95 dark:bg-dark-surface-container-high/95 rounded-full px-3.5 py-2 flex-row items-center gap-2 border border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+                <Search size={15} color={palette.onSurfaceVariant} />
+                <TextInput
+                  value={hubSearch}
+                  onChangeText={setHubSearch}
+                  placeholder={`Jump to ${allChannels.length} channels...`}
+                  placeholderTextColor={palette.onSurfaceVariant}
+                  className="flex-1 text-xs text-light-on-surface dark:text-dark-on-surface py-0"
+                  returnKeyType="search"
+                />
+                {isSearching ? (
+                  <Pressable onPress={() => setHubSearch('')} className="px-1.5 py-0.5">
+                    <Text className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Clear
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    onPress={() => setShowChannelsDrawer(false)}
+                    className="px-2.5 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container"
+                  >
+                    <Text className="text-[11px] font-semibold text-light-on-surface dark:text-dark-on-surface">
+                      Close
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
             </View>
-        </View>
+          );
+        })()}
       </SlideDrawer>
 
       {/* Member List Drawer */}
