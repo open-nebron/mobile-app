@@ -2,6 +2,7 @@ import * as React from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -9,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -16,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import {
   ArrowLeft,
+  ArrowUp,
   BellOff,
   Bot,
   Copy,
@@ -23,14 +26,18 @@ import {
   FolderPlus,
   Hash,
   Heart,
+  Image as ImageIcon,
   Info,
   Lock,
   LogOut,
+  MapPin,
   Megaphone,
   Menu,
   MessageSquare,
   MessageSquareText,
   MicOff,
+  Navigation,
+  Paperclip,
   Pencil,
   Pin,
   Plus,
@@ -39,6 +46,8 @@ import {
   Send,
   Settings,
   Share2,
+  SmilePlus,
+  Sticker,
   Trash2,
   UserPlus,
   Users,
@@ -58,6 +67,13 @@ import {
 import { useToast } from '@/components/ui/Toast';
 import { MessageRichBody } from '@/components/chat/MessageRichBody';
 import { SlashCommandBar } from '@/components/chat/SlashCommandBar';
+import { MentionSuggestionsBar } from '@/components/chat/MentionSuggestionsBar';
+import { StickerPickerModal } from '@/components/chat/StickerPickerModal';
+import { EmojiPickerModal } from '@/components/chat/EmojiPickerModal';
+import { LocationShareModal } from '@/components/chat/LocationShareModal';
+import { uploadMobileChatMedia } from '@/lib/chat-media';
+import { normalizeMediaUrl } from '@/lib/server-config';
+import { useServerStore } from '@/stores/server-store';
 import { ShareSheetModal } from '@/components/share/ShareSheetModal';
 import {
   getBotPresences,
@@ -87,6 +103,7 @@ import {
   type ChannelPermissionOverride,
 } from '@/lib/permissions';
 import { groupChannelsByCategory, spacesApi } from '@/lib/spaces-api';
+import { useAppTheme } from '@/lib/theme';
 import { useProfile } from '@/hooks/useProfile';
 import { getWsClient } from '@/hooks/useWs';
 import { useCallStore } from '@/stores/call-store';
@@ -99,6 +116,7 @@ import type {
   SpaceMember,
   SpaceThread,
 } from '@/types';
+import type { StickerItem } from '@/types/chat';
 
 function isGroupedMessage(curr: ChatMessage, prev?: ChatMessage): boolean {
   if (!prev) return false;
@@ -193,11 +211,20 @@ export default function SpaceChannelScreen() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const { data: profile } = useProfile();
+  const { palette, shared } = useAppTheme();
   const activeVoiceChannelId = useCallStore((s) => s.activeVoice?.channelId);
+  const serverConfig = useServerStore((s) => s.config);
 
   const [body, setBody] = React.useState('');
   const [replyTo, setReplyTo] = React.useState<ChatMessage | null>(null);
   const [editingMsg, setEditingMsg] = React.useState<ChatMessage | null>(null);
+  const [attachSheetOpen, setAttachSheetOpen] = React.useState(false);
+  const [stickerOpen, setStickerOpen] = React.useState(false);
+  const [pendingSticker, setPendingSticker] = React.useState<StickerItem | null>(null);
+  const [sendingSticker, setSendingSticker] = React.useState(false);
+  const [emojiPickerOpen, setEmojiPickerOpen] = React.useState(false);
+  const [locationModalOpen, setLocationModalOpen] = React.useState(false);
+  const [locationMode, setLocationMode] = React.useState<'static' | 'live'>('static');
 
   const [showChannelsDrawer, setShowChannelsDrawer] = React.useState(false);
   const [showMembersDrawer, setShowMembersDrawer] = React.useState(false);
@@ -902,11 +929,11 @@ export default function SpaceChannelScreen() {
 
     if (isSystem) {
       return (
-        <View className="my-2 px-4 flex-row items-center justify-between gap-2">
+        <View className="my-1.5 px-4 flex-row items-center justify-between gap-2">
           <View className="flex-1">
             <MessageRichBody message={item} isSelf={false} />
           </View>
-          <Text className="text-[10px] text-zinc-600">
+          <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
             {format(new Date(item.createdAt), 'HH:mm')}
           </Text>
         </View>
@@ -929,22 +956,36 @@ export default function SpaceChannelScreen() {
     return (
       <Pressable
         onLongPress={() => !item.deleted && setActiveActionMsg(item)}
-        className={`px-4 ${grouped ? 'mt-[2px]' : 'mt-4'} active:bg-zinc-200/40 dark:active:bg-zinc-800/40`}
+        className={`mx-4 rounded-lg ${
+          grouped
+            ? 'mt-0.5 px-3 py-1.5 active:bg-light-surface-container-low/80 dark:active:bg-dark-surface-container-low/80'
+            : 'mt-2.5 p-3 bg-light-surface-container-low/65 dark:bg-dark-surface-container-low/65 active:bg-light-surface-container/80 dark:active:bg-dark-surface-container/80'
+        }`}
       >
         {item.replyTo ? (
-          <View className="ml-[52px] mb-1 border-l-2 border-zinc-400 dark:border-zinc-600 pl-2">
-            <Text className="text-[11px] text-zinc-500" numberOfLines={1}>
-              Replying to: {item.replyTo.deleted ? 'Message deleted' : item.replyTo.body}
+          <View className="ml-11 mb-1.5 border-l-2 border-light-secondary dark:border-dark-secondary pl-2">
+            <Text
+              className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant"
+              numberOfLines={1}
+            >
+              {item.replyTo.deleted ? 'Message deleted' : item.replyTo.body}
             </Text>
           </View>
         ) : null}
 
         {grouped ? (
-          <View className="pl-[52px]">
-            <MessageRichBody message={item} isSelf={false} showBotHeader={false} />
-            {item.editedAt && !item.deleted ? (
-              <Text className="text-[10px] text-zinc-500">(edited)</Text>
-            ) : null}
+          <View className="flex-row items-start gap-3">
+            <Text className="w-9 text-center font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant pt-0.5">
+              {format(new Date(item.createdAt), 'HH:mm')}
+            </Text>
+            <View className="flex-1 min-w-0">
+              <MessageRichBody message={item} isSelf={false} showBotHeader={false} />
+              {item.editedAt && !item.deleted ? (
+                <Text className="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                  (edited)
+                </Text>
+              ) : null}
+            </View>
           </View>
         ) : (
           <View className="flex-row items-start">
@@ -954,54 +995,50 @@ export default function SpaceChannelScreen() {
             >
               <Avatar uri={avatarUri} name={authorName} size="md" />
             </Pressable>
-            <View className="flex-1">
-              <View className="flex-row items-baseline gap-2">
+            <View className="flex-1 min-w-0">
+              <View className="flex-row items-baseline gap-2 flex-wrap">
                 <Pressable onPress={() => router.push(`/users/${item.senderId}`)}>
                   <Text
-                    className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+                    className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface"
                     style={roleColor ? { color: roleColor } : undefined}
                   >
                     {authorName}
                   </Text>
                 </Pressable>
+                {member?.topRole?.name ? (
+                  <View className="px-1.5 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container">
+                    <Text className="text-[10px] font-semibold text-light-secondary dark:text-dark-secondary">
+                      {member.topRole.name}
+                    </Text>
+                  </View>
+                ) : null}
                 {(item.isBot || item.kind === 'bot') && (
-                  <View className="rounded bg-indigo-600 px-1.5 py-0.5">
-                    <Text className="text-[9px] font-bold text-white uppercase">[BOT]</Text>
+                  <View className="rounded-sm bg-info-blue px-1.5 py-0.5">
+                    <Text className="font-mono text-[9px] font-bold text-on-info-blue uppercase">
+                      BOT
+                    </Text>
                   </View>
                 )}
-                <Text className="text-[11px] text-zinc-500">
+                <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   {format(new Date(item.createdAt), 'HH:mm')}
                 </Text>
-                {item.pinnedAt ? <Pin size={11} color="#f59e0b" /> : null}
+                {item.pinnedAt ? <Pin size={11} color={shared.warning} /> : null}
               </View>
-              <View className="mt-0.5">
+              <View className="mt-1">
                 <MessageRichBody message={item} isSelf={false} showBotHeader={false} />
                 {item.editedAt && !item.deleted ? (
-                  <Text className="text-[10px] text-zinc-500">(edited)</Text>
+                  <Text className="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                    (edited)
+                  </Text>
                 ) : null}
               </View>
             </View>
           </View>
         )}
 
-        {item.threadSummary ? (
-          <Pressable
-            onPress={() => {
-              void handleOpenOrCreateThread(item);
-            }}
-            className="ml-[52px] mt-1.5 flex-row items-center gap-1.5 self-start rounded-lg bg-zinc-200/70 dark:bg-zinc-800 px-2.5 py-1"
-          >
-            <MessageSquare size={12} color="#3b82f6" />
-            <Text className="text-[11px] font-semibold text-blue-500">
-              {item.threadSummary.messageCount}{' '}
-              {item.threadSummary.messageCount === 1 ? 'reply' : 'replies'}
-            </Text>
-          </Pressable>
-        ) : null}
-
-        {item.reactions && item.reactions.length > 0 ? (
-          <View className="ml-[52px] mt-1 flex-row flex-wrap gap-1.5">
-            {item.reactions.map((rx) => (
+        {(item.threadSummary || (item.reactions && item.reactions.length > 0)) ? (
+          <View className="ml-12 mt-1.5 flex-row flex-wrap items-center gap-1.5">
+            {item.reactions?.map((rx) => (
               <Pressable
                 key={rx.emoji}
                 onPress={() =>
@@ -1012,14 +1049,29 @@ export default function SpaceChannelScreen() {
                       queryClient.invalidateQueries({ queryKey: ['messages', conversationId] })
                     )
                 }
-                className="flex-row items-center gap-1 rounded-full border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5"
+                className="flex-row items-center gap-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container px-2.5 py-0.5"
               >
                 <Text className="text-xs">{rx.emoji}</Text>
-                <Text className="text-[11px] font-medium text-zinc-700 dark:text-zinc-300">
+                <Text className="font-mono text-[11px] font-medium text-light-on-surface dark:text-dark-on-surface">
                   {rx.count}
                 </Text>
               </Pressable>
             ))}
+
+            {item.threadSummary ? (
+              <Pressable
+                onPress={() => {
+                  void handleOpenOrCreateThread(item);
+                }}
+                className="flex-row items-center gap-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container px-2.5 py-0.5"
+              >
+                <MessageSquare size={11} color={shared.infoBlue} />
+                <Text className="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {item.threadSummary.messageCount}{' '}
+                  {item.threadSummary.messageCount === 1 ? 'reply' : 'replies'}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
       </Pressable>
@@ -1027,16 +1079,25 @@ export default function SpaceChannelScreen() {
   };
 
   const welcomeHeader = (
-    <View className="px-4 pt-6 pb-4 mb-2 border-b border-zinc-200 dark:border-zinc-800">
-      <View className="h-14 w-14 items-center justify-center rounded-full bg-zinc-200 dark:bg-zinc-800 mb-3">
-        <Hash size={28} color="#71717a" />
+    <View className="mx-4 mt-3 mb-2 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/40 dark:border-dark-outline-variant/40 p-4 flex-row items-start gap-3">
+      <SpaceIconBadge space={detailQuery.data?.space} size="md" />
+      <View className="flex-1 min-w-0 gap-1">
+        <View className="flex-row items-center gap-2 flex-wrap">
+          <Text className="text-base font-bold text-light-on-surface dark:text-dark-on-surface">
+            Welcome to #{channel?.name || 'channel'}
+          </Text>
+          {detailQuery.data?.space.encryptionEnabled ? (
+            <View className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container">
+              <Text className="font-mono text-[10px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                E2E
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          {channel?.topic || `This is the start of #${channel?.name || 'channel'}. Hold any message to reply, react, or pin.`}
+        </Text>
       </View>
-      <Text className="text-xl font-bold text-zinc-900 dark:text-zinc-100">
-        Welcome to #{channel?.name || 'channel'}!
-      </Text>
-      <Text className="mt-1 text-xs text-zinc-500">
-        {channel?.topic || `This is the start of the #${channel?.name || 'channel'} channel.`}
-      </Text>
     </View>
   );
 
@@ -1045,71 +1106,84 @@ export default function SpaceChannelScreen() {
       <GestureDetector gesture={drawerSwipeGesture}>
       <View className="flex-1">
       {/* Top Channel Header */}
-      <View className="flex-row items-center justify-between px-3 py-2.5 bg-white dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800">
-        <View className="flex-row items-center gap-2 flex-1 mr-2">
-          <Pressable onPress={() => router.back()} className="p-1.5">
-            <ArrowLeft size={19} color="#71717a" />
-          </Pressable>
+      <View
+        style={{ backgroundColor: palette.headerGlassBg }}
+        className="flex-row items-center justify-between px-3 py-2.5 border-b border-light-outline-variant/25 dark:border-dark-outline-variant/25"
+      >
+        <View className="flex-row items-center gap-1.5 flex-1 mr-2">
           <Pressable
             onPress={() => setShowChannelsDrawer(true)}
-            className="flex-row items-center gap-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 px-1.5 py-1"
+            accessibilityLabel="Open channels drawer"
+            className="w-9 h-9 rounded-full items-center justify-center active:bg-light-surface-container dark:active:bg-dark-surface-container"
           >
-            <SpaceIconBadge space={detailQuery.data?.space} size="xs" />
-            <Menu size={16} color="#71717a" />
+            <Menu size={19} color={palette.onSurface} />
           </Pressable>
-          <View className="flex-1">
+          <Pressable
+            onPress={() => router.back()}
+            accessibilityLabel="Back to Spaces"
+            className="w-8 h-8 rounded-full items-center justify-center active:bg-light-surface-container dark:active:bg-dark-surface-container"
+          >
+            <ArrowLeft size={18} color={palette.onSurfaceVariant} />
+          </Pressable>
+          <View className="flex-1 min-w-0">
             <View className="flex-row items-center gap-1">
               {channel?.kind === 'voice' ? (
-                <Volume2 size={15} color="#71717a" />
+                <Volume2 size={15} color={palette.onSurfaceVariant} />
               ) : channel?.kind === 'announcement' ? (
-                <Megaphone size={15} color="#71717a" />
+                <Megaphone size={15} color={palette.onSurfaceVariant} />
               ) : isForumChannel ? (
-                <MessageSquareText size={15} color="#71717a" />
+                <MessageSquareText size={15} color={palette.onSurfaceVariant} />
               ) : (
-                <Hash size={15} color="#71717a" />
+                <Hash size={15} color={palette.onSurfaceVariant} />
               )}
               <Text
-                className="text-base font-bold text-zinc-900 dark:text-zinc-100 shrink"
+                className="text-[15px] font-bold text-light-on-surface dark:text-dark-on-surface shrink"
                 numberOfLines={1}
               >
                 {channel?.name || 'channel'}
               </Text>
             </View>
-            <Text className="text-[11px] text-zinc-500" numberOfLines={1}>
-              {channel?.topic || `This is the start of the #${channel?.name || 'channel'} channel.`}
+            <Text
+              className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant"
+              numberOfLines={1}
+            >
+              {channel?.topic || `This is the start of #${channel?.name || 'channel'}.`}
             </Text>
           </View>
         </View>
 
-        <View className="flex-row items-center gap-1">
+        <View className="flex-row items-center gap-0.5 rounded-full bg-light-surface-container/75 dark:bg-dark-surface-container/75 p-1">
           {!isForumChannel ? (
             <>
               <Pressable
                 onPress={() => setShowThreadsModal(true)}
-                className="p-2 rounded-lg active:bg-zinc-100 dark:active:bg-zinc-900"
+                accessibilityLabel="Channel threads"
+                className="w-8 h-8 rounded-full items-center justify-center active:opacity-75"
               >
-                <MessageSquare size={17} color="#71717a" />
+                <MessageSquare size={16} color={palette.onSurfaceVariant} />
               </Pressable>
               <Pressable
                 onPress={() => setShowPinnedModal(true)}
-                className="p-2 rounded-lg active:bg-zinc-100 dark:active:bg-zinc-900"
+                accessibilityLabel="Pinned messages"
+                className="w-8 h-8 rounded-full items-center justify-center active:opacity-75"
               >
-                <Pin size={17} color="#71717a" />
+                <Pin size={16} color={palette.onSurfaceVariant} />
               </Pressable>
             </>
           ) : null}
           <Pressable
             onPress={() => setShowMembersDrawer(true)}
-            className="p-2 rounded-lg active:bg-zinc-100 dark:active:bg-zinc-900"
+            accessibilityLabel="Members drawer"
+            className="w-8 h-8 rounded-full items-center justify-center active:opacity-75"
           >
-            <Users size={18} color="#71717a" />
+            <Users size={16} color={palette.onSurfaceVariant} />
           </Pressable>
         </View>
       </View>
 
       {isForumChannel && conversationId ? (
-        <View className="flex-1 bg-zinc-50 dark:bg-zinc-900">
-          <View className="flex-row items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
+        <View className="flex-1 bg-light-surface dark:bg-dark-surface">
+          <View className="flex-row items-center justify-between px-4 py-3 border-b border-light-outline-variant/30 dark:border-dark-outline-variant/30">
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -1117,15 +1191,17 @@ export default function SpaceChannelScreen() {
             >
               <Pressable
                 onPress={() => setSelectedForumTag(undefined)}
-                className={`rounded-full px-3 py-1 border ${
+                className={`rounded-full px-3.5 py-1.5 ${
                   !selectedForumTag
-                    ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
-                    : 'border-zinc-200 dark:border-zinc-800'
+                    ? 'bg-light-primary dark:bg-dark-primary'
+                    : 'bg-light-surface-container dark:bg-dark-surface-container'
                 }`}
               >
                 <Text
                   className={`text-xs font-semibold ${
-                    !selectedForumTag ? 'text-white dark:text-zinc-900' : 'text-zinc-500'
+                    !selectedForumTag
+                      ? 'text-white dark:text-dark-on-primary'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                   }`}
                 >
                   All
@@ -1137,15 +1213,17 @@ export default function SpaceChannelScreen() {
                   <Pressable
                     key={tag}
                     onPress={() => setSelectedForumTag(active ? undefined : tag)}
-                    className={`rounded-full px-3 py-1 border ${
+                    className={`rounded-full px-3.5 py-1.5 ${
                       active
-                        ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
-                        : 'border-zinc-200 dark:border-zinc-800'
+                        ? 'bg-light-primary dark:bg-dark-primary'
+                        : 'bg-light-surface-container dark:bg-dark-surface-container'
                     }`}
                   >
                     <Text
                       className={`text-xs font-semibold ${
-                        active ? 'text-white dark:text-zinc-900' : 'text-zinc-500'
+                        active
+                          ? 'text-white dark:text-dark-on-primary'
+                          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                       }`}
                     >
                       #{tag}
@@ -1154,41 +1232,52 @@ export default function SpaceChannelScreen() {
                 );
               })}
             </ScrollView>
-            <Button size="sm" title="New Post" onPress={() => setShowNewForumPost(true)} />
+            <Pressable
+              onPress={() => setShowNewForumPost(true)}
+              className="rounded-full bg-light-primary dark:bg-dark-primary px-3.5 py-1.5 flex-row items-center gap-1"
+            >
+              <Plus size={14} color={palette.onPrimary} />
+              <Text className="text-xs font-semibold text-white dark:text-dark-on-primary">
+                New Post
+              </Text>
+            </Pressable>
           </View>
 
           {forumQuery.isLoading ? (
-            <ActivityIndicator className="my-12" />
+            <ActivityIndicator className="my-12" color={palette.primary} />
           ) : (
             <FlatList
               data={forumQuery.data?.threads || []}
               keyExtractor={(t) => t.threadConversationId}
-              contentContainerStyle={{ padding: 14, gap: 10 }}
+              contentContainerStyle={{ padding: 16, gap: 12 }}
               renderItem={({ item }) => (
                 <Pressable
                   onPress={() => setActiveThread(item)}
-                  className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4"
+                  className="rounded-lg border border-light-outline-variant/50 dark:border-dark-outline-variant/40 bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 gap-1.5"
                 >
-                  <Text className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                    {item.title || 'Discussion'}
-                  </Text>
-                  {item.starterMessage?.body ? (
-                    <Text className="mt-1 text-xs text-zinc-500" numberOfLines={2}>
-                      {item.starterMessage.body}
+                  <View className="flex-row items-center justify-between gap-2">
+                    <Text className="text-[15px] font-bold text-light-on-surface dark:text-dark-on-surface flex-1">
+                      {item.title || 'Discussion'}
                     </Text>
-                  ) : null}
-                  <View className="mt-2.5 flex-row items-center justify-between">
-                    <Text className="text-[11px] text-zinc-500">
-                      @{item.author?.username || 'member'}
-                    </Text>
-                    <Text className="text-[11px] font-semibold text-blue-500">
+                    <Text className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       {item.messageCount} replies
                     </Text>
                   </View>
+                  {item.starterMessage?.body ? (
+                    <Text
+                      className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                      numberOfLines={2}
+                    >
+                      {item.starterMessage.body}
+                    </Text>
+                  ) : null}
+                  <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+                    Started by @{item.author?.username || 'member'}
+                  </Text>
                 </Pressable>
               )}
               ListEmptyComponent={
-                <Text className="py-16 text-center text-xs text-zinc-500">
+                <Text className="py-16 text-center text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   No forum posts yet. Tap New Post to start one.
                 </Text>
               }
@@ -1198,7 +1287,7 @@ export default function SpaceChannelScreen() {
       ) : (
         <KeyboardShiftView
           mode="screen"
-          className="bg-zinc-50 dark:bg-zinc-900"
+          className="bg-light-surface dark:bg-dark-surface"
           onKeyboardShow={() => messagesListRef.current?.scrollToEnd({ animated: true })}
         >
           {detailQuery.isLoading || messagesQuery.isLoading ? (
@@ -1233,8 +1322,8 @@ export default function SpaceChannelScreen() {
             />
           )}
 
-          {/* Composer */}
-          <View className="bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 px-3 py-2.5">
+          {/* Full-Width Borderless Compose Deck */}
+          <View className="bg-light-surface dark:bg-dark-surface">
             {!editingMsg && (
               <SlashCommandBar
                 conversationId={conversationId}
@@ -1246,9 +1335,69 @@ export default function SpaceChannelScreen() {
                 onClearText={() => setBody('')}
               />
             )}
+            {!editingMsg && (
+              <MentionSuggestionsBar
+                text={body}
+                onSelectUsername={(next) => setBody(next)}
+              />
+            )}
+
+            {pendingSticker && !editingMsg && (
+              <View className="mx-3 mb-2 flex-row items-center justify-between rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-3 py-2 gap-2">
+                <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+                  <Image
+                    source={{ uri: normalizeMediaUrl(pendingSticker.fileUrl, serverConfig) }}
+                    className="w-11 h-11 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high"
+                    resizeMode="contain"
+                  />
+                  <View className="flex-1 min-w-0">
+                    <Text
+                      className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface"
+                      numberOfLines={1}
+                    >
+                      :{pendingSticker.name}:
+                    </Text>
+                    <Text className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Ready to send sticker
+                    </Text>
+                  </View>
+                </View>
+                <Button
+                  title={sendingSticker ? 'Sending...' : 'Send sticker'}
+                  size="sm"
+                  loading={sendingSticker}
+                  onPress={async () => {
+                    if (!conversationId || !pendingSticker || sendingSticker) return;
+                    setSendingSticker(true);
+                    try {
+                      await chatApi.sendStickerMessage(conversationId, pendingSticker.id, replyTo?.id);
+                      setPendingSticker(null);
+                      setReplyTo(null);
+                      void queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+                      setTimeout(() => messagesListRef.current?.scrollToEnd({ animated: true }), 120);
+                    } catch (err: unknown) {
+                      showToast(
+                        'Sticker failed',
+                        err instanceof Error ? err.message : 'Could not send sticker',
+                        'error'
+                      );
+                    } finally {
+                      setSendingSticker(false);
+                    }
+                  }}
+                />
+                <Pressable onPress={() => setPendingSticker(null)} className="p-1">
+                  <X size={16} color={palette.onSurfaceVariant} />
+                </Pressable>
+              </View>
+            )}
+
             {replyTo || editingMsg ? (
-              <View className="mb-2 flex-row items-center justify-between rounded-lg bg-zinc-100 dark:bg-zinc-900 px-3 py-1.5">
-                <Text className="text-xs text-zinc-600 dark:text-zinc-300 flex-1" numberOfLines={1}>
+              <View className="bg-light-surface-container dark:bg-dark-surface-container px-4 py-1.5 flex-row items-center justify-between gap-2">
+                <Text
+                  className="text-xs font-medium text-light-secondary dark:text-dark-secondary flex-1"
+                  numberOfLines={1}
+                >
                   {editingMsg ? `Editing: ${editingMsg.body}` : `Replying to: ${replyTo?.body}`}
                 </Text>
                 <Pressable
@@ -1257,40 +1406,93 @@ export default function SpaceChannelScreen() {
                     setEditingMsg(null);
                     setBody('');
                   }}
-                  className="ml-2 p-0.5"
+                  className="p-0.5"
                 >
-                  <X size={14} color="#71717a" />
+                  <X size={14} color={palette.onSurfaceVariant} />
                 </Pressable>
               </View>
             ) : null}
 
-            <View className="flex-row items-end gap-2">
-              <Pressable
-                onPress={() => setShowEncryptionInfo(true)}
-                className="mb-1.5 p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-900"
-              >
-                <Lock
-                  size={15}
-                  color={detailQuery.data?.space.encryptionEnabled ? '#10b981' : '#71717a'}
-                />
-              </Pressable>
+            <View className="rounded-t-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40 px-4 pt-3 pb-3 gap-2">
               <TextInput
                 value={body}
                 onChangeText={setBody}
-                placeholder={`Message #${channel?.name || 'channel'}`}
-                placeholderTextColor="#71717a"
+                placeholder={`Message #${channel?.name || 'channel'} or /commands...`}
+                placeholderTextColor={palette.onSurfaceVariant}
                 multiline
-                className="flex-1 max-h-28 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2 text-sm text-zinc-900 dark:text-zinc-100"
+                className="max-h-28 text-[15px] text-light-on-surface dark:text-dark-on-surface py-0"
               />
-              <Pressable
-                disabled={!body.trim() || sendMutation.isPending || !conversationId}
-                onPress={() => sendMutation.mutate()}
-                className={`mb-0.5 h-9 w-9 items-center justify-center rounded-xl ${
-                  body.trim() ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-200 dark:bg-zinc-800'
-                }`}
-              >
-                <Send size={16} color={body.trim() ? '#3b82f6' : '#71717a'} />
-              </Pressable>
+
+              <View className="flex-row items-center justify-between">
+                <View className="flex-row items-center gap-3">
+                  {!editingMsg && conversationId ? (
+                    <>
+                      <Pressable
+                        onPress={() => setAttachSheetOpen(true)}
+                        className="flex-row items-center gap-1 py-1 active:opacity-75"
+                        accessibilityLabel="Share attachment or location"
+                      >
+                        <Plus size={16} color={palette.onSurfaceVariant} />
+                        <Text className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Attach
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => setStickerOpen(true)}
+                        className="p-1 active:opacity-75"
+                        accessibilityLabel="Stickers"
+                      >
+                        <Sticker size={17} color={palette.onSurfaceVariant} />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => setEmojiPickerOpen(true)}
+                        className="p-1 active:opacity-75"
+                        accessibilityLabel="Insert emoji"
+                      >
+                        <SmilePlus size={17} color={palette.onSurfaceVariant} />
+                      </Pressable>
+                    </>
+                  ) : null}
+                  <Pressable
+                    onPress={() => setShowEncryptionInfo(true)}
+                    className="p-1 active:opacity-75"
+                    accessibilityLabel="Encryption status"
+                  >
+                    <Lock
+                      size={15}
+                      color={
+                        detailQuery.data?.space.encryptionEnabled
+                          ? shared.storyUnviewed
+                          : palette.onSurfaceVariant
+                      }
+                    />
+                  </Pressable>
+                </View>
+
+                <Pressable
+                  disabled={!body.trim() || sendMutation.isPending || !conversationId}
+                  onPress={() => sendMutation.mutate()}
+                  className={`px-4 py-1.5 rounded-full flex-row items-center gap-1 ${
+                    body.trim()
+                      ? 'bg-light-primary dark:bg-dark-primary'
+                      : 'bg-light-surface-container-high dark:bg-dark-surface-container-high opacity-60'
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-semibold ${
+                      body.trim()
+                        ? 'text-white dark:text-dark-on-primary'
+                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                    }`}
+                  >
+                    Send
+                  </Text>
+                  <ArrowUp
+                    size={13}
+                    color={body.trim() ? palette.onPrimary : palette.onSurfaceVariant}
+                  />
+                </Pressable>
+              </View>
             </View>
           </View>
         </KeyboardShiftView>
@@ -2400,6 +2602,88 @@ export default function SpaceChannelScreen() {
           </View>
         </KeyboardShiftView>
       </Modal>
+
+      <ActionSheetModal
+        visible={attachSheetOpen}
+        title="Share"
+        actions={[
+          {
+            label: 'Upload photo or video',
+            icon: <ImageIcon size={16} color="#8b5cf6" />,
+            onPress: async () => {
+              const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+              if (!perm.granted) {
+                showToast('Permission needed', 'Allow photo library access to upload media.', 'error');
+                return;
+              }
+              const picked = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ['images', 'videos'],
+                quality: 0.9,
+              });
+              if (picked.canceled || !picked.assets?.[0]) return;
+              const asset = picked.assets[0];
+              try {
+                await uploadMobileChatMedia({
+                  uri: asset.uri,
+                  fileSize: asset.fileSize || 1024,
+                  mimeType: asset.mimeType || (asset.type === 'video' ? 'video/mp4' : 'image/jpeg'),
+                  isEncrypted: false,
+                  conversationId: conversationId || '',
+                  replyToId: replyTo?.id,
+                });
+                void queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+              } catch (err: unknown) {
+                showToast(
+                  'Upload failed',
+                  err instanceof Error ? err.message : 'Could not upload media',
+                  'error'
+                );
+              }
+            },
+          },
+          {
+            label: 'Send current location',
+            icon: <MapPin size={16} color="#3b82f6" />,
+            onPress: () => {
+              setLocationMode('static');
+              setLocationModalOpen(true);
+            },
+          },
+          {
+            label: 'Share live location',
+            icon: <Navigation size={16} color="#10b981" />,
+            onPress: () => {
+              setLocationMode('live');
+              setLocationModalOpen(true);
+            },
+          },
+        ]}
+        onClose={() => setAttachSheetOpen(false)}
+      />
+
+      <StickerPickerModal
+        visible={stickerOpen}
+        onSelectSticker={(s) => setPendingSticker(s)}
+        onClose={() => setStickerOpen(false)}
+      />
+
+      <EmojiPickerModal
+        visible={emojiPickerOpen}
+        onSelect={(emoji) => {
+          const insertion = `${body && !body.endsWith(' ') ? ' ' : ''}${emoji} `;
+          setBody(`${body}${insertion}`);
+        }}
+        onClose={() => setEmojiPickerOpen(false)}
+      />
+
+      {conversationId ? (
+        <LocationShareModal
+          visible={locationModalOpen}
+          conversationId={conversationId}
+          initialMode={locationMode}
+          onClose={() => setLocationModalOpen(false)}
+        />
+      ) : null}
 
       <ShareSheetModal target={shareTarget} onClose={() => setShareTarget(null)} />
     </Screen>
