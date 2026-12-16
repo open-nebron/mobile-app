@@ -213,30 +213,44 @@ export function ProfileHeaderCard({
               </Pressable>
             </View>
           ) : (
-            <View className="flex-row items-center gap-2 pb-1">
-              <Button
-                size="sm"
-                variant="outline"
+            <View className="flex-row items-center gap-1.5 pb-1">
+              <Pressable
                 disabled={messageDisabled}
                 onPress={onPressMessage}
+                className="px-3 py-1.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low flex-row items-center gap-1 active:opacity-80"
+                accessibilityLabel={`Message ${profile.name || profile.username}`}
               >
-                <MessageSquare size={15} color={palette.onSurfaceVariant} />
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
+                <MessageSquare size={14} color={palette.onSurface} />
+                <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                  Message
+                </Text>
+              </Pressable>
+              <Pressable
                 onPress={() => setReportUserOpen(true)}
+                className="w-8 h-8 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center active:opacity-80"
                 accessibilityLabel="Report user"
               >
                 <Flag size={14} color={palette.onSurfaceVariant} />
-              </Button>
-              <Button
-                size="sm"
-                variant={isFollowing || hasPendingRequest ? 'secondary' : 'primary'}
-                title={followLabel}
+              </Pressable>
+              <Pressable
                 disabled={followDisabled || hasPendingRequest}
                 onPress={onPressFollow}
-              />
+                className={`px-4 py-1.5 rounded-full active:opacity-85 ${
+                  isFollowing || hasPendingRequest
+                    ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+                    : 'bg-light-primary dark:bg-dark-primary'
+                }`}
+              >
+                <Text
+                  className={`text-xs font-semibold ${
+                    isFollowing || hasPendingRequest
+                      ? 'text-light-on-surface dark:text-dark-on-surface'
+                      : 'text-light-on-primary dark:text-dark-on-primary'
+                  }`}
+                >
+                  {followLabel}
+                </Text>
+              </Pressable>
             </View>
           )}
         </View>
