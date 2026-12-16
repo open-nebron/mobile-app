@@ -24,6 +24,7 @@ import {
 import { Track } from 'livekit-client';
 import {
   AudioLines,
+  BadgeCheck,
   ChevronDown,
   Hand,
   MessageSquare,
@@ -706,6 +707,7 @@ export function ActiveCallBanner() {
 
 export function CallOverlayModal() {
   const { showToast } = useToast();
+  const { palette, shared } = useAppTheme();
   const callState = useCallStore((s) => s.callState);
   const activeVoice = useCallStore((s) => s.activeVoice);
   const minimized = useCallStore((s) => s.minimized);
@@ -847,30 +849,84 @@ export function CallOverlayModal() {
           else void hangUpCall();
         }}
       >
-        <SafeAreaProvider style={{ flex: 1, backgroundColor: '#09090b' }}>
-          <Screen edges={['top', 'bottom', 'left', 'right']} className="bg-zinc-950 justify-between py-12 px-6">
-            <View className="items-center mt-12 gap-4">
-              <Avatar uri={peerQuery.data?.avatarUrl} name={peerName} size="xl" />
-              <Text className="text-2xl font-bold text-zinc-100">{peerName}</Text>
-              <Text className="text-sm text-zinc-400">
+        <SafeAreaProvider style={{ flex: 1, backgroundColor: palette.surfaceDim }}>
+          <Screen
+            edges={['top', 'bottom', 'left', 'right']}
+            className="bg-light-background dark:bg-dark-surface-dim justify-between py-12 px-6"
+          >
+            {/* Top Call Type Badge */}
+            <View className="items-center gap-3 mt-2">
+              <View className="px-3.5 py-1.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex-row items-center gap-2">
+                {(callState.kind === 'incoming' || callState.kind === 'outgoing') &&
+                callState.mode === 'video' ? (
+                  <Video size={14} color={shared.storyUnviewed} />
+                ) : (
+                  <Phone size={14} color={shared.storyUnviewed} />
+                )}
+                <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                  {callState.kind === 'incoming'
+                    ? callState.mode === 'video'
+                      ? 'Incoming Video Call'
+                      : 'Incoming Voice Call'
+                    : callState.kind === 'outgoing' && callState.mode === 'video'
+                      ? 'Outgoing Video Call'
+                      : 'Outgoing Voice Call'}
+                </Text>
+              </View>
+              <Text className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {callState.kind === 'incoming'
-                  ? callState.mode === 'video'
-                    ? 'Incoming video call...'
-                    : 'Incoming voice call...'
-                  : `Ringing... ${formatCallDuration(outgoingElapsed)}`}
+                  ? 'Ringing · End-to-End Encrypted'
+                  : `Ringing · ${formatCallDuration(outgoingElapsed)}`}
               </Text>
             </View>
 
+            {/* Center Caller Identity */}
+            <View className="items-center gap-4 my-auto">
+              <View className="relative">
+                <View
+                  style={{ backgroundColor: `${shared.storyUnviewed}33` }}
+                  className="rounded-full p-1.5"
+                >
+                  <Avatar uri={peerQuery.data?.avatarUrl} name={peerName} size="xl" />
+                </View>
+                <View
+                  style={{ backgroundColor: shared.storyUnviewed }}
+                  className="absolute bottom-1 right-1 w-7 h-7 rounded-full items-center justify-center border-2 border-light-background dark:border-dark-surface-dim"
+                >
+                  <AudioLines size={14} color={palette.onPrimary} />
+                </View>
+              </View>
+
+              <View className="items-center gap-1">
+                <View className="flex-row items-center gap-1.5">
+                  <Text className="text-[26px] font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+                    {peerName}
+                  </Text>
+                  {peerQuery.data?.verified ? (
+                    <BadgeCheck size={18} color={shared.infoBlue} />
+                  ) : null}
+                </View>
+                {peerQuery.data?.username ? (
+                  <Text className="font-mono text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    @{peerQuery.data.username}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+
+            {/* Bottom Ringing Actions */}
             {callState.kind === 'incoming' ? (
-              <View className="flex-row items-center justify-around mb-8">
+              <View className="flex-row items-center justify-around mb-4">
                 <Pressable
                   onPress={() => void rejectIncomingCall()}
-                  className="items-center gap-2"
+                  className="items-center gap-2 active:opacity-80"
                 >
-                  <View className="w-16 h-16 rounded-full bg-red-600 items-center justify-center">
-                    <PhoneOff size={26} color="#ffffff" />
+                  <View className="w-16 h-16 rounded-full bg-light-error-container dark:bg-dark-error-container items-center justify-center">
+                    <PhoneOff size={26} color={palette.onErrorContainer} />
                   </View>
-                  <Text className="text-xs font-medium text-zinc-400">Decline</Text>
+                  <Text className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Decline
+                  </Text>
                 </Pressable>
 
                 <Pressable
@@ -879,21 +935,35 @@ export function CallOverlayModal() {
                       acceptIncomingCall()
                     );
                   }}
-                  className="items-center gap-2"
+                  className="items-center gap-2 active:opacity-85"
                 >
-                  <View className="w-16 h-16 rounded-full bg-emerald-600 items-center justify-center">
-                    <Phone size={26} color="#ffffff" />
+                  <View
+                    style={{ backgroundColor: shared.storyUnviewed }}
+                    className="w-16 h-16 rounded-full items-center justify-center"
+                  >
+                    {callState.mode === 'video' ? (
+                      <Video size={26} color={palette.onPrimary} />
+                    ) : (
+                      <Phone size={26} color={palette.onPrimary} />
+                    )}
                   </View>
-                  <Text className="text-xs font-medium text-zinc-400">Accept</Text>
+                  <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                    Accept
+                  </Text>
                 </Pressable>
               </View>
             ) : (
-              <View className="items-center mb-8">
-                <Pressable onPress={() => void hangUpCall()} className="items-center gap-2">
-                  <View className="w-16 h-16 rounded-full bg-red-600 items-center justify-center">
-                    <PhoneOff size={26} color="#ffffff" />
+              <View className="items-center mb-4">
+                <Pressable
+                  onPress={() => void hangUpCall()}
+                  className="items-center gap-2 active:opacity-80"
+                >
+                  <View className="w-16 h-16 rounded-full bg-light-error-container dark:bg-dark-error-container items-center justify-center">
+                    <PhoneOff size={26} color={palette.onErrorContainer} />
                   </View>
-                  <Text className="text-xs font-medium text-zinc-400">Cancel</Text>
+                  <Text className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Cancel
+                  </Text>
                 </Pressable>
               </View>
             )}
