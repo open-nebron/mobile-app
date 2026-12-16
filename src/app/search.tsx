@@ -1,6 +1,5 @@
 import * as React from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   Text,
@@ -12,13 +11,14 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
   BadgeCheck,
-  Clock,
   FileText,
   Film,
   Hash,
+  History,
   Layers,
   Radio,
   Search,
+  TrendingUp,
   User,
   X,
 } from 'lucide-react-native';
@@ -39,10 +39,12 @@ import {
   removeRecentSearch,
   type GlobalSearchTab,
 } from '@/lib/search-utils';
+import { useAppTheme } from '@/lib/theme';
 import type { DiscoverSpaceItem, Post, ReelItem } from '@/types';
 
 export default function GlobalSearchScreen() {
   const router = useRouter();
+  const { palette, shared } = useAppTheme();
   const params = useLocalSearchParams<{ q?: string }>();
   const initialQuery = typeof params.q === 'string' ? params.q : '';
 
@@ -150,44 +152,52 @@ export default function GlobalSearchScreen() {
   return (
     <Screen edges={['top', 'bottom']}>
       {/* Search Bar Header */}
-      <View className="px-4 py-3 bg-white dark:bg-zinc-950 gap-2.5">
+      <View className="px-4 py-3 bg-light-background dark:bg-dark-background gap-2.5">
         <View className="flex-row items-center gap-2.5">
-          <Pressable onPress={() => router.back()} className="p-1.5 -ml-1.5">
-            <ArrowLeft size={20} color="#71717a" />
+          <Pressable
+            onPress={() => router.back()}
+            className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center active:opacity-80"
+          >
+            <ArrowLeft size={18} color={palette.onSurface} />
           </Pressable>
-          <View className="flex-1 flex-row items-center gap-2 rounded-2xl bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2">
-            <Search size={16} color="#71717a" />
+          <View className="flex-1 flex-row items-center gap-2 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low px-3.5 py-2">
+            <Search size={16} color={palette.onSurfaceVariant} />
             <TextInput
               value={inputVal}
               onChangeText={setInputVal}
               autoFocus
-              placeholder="Search people, posts, reels, live, spaces..."
-              placeholderTextColor="#71717a"
-              className="flex-1 text-sm text-zinc-900 dark:text-zinc-100 py-0"
+              placeholder="Search people, posts, #tags, spaces..."
+              placeholderTextColor={palette.onSurfaceVariant}
+              className="flex-1 text-sm text-light-on-surface dark:text-dark-on-surface py-0"
               returnKeyType="search"
             />
             {inputVal ? (
               <Pressable onPress={() => setInputVal('')} className="p-0.5">
-                <X size={15} color="#71717a" />
+                <X size={15} color={palette.onSurfaceVariant} />
               </Pressable>
             ) : null}
           </View>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-1.5">
           {GLOBAL_SEARCH_TABS.map((tab) => {
             const active = activeTab === tab.id;
             return (
               <Pressable
                 key={tab.id}
                 onPress={() => setActiveTab(tab.id)}
+                style={active ? { backgroundColor: shared.storyUnviewed } : undefined}
                 className={`rounded-full px-3.5 py-1.5 ${
-                  active ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-100 dark:bg-zinc-900'
+                  active
+                    ? ''
+                    : 'bg-light-surface-container-low dark:bg-dark-surface-container-low'
                 }`}
               >
                 <Text
                   className={`text-xs font-semibold ${
-                    active ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
+                    active
+                      ? 'text-dark-on-primary'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                   }`}
                 >
                   {tab.label}
@@ -199,7 +209,7 @@ export default function GlobalSearchScreen() {
       </View>
 
       <ScrollView
-        className="flex-1 px-4 pt-4"
+        className="flex-1 px-4 pt-2"
         contentContainerStyle={{ paddingBottom: 48 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -210,7 +220,7 @@ export default function GlobalSearchScreen() {
             {recentSearches.length > 0 ? (
               <View className="gap-2">
                 <View className="flex-row items-center justify-between px-1">
-                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Recent Searches
                   </Text>
                   <Pressable
@@ -219,33 +229,37 @@ export default function GlobalSearchScreen() {
                       setRecentSearches([]);
                     }}
                   >
-                    <Text className="text-xs font-medium text-zinc-500">Clear all</Text>
+                    <Text
+                      style={{ color: shared.storyUnviewed }}
+                      className="text-xs font-semibold"
+                    >
+                      Clear all
+                    </Text>
                   </Pressable>
                 </View>
-                <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 overflow-hidden">
-                  {recentSearches.map((item, idx) => (
-                    <View key={item}>
-                      {idx > 0 ? (
-                        <View className="h-[1px] bg-zinc-200/70 dark:bg-zinc-800/80 ml-11" />
-                      ) : null}
-                      <Pressable
-                        onPress={() => setInputVal(item)}
-                        className="flex-row items-center justify-between px-3.5 py-3"
-                      >
-                        <View className="flex-row items-center gap-3 flex-1">
-                          <Clock size={15} color="#71717a" />
-                          <Text className="text-sm text-zinc-900 dark:text-zinc-100" numberOfLines={1}>
-                            {item}
-                          </Text>
-                        </View>
-                        <Pressable
-                          onPress={() => void removeRecentSearch(item).then(setRecentSearches)}
-                          className="p-1"
+                <View className="gap-1.5">
+                  {recentSearches.map((item) => (
+                    <Pressable
+                      key={item}
+                      onPress={() => setInputVal(item)}
+                      className="flex-row items-center justify-between rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low px-3.5 py-2.5 active:opacity-80"
+                    >
+                      <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+                        <History size={15} color={palette.onSurfaceVariant} />
+                        <Text
+                          className="text-sm text-light-on-surface dark:text-dark-on-surface"
+                          numberOfLines={1}
                         >
-                          <X size={14} color="#71717a" />
-                        </Pressable>
+                          {item}
+                        </Text>
+                      </View>
+                      <Pressable
+                        onPress={() => void removeRecentSearch(item).then(setRecentSearches)}
+                        className="p-1"
+                      >
+                        <X size={14} color={palette.onSurfaceVariant} />
                       </Pressable>
-                    </View>
+                    </Pressable>
                   ))}
                 </View>
               </View>
@@ -254,20 +268,28 @@ export default function GlobalSearchScreen() {
             {/* Trending Hashtags */}
             {hashtags.length > 0 ? (
               <View className="gap-2">
-                <Text className="px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                <Text className="px-1 text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   Trending Hashtags
                 </Text>
-                <View className="flex-row flex-wrap gap-2">
+                <View className="gap-2">
                   {hashtags.map((tag) => (
                     <Pressable
                       key={tag.tag}
                       onPress={() => router.push(`/hashtag/${encodeURIComponent(tag.tag)}` as never)}
-                      className="flex-row items-center gap-1 rounded-full bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2"
+                      className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-center justify-between active:opacity-80"
                     >
-                      <Hash size={13} color="#71717a" />
-                      <Text className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                        {tag.tag}
-                      </Text>
+                      <View className="flex-1 min-w-0">
+                        <Text
+                          className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface"
+                          numberOfLines={1}
+                        >
+                          #{tag.tag}
+                        </Text>
+                        <Text className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                          {tag.postCount} {tag.postCount === 1 ? 'post' : 'posts'} · Trending
+                        </Text>
+                      </View>
+                      <TrendingUp size={16} color={shared.storyUnviewed} />
                     </Pressable>
                   ))}
                 </View>
@@ -277,12 +299,12 @@ export default function GlobalSearchScreen() {
         ) : isLoading ? (
           <CardListSkeleton count={5} />
         ) : !hasAnyResults ? (
-          <View className="py-16 items-center gap-1.5">
-            <Search size={24} color="#71717a" />
-            <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          <View className="mt-4 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-8 items-center gap-1.5">
+            <Search size={24} color={palette.onSurfaceVariant} />
+            <Text className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
               No results found
             </Text>
-            <Text className="text-xs text-zinc-500">
+            <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Try a different keyword or switch tabs above.
             </Text>
           </View>
@@ -292,39 +314,38 @@ export default function GlobalSearchScreen() {
             {(activeTab === 'all' || activeTab === 'live') && liveStreams.length > 0 ? (
               <View className="gap-2">
                 <View className="flex-row items-center gap-1.5 px-1">
-                  <Radio size={13} color="#ef4444" />
-                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <Radio size={13} color={palette.error} />
+                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Live
                   </Text>
                 </View>
-                <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 overflow-hidden">
-                  {liveStreams.map((stream, idx) => (
-                    <View key={stream.id}>
-                      {idx > 0 ? (
-                        <View className="h-[1px] bg-zinc-200/70 dark:bg-zinc-800/80 ml-14" />
-                      ) : null}
-                      <Pressable
-                        onPress={() => router.push('/live' as never)}
-                        className="flex-row items-center gap-3 px-3.5 py-3"
-                      >
-                        <Avatar
-                          uri={stream.host?.avatarUrl}
-                          name={stream.host?.name || stream.host?.username}
-                          size="sm"
-                        />
-                        <View className="flex-1 min-w-0">
-                          <Text
-                            className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
-                            numberOfLines={1}
-                          >
-                            {stream.title}
-                          </Text>
-                          <Text className="text-xs text-zinc-500" numberOfLines={1}>
-                            @{stream.host?.username || 'host'} · {stream.viewerCount} watching
-                          </Text>
-                        </View>
-                      </Pressable>
-                    </View>
+                <View className="gap-2">
+                  {liveStreams.map((stream) => (
+                    <Pressable
+                      key={stream.id}
+                      onPress={() => router.push('/live' as never)}
+                      className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-center gap-3 active:opacity-80"
+                    >
+                      <Avatar
+                        uri={stream.host?.avatarUrl}
+                        name={stream.host?.name || stream.host?.username}
+                        size="sm"
+                      />
+                      <View className="flex-1 min-w-0">
+                        <Text
+                          className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface"
+                          numberOfLines={1}
+                        >
+                          {stream.title}
+                        </Text>
+                        <Text
+                          className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
+                          numberOfLines={1}
+                        >
+                          @{stream.host?.username || 'host'} · {stream.viewerCount} watching
+                        </Text>
+                      </View>
+                    </Pressable>
                   ))}
                 </View>
               </View>
@@ -334,38 +355,37 @@ export default function GlobalSearchScreen() {
             {(activeTab === 'all' || activeTab === 'users') && users.length > 0 ? (
               <View className="gap-2">
                 <View className="flex-row items-center gap-1.5 px-1">
-                  <User size={13} color="#71717a" />
-                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <User size={13} color={palette.onSurfaceVariant} />
+                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     People
                   </Text>
                 </View>
-                <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 overflow-hidden">
-                  {users.map((u, idx) => (
-                    <View key={u.userId}>
-                      {idx > 0 ? (
-                        <View className="h-[1px] bg-zinc-200/70 dark:bg-zinc-800/80 ml-14" />
-                      ) : null}
-                      <Pressable
-                        onPress={() => router.push(`/users/${u.userId}` as never)}
-                        className="flex-row items-center gap-3 px-3.5 py-3"
-                      >
-                        <Avatar uri={u.avatarUrl} name={u.name || u.username} size="sm" />
-                        <View className="flex-1 min-w-0">
-                          <View className="flex-row items-center gap-1">
-                            <Text
-                              className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 shrink"
-                              numberOfLines={1}
-                            >
-                              {u.name || u.username}
-                            </Text>
-                            {u.verified ? <BadgeCheck size={13} color="#3b82f6" /> : null}
-                          </View>
-                          <Text className="text-xs text-zinc-500" numberOfLines={1}>
-                            @{u.username}
+                <View className="gap-2">
+                  {users.map((u) => (
+                    <Pressable
+                      key={u.userId}
+                      onPress={() => router.push(`/users/${u.userId}` as never)}
+                      className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-center gap-3 active:opacity-80"
+                    >
+                      <Avatar uri={u.avatarUrl} name={u.name || u.username} size="sm" />
+                      <View className="flex-1 min-w-0">
+                        <View className="flex-row items-center gap-1">
+                          <Text
+                            className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface shrink"
+                            numberOfLines={1}
+                          >
+                            {u.name || u.username}
                           </Text>
+                          {u.verified ? <BadgeCheck size={14} color={shared.infoBlue} /> : null}
                         </View>
-                      </Pressable>
-                    </View>
+                        <Text
+                          className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
+                          numberOfLines={1}
+                        >
+                          @{u.username}
+                        </Text>
+                      </View>
+                    </Pressable>
                   ))}
                 </View>
               </View>
@@ -375,39 +395,38 @@ export default function GlobalSearchScreen() {
             {(activeTab === 'all' || activeTab === 'posts') && posts.length > 0 ? (
               <View className="gap-2">
                 <View className="flex-row items-center gap-1.5 px-1">
-                  <FileText size={13} color="#71717a" />
-                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <FileText size={13} color={palette.onSurfaceVariant} />
+                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Posts
                   </Text>
                 </View>
-                <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 overflow-hidden">
-                  {posts.map((post, idx) => (
-                    <View key={post.id}>
-                      {idx > 0 ? (
-                        <View className="h-[1px] bg-zinc-200/70 dark:bg-zinc-800/80 ml-14" />
-                      ) : null}
-                      <Pressable
-                        onPress={() => router.push(`/posts/${post.id}` as never)}
-                        className="flex-row items-center gap-3 px-3.5 py-3"
-                      >
-                        <Avatar
-                          uri={post.author?.avatarUrl}
-                          name={post.author?.name || post.author?.username}
-                          size="sm"
-                        />
-                        <View className="flex-1 min-w-0">
-                          <Text
-                            className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
-                            numberOfLines={2}
-                          >
-                            {post.body}
-                          </Text>
-                          <Text className="text-xs text-zinc-500 mt-0.5" numberOfLines={1}>
-                            @{post.author?.username || 'user'} · {post.likeCount} likes
-                          </Text>
-                        </View>
-                      </Pressable>
-                    </View>
+                <View className="gap-2">
+                  {posts.map((post) => (
+                    <Pressable
+                      key={post.id}
+                      onPress={() => router.push(`/posts/${post.id}` as never)}
+                      className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-center gap-3 active:opacity-80"
+                    >
+                      <Avatar
+                        uri={post.author?.avatarUrl}
+                        name={post.author?.name || post.author?.username}
+                        size="sm"
+                      />
+                      <View className="flex-1 min-w-0">
+                        <Text
+                          className="text-sm font-medium text-light-on-surface dark:text-dark-on-surface"
+                          numberOfLines={2}
+                        >
+                          {post.body}
+                        </Text>
+                        <Text
+                          className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
+                          numberOfLines={1}
+                        >
+                          @{post.author?.username || 'user'} · {post.likeCount} likes
+                        </Text>
+                      </View>
+                    </Pressable>
                   ))}
                 </View>
               </View>
@@ -417,41 +436,40 @@ export default function GlobalSearchScreen() {
             {(activeTab === 'all' || activeTab === 'reels') && reels.length > 0 ? (
               <View className="gap-2">
                 <View className="flex-row items-center gap-1.5 px-1">
-                  <Film size={13} color="#71717a" />
-                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <Film size={13} color={palette.onSurfaceVariant} />
+                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Reels
                   </Text>
                 </View>
-                <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 overflow-hidden">
-                  {reels.map((reel, idx) => (
-                    <View key={reel.id}>
-                      {idx > 0 ? (
-                        <View className="h-[1px] bg-zinc-200/70 dark:bg-zinc-800/80 ml-14" />
-                      ) : null}
-                      <Pressable
-                        onPress={() =>
-                          router.push(buildReelRoute(reel.id, reel.author?.userId) as never)
-                        }
-                        className="flex-row items-center gap-3 px-3.5 py-3"
-                      >
-                        <Avatar
-                          uri={reel.author?.avatarUrl}
-                          name={reel.author?.name || reel.author?.username}
-                          size="sm"
-                        />
-                        <View className="flex-1 min-w-0">
-                          <Text
-                            className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
-                            numberOfLines={1}
-                          >
-                            {reel.caption || `@${reel.author?.username || 'creator'} Reel`}
-                          </Text>
-                          <Text className="text-xs text-zinc-500 mt-0.5" numberOfLines={1}>
-                            {reel.viewCount} views · {reel.likeCount} likes
-                          </Text>
-                        </View>
-                      </Pressable>
-                    </View>
+                <View className="gap-2">
+                  {reels.map((reel) => (
+                    <Pressable
+                      key={reel.id}
+                      onPress={() =>
+                        router.push(buildReelRoute(reel.id, reel.author?.userId) as never)
+                      }
+                      className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-center gap-3 active:opacity-80"
+                    >
+                      <Avatar
+                        uri={reel.author?.avatarUrl}
+                        name={reel.author?.name || reel.author?.username}
+                        size="sm"
+                      />
+                      <View className="flex-1 min-w-0">
+                        <Text
+                          className="text-sm font-medium text-light-on-surface dark:text-dark-on-surface"
+                          numberOfLines={1}
+                        >
+                          {reel.caption || `@${reel.author?.username || 'creator'} Reel`}
+                        </Text>
+                        <Text
+                          className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
+                          numberOfLines={1}
+                        >
+                          {reel.viewCount} views · {reel.likeCount} likes
+                        </Text>
+                      </View>
+                    </Pressable>
                   ))}
                 </View>
               </View>
@@ -461,8 +479,8 @@ export default function GlobalSearchScreen() {
             {(activeTab === 'all' || activeTab === 'hashtags') && hashtags.length > 0 ? (
               <View className="gap-2">
                 <View className="flex-row items-center gap-1.5 px-1">
-                  <Hash size={13} color="#71717a" />
-                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <Hash size={13} color={shared.storyUnviewed} />
+                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Hashtags
                   </Text>
                 </View>
@@ -471,10 +489,10 @@ export default function GlobalSearchScreen() {
                     <Pressable
                       key={tag.tag}
                       onPress={() => router.push(`/hashtag/${encodeURIComponent(tag.tag)}` as never)}
-                      className="flex-row items-center gap-1 rounded-full bg-zinc-100 dark:bg-zinc-900 px-3.5 py-2"
+                      className="flex-row items-center gap-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low px-3.5 py-2 active:opacity-80"
                     >
-                      <Hash size={13} color="#71717a" />
-                      <Text className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                      <Hash size={13} color={shared.storyUnviewed} />
+                      <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
                         {tag.tag}
                       </Text>
                     </Pressable>
@@ -487,35 +505,34 @@ export default function GlobalSearchScreen() {
             {(activeTab === 'all' || activeTab === 'spaces') && spaces.length > 0 ? (
               <View className="gap-2">
                 <View className="flex-row items-center gap-1.5 px-1">
-                  <Layers size={13} color="#71717a" />
-                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <Layers size={13} color={palette.onSurfaceVariant} />
+                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Spaces
                   </Text>
                 </View>
-                <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 overflow-hidden">
-                  {spaces.map((space, idx) => (
-                    <View key={space.id}>
-                      {idx > 0 ? (
-                        <View className="h-[1px] bg-zinc-200/70 dark:bg-zinc-800/80 ml-14" />
-                      ) : null}
-                      <Pressable
-                        onPress={() => router.push(`/spaces/${space.id}` as never)}
-                        className="flex-row items-center gap-3 px-3.5 py-3"
-                      >
-                        <SpaceIconBadge space={space} size="sm" />
-                        <View className="flex-1 min-w-0">
-                          <Text
-                            className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
-                            numberOfLines={1}
-                          >
-                            {space.name}
-                          </Text>
-                          <Text className="text-xs text-zinc-500" numberOfLines={1}>
-                            {space.memberCount} members
-                          </Text>
-                        </View>
-                      </Pressable>
-                    </View>
+                <View className="gap-2">
+                  {spaces.map((space) => (
+                    <Pressable
+                      key={space.id}
+                      onPress={() => router.push(`/spaces/${space.id}` as never)}
+                      className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-center gap-3 active:opacity-80"
+                    >
+                      <SpaceIconBadge space={space} size="sm" />
+                      <View className="flex-1 min-w-0">
+                        <Text
+                          className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface"
+                          numberOfLines={1}
+                        >
+                          {space.name}
+                        </Text>
+                        <Text
+                          className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
+                          numberOfLines={1}
+                        >
+                          {space.memberCount} members
+                        </Text>
+                      </View>
+                    </Pressable>
                   ))}
                 </View>
               </View>
