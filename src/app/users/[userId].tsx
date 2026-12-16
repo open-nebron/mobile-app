@@ -50,12 +50,14 @@ import { reelsApi } from '@/lib/reels-api';
 import { buildReelRoute } from '@/lib/reels-utils';
 import { socialApi } from '@/lib/social-api';
 import { spacesApi } from '@/lib/spaces-api';
+import { useAppTheme } from '@/lib/theme';
 import { useProfile } from '@/hooks/useProfile';
 import type { Post, ReelItem } from '@/types';
 
 type PeerProfileTab = 'posts' | 'reels' | 'about';
 
 export default function UserProfileScreen() {
+  const { palette, shared } = useAppTheme();
   const { userId } = useLocalSearchParams<{ userId: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -345,32 +347,41 @@ export default function UserProfileScreen() {
       : 'Follow';
 
   const header = (
-    <View>
-      <View className="flex-row items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
-        <View className="flex-row items-center gap-2">
-          <Pressable onPress={() => router.back()} className="p-1">
-            <ArrowLeft size={20} color="#71717a" />
+    <View className="bg-light-surface dark:bg-dark-surface">
+      <View className="flex-row items-center justify-between px-4 py-2.5 bg-light-surface dark:bg-dark-surface">
+        <View className="flex-row items-center gap-1.5 flex-1 min-w-0">
+          <Pressable
+            onPress={() => router.back()}
+            className="w-9 h-9 rounded-full items-center justify-center"
+            accessibilityLabel="Back"
+          >
+            <ArrowLeft size={19} color={palette.onSurface} />
           </Pressable>
-          <View className="flex-row items-center gap-1">
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+          <View className="flex-row items-center gap-1 flex-1 min-w-0">
+            <Text
+              className="text-base font-bold text-light-on-surface dark:text-dark-on-surface shrink"
+              numberOfLines={1}
+            >
               @{user.username}
             </Text>
-            {user.verified ? <BadgeCheck size={15} color="#3b82f6" /> : null}
-            {user.isPrivate ? <Lock size={13} color="#71717a" /> : null}
+            {user.verified ? <BadgeCheck size={15} color={shared.infoBlue} /> : null}
+            {user.isPrivate ? <Lock size={13} color={palette.onSurfaceVariant} /> : null}
           </View>
         </View>
-        <View className="flex-row items-center gap-2">
+        <View className="flex-row items-center gap-0.5 bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-full p-1">
           <Pressable
             onPress={() => setQrOpen(true)}
-            className="h-9 w-9 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900"
+            className="w-8 h-8 items-center justify-center rounded-full active:opacity-75"
+            accessibilityLabel="Profile QR code"
           >
-            <QrCode size={17} color="#71717a" />
+            <QrCode size={17} color={palette.onSurfaceVariant} />
           </Pressable>
           <Pressable
             onPress={() => setConfirmBlock(true)}
-            className="h-9 w-9 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-900"
+            className="w-8 h-8 items-center justify-center rounded-full active:opacity-75"
+            accessibilityLabel="Block user"
           >
-            <ShieldBan size={17} color="#ef4444" />
+            <ShieldBan size={17} color={palette.error} />
           </Pressable>
         </View>
       </View>
@@ -390,20 +401,22 @@ export default function UserProfileScreen() {
       />
 
       {!lockedPrivate ? (
-        <View className="flex-row border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
+        <View className="mx-4 mt-3 mb-2 flex-row p-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low gap-1">
           {(['posts', 'reels', 'about'] as PeerProfileTab[]).map((key) => {
             const active = tab === key;
             return (
               <Pressable
                 key={key}
                 onPress={() => setTab(key)}
-                className={`flex-1 py-3 items-center border-b-2 ${
-                  active ? 'border-zinc-900 dark:border-zinc-100' : 'border-transparent'
+                className={`flex-1 py-1.5 rounded-full items-center ${
+                  active ? 'bg-light-primary dark:bg-dark-primary' : ''
                 }`}
               >
                 <Text
                   className={`text-xs font-semibold uppercase tracking-wide ${
-                    active ? 'text-zinc-900 dark:text-zinc-100' : 'text-zinc-500'
+                    active
+                      ? 'text-light-on-primary dark:text-dark-on-primary'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                   }`}
                 >
                   {key}
@@ -418,16 +431,16 @@ export default function UserProfileScreen() {
 
   if (lockedPrivate) {
     return (
-      <Screen edges={['top']}>
+      <Screen edges={['top']} className="bg-light-surface dark:bg-dark-surface">
         {header}
-        <View className="flex-1 items-center justify-center px-8">
-          <View className="h-14 w-14 items-center justify-center rounded-full bg-zinc-200 dark:bg-zinc-800 mb-3">
-            <Lock size={24} color="#71717a" />
+        <View className="mx-4 mt-4 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 items-center gap-2.5">
+          <View className="h-12 w-12 items-center justify-center rounded-full bg-light-surface-container dark:bg-dark-surface-container">
+            <Lock size={22} color={palette.onSurfaceVariant} />
           </View>
-          <Text className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+          <Text className="text-base font-bold text-light-on-surface dark:text-dark-on-surface">
             This account is private
           </Text>
-          <Text className="mt-1 text-xs text-zinc-500 text-center">
+          <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
             Follow @{user.username} to see their posts and reels.
           </Text>
         </View>
