@@ -29,7 +29,7 @@ export default function TabsLayout() {
   const translateX = useRef(new Animated.Value(0)).current;
   const currentIndex = resolveTabIndex(pathname);
   const currentIndexRef = useRef(currentIndex);
-  const isHomeTab = currentIndex === 0;
+  const useFloatingDock = currentIndex === 0 || currentIndex === 3;
   const authStatus = useAuthStore((s) => s.status);
   const locallyUnreadConversationIds = useChatPrefsStore((s) => s.locallyUnreadConversationIds);
 
@@ -98,7 +98,7 @@ export default function TabsLayout() {
     [router, translateX]
   );
 
-  const tabBarStyle = isHomeTab
+  const tabBarStyle = useFloatingDock
     ? {
         position: 'absolute' as const,
         bottom: Math.max(12, insets.bottom + 4),
