@@ -2,14 +2,16 @@ import * as React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Mic, Volume2 } from 'lucide-react-native';
+import { ArrowLeft } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { useToast } from '@/components/ui/Toast';
 import { spacesApi } from '@/lib/spaces-api';
+import { useAppTheme } from '@/lib/theme';
 
 export default function VoiceSettingsScreen() {
+  const { palette } = useAppTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -34,68 +36,56 @@ export default function VoiceSettingsScreen() {
   const prefs = prefsQuery.data;
 
   return (
-    <Screen edges={['top', 'bottom']}>
-      <View className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200/70 dark:border-zinc-900">
+    <Screen edges={['top', 'bottom']} className="bg-light-surface dark:bg-dark-surface">
+      {/* TOP BAR */}
+      <View className="flex-row items-center gap-2.5 px-4 py-2.5 bg-light-surface dark:bg-dark-surface">
         <Pressable
           onPress={() => router.back()}
-          className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-900 items-center justify-center"
+          className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center"
+          accessibilityLabel="Back to Settings"
         >
-          <ArrowLeft size={18} color="#a1a1aa" />
+          <ArrowLeft size={18} color={palette.onSurface} />
         </Pressable>
-        <View>
-          <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-            Voice & Audio
-          </Text>
-          <Text className="text-xs text-zinc-500">Spaces voice & call preferences</Text>
-        </View>
+        <Text className="text-lg font-bold text-light-on-surface dark:text-dark-on-surface">
+          Voice & Audio
+        </Text>
       </View>
 
-      <ScrollView className="flex-1 px-4 pt-5" contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView className="flex-1 px-4 pt-2" contentContainerStyle={{ paddingBottom: 44 }}>
         {prefsQuery.isLoading ? (
           <CardListSkeleton count={2} />
         ) : (
-          <View className="gap-4">
-            <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-              Space Voice Channels
-            </Text>
-            <View className="rounded-2xl bg-zinc-100 dark:bg-zinc-900/70 overflow-hidden">
-              <View className="flex-row items-center justify-between px-4 py-3.5 border-b border-zinc-200/70 dark:border-zinc-800/70">
-                <View className="flex-row items-center gap-3 flex-1 mr-3">
-                  <Volume2 size={17} color="#a1a1aa" />
-                  <View className="flex-1">
-                    <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                      AFK Auto-Move
-                    </Text>
-                    <Text className="text-xs text-zinc-500 mt-0.5">
-                      Allow Spaces to move you to the AFK channel when idle
-                    </Text>
-                  </View>
-                </View>
-                <ToggleSwitch
-                  value={prefs?.afkAutoMove ?? true}
-                  disabled={updateMutation.isPending}
-                  onValueChange={(afkAutoMove) => updateMutation.mutate({ afkAutoMove })}
-                />
+          <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden">
+            <View className="flex-row items-center justify-between p-4 gap-3 border-b border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+              <View className="flex-1">
+                <Text className="text-[15px] font-semibold text-light-on-surface dark:text-dark-on-surface">
+                  AFK Auto-Move
+                </Text>
+                <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                  Move to Space AFK channel when idle
+                </Text>
               </View>
+              <ToggleSwitch
+                value={prefs?.afkAutoMove ?? true}
+                disabled={updateMutation.isPending}
+                onValueChange={(afkAutoMove) => updateMutation.mutate({ afkAutoMove })}
+              />
+            </View>
 
-              <View className="flex-row items-center justify-between px-4 py-3.5">
-                <View className="flex-row items-center gap-3 flex-1 mr-3">
-                  <Mic size={17} color="#a1a1aa" />
-                  <View className="flex-1">
-                    <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                      Push-to-Talk (Desktop Sync)
-                    </Text>
-                    <Text className="text-xs text-zinc-500 mt-0.5">
-                      Sync push-to-talk preference across devices
-                    </Text>
-                  </View>
-                </View>
-                <ToggleSwitch
-                  value={Boolean(prefs?.pushToTalk)}
-                  disabled={updateMutation.isPending}
-                  onValueChange={(pushToTalk) => updateMutation.mutate({ pushToTalk })}
-                />
+            <View className="flex-row items-center justify-between p-4 gap-3">
+              <View className="flex-1">
+                <Text className="text-[15px] font-semibold text-light-on-surface dark:text-dark-on-surface">
+                  Push-to-Talk (Desktop Sync)
+                </Text>
+                <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                  Sync PTT keybind state across desktop & mobile rooms
+                </Text>
               </View>
+              <ToggleSwitch
+                value={Boolean(prefs?.pushToTalk)}
+                disabled={updateMutation.isPending}
+                onValueChange={(pushToTalk) => updateMutation.mutate({ pushToTalk })}
+              />
             </View>
           </View>
         )}
