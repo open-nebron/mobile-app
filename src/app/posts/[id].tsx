@@ -21,12 +21,14 @@ import { useProfile } from '@/hooks/useProfile';
 import { socialApi } from '@/lib/social-api';
 import { buildReelRoute } from '@/lib/reels-utils';
 import { detectTrailingSocialToken, replaceTrailingSocialToken } from '@/lib/social-tokens';
+import { useAppTheme } from '@/lib/theme';
 import type { Comment, Post } from '@/types';
 
 export default function PostDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { palette, shared } = useAppTheme();
   const { data: profile } = useProfile();
 
   const [commentText, setCommentText] = React.useState('');
@@ -94,21 +96,28 @@ export default function PostDetailScreen() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <View className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
-        <Pressable onPress={() => router.back()} className="p-1">
-          <ArrowLeft size={20} color="#71717a" />
+      <View className="flex-row items-center gap-3 px-4 py-3 bg-light-background dark:bg-dark-background">
+        <Pressable
+          onPress={() => router.back()}
+          className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center active:opacity-80"
+        >
+          <ArrowLeft size={18} color={palette.onSurface} />
         </Pressable>
-        <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Post</Text>
+        <Text className="text-[17px] font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+          Post
+        </Text>
       </View>
 
       <KeyboardShiftView mode="screen">
         {postQuery.isLoading ? (
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator />
+            <ActivityIndicator color={palette.primary} />
           </View>
         ) : !post ? (
           <View className="flex-1 items-center justify-center px-6">
-            <Text className="text-sm text-zinc-500">Post unavailable or deleted.</Text>
+            <Text className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Post unavailable or deleted.
+            </Text>
           </View>
         ) : (
           <FlatList
@@ -134,24 +143,26 @@ export default function PostDetailScreen() {
                   }}
                 />
 
-                <View className="flex-row items-center justify-between px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50">
-                  <Text className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                <View className="flex-row items-center justify-between px-4 py-3">
+                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Comments ({post.commentCount})
                   </Text>
-                  <View className="flex-row rounded-full bg-white dark:bg-zinc-900 p-0.5 border border-zinc-200 dark:border-zinc-800">
-                    {(['new', 'top'] as const).map((mode) => (
+                  <View className="flex-row rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low p-0.5">
+                    {(['top', 'new'] as const).map((mode) => (
                       <Pressable
                         key={mode}
                         onPress={() => setSort(mode)}
                         className={`px-2.5 py-0.5 rounded-full ${
-                          sort === mode ? 'bg-zinc-900 dark:bg-zinc-100' : ''
+                          sort === mode
+                            ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+                            : ''
                         }`}
                       >
                         <Text
                           className={`text-[11px] font-semibold capitalize ${
                             sort === mode
-                              ? 'text-white dark:text-zinc-950'
-                              : 'text-zinc-500'
+                              ? 'text-light-on-surface dark:text-dark-on-surface'
+                              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                           }`}
                         >
                           {mode}
@@ -163,7 +174,7 @@ export default function PostDetailScreen() {
               </View>
             }
             renderItem={({ item }) => (
-              <View className="px-4 py-3 border-b border-zinc-100 dark:border-zinc-900">
+              <View className="mx-4 mb-2.5 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5">
                 <CommentThreadItem
                   comment={item}
                   targetId={post.id}
@@ -179,19 +190,19 @@ export default function PostDetailScreen() {
             )}
             ListEmptyComponent={
               commentsQuery.isLoading ? (
-                <ActivityIndicator className="my-8" />
+                <ActivityIndicator className="my-8" color={palette.primary} />
               ) : (
-                <Text className="py-10 text-center text-xs text-zinc-500">
+                <Text className="py-10 text-center text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   No comments yet. Be the first to reply.
                 </Text>
               )
             }
             ListFooterComponent={
               similarItems.length > 0 ? (
-                <View className="mt-4 px-4 py-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/40 gap-3">
+                <View className="mt-4 px-4 py-4 gap-3">
                   <View className="flex-row items-center gap-1.5">
-                    <Sparkles size={15} color="#3b82f6" />
-                    <Text className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                    <Sparkles size={15} color={shared.storyUnviewed} />
+                    <Text className="text-sm font-bold text-light-on-surface dark:text-dark-on-surface">
                       More like this
                     </Text>
                   </View>
@@ -213,34 +224,37 @@ export default function PostDetailScreen() {
                               router.push(`/posts/${c.id}` as never);
                             }
                           }}
-                          className="w-52 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3 justify-between gap-2.5"
+                          className="w-52 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3 justify-between gap-2.5 active:opacity-80"
                         >
                           <View className="gap-2">
                             {thumb ? (
                               <Image
                                 source={{ uri: thumb }}
-                                className="w-full h-24 rounded-xl"
+                                className="w-full h-24 rounded-md"
                                 resizeMode="cover"
                               />
                             ) : item.contentType === 'reel' ? (
-                              <View className="w-full h-24 rounded-xl bg-zinc-100 dark:bg-zinc-900 items-center justify-center">
-                                <Film size={20} color="#71717a" />
+                              <View className="w-full h-24 rounded-md bg-light-surface-container dark:bg-dark-surface-container items-center justify-center">
+                                <Film size={20} color={palette.onSurfaceVariant} />
                               </View>
                             ) : null}
                             <Text
-                              className="text-xs font-medium text-zinc-800 dark:text-zinc-200"
+                              className="text-xs font-medium text-light-on-surface dark:text-dark-on-surface"
                               numberOfLines={2}
                             >
                               {c.body || c.caption || 'View content'}
                             </Text>
                           </View>
-                          <View className="flex-row items-center gap-1.5 pt-1 border-t border-zinc-100 dark:border-zinc-900">
+                          <View className="flex-row items-center gap-1.5 pt-1 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50">
                             <Avatar
                               uri={c.author?.avatarUrl}
                               name={c.author?.name || c.author?.username}
                               size="xs"
                             />
-                            <Text className="text-[11px] text-zinc-500 flex-1" numberOfLines={1}>
+                            <Text
+                              className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant flex-1"
+                              numberOfLines={1}
+                            >
                               {c.author?.name || c.author?.username}
                             </Text>
                           </View>
@@ -254,14 +268,14 @@ export default function PostDetailScreen() {
           />
         )}
 
-        <View className="border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2.5 gap-2">
+        <View className="border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 bg-light-background dark:bg-dark-background px-3 py-2.5 gap-2">
           {replyTo ? (
             <View className="flex-row items-center justify-between px-2">
-              <Text className="text-xs text-zinc-500">
+              <Text className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Replying to @{replyTo.author?.username}
               </Text>
               <Pressable onPress={() => setReplyTo(null)}>
-                <X size={14} color="#71717a" />
+                <X size={14} color={palette.onSurfaceVariant} />
               </Pressable>
             </View>
           ) : null}
@@ -277,10 +291,10 @@ export default function PostDetailScreen() {
                 <Pressable
                   key={u.userId}
                   onPress={() => setCommentText((prev) => replaceTrailingSocialToken(prev, u.username))}
-                  className="flex-row items-center gap-1.5 rounded-full border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 px-2.5 py-1"
+                  className="flex-row items-center gap-1.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low px-2.5 py-1"
                 >
                   <Avatar uri={u.avatarUrl} name={u.name || u.username} size="xs" />
-                  <Text className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                  <Text className="text-xs font-medium text-light-on-surface dark:text-dark-on-surface">
                     @{u.username}
                   </Text>
                 </Pressable>
@@ -289,23 +303,32 @@ export default function PostDetailScreen() {
           ) : null}
 
           <View className="flex-row items-center gap-2">
+            <Avatar
+              uri={profile?.avatarUrl}
+              name={profile?.name || profile?.username || 'You'}
+              size="xs"
+            />
             <TextInput
               value={commentText}
               onChangeText={setCommentText}
-              placeholder="Write a comment..."
-              placeholderTextColor="#71717a"
-              className="flex-1 rounded-full border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-4 py-2 text-sm text-zinc-900 dark:text-zinc-100"
+              placeholder="Add a comment or @mention..."
+              placeholderTextColor={palette.onSurfaceVariant}
+              className="flex-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low px-4 py-2 text-sm text-light-on-surface dark:text-dark-on-surface"
             />
             <Pressable
               disabled={!commentText.trim() || addComment.isPending}
               onPress={() => addComment.mutate()}
+              style={commentText.trim() ? { backgroundColor: shared.storyUnviewed } : undefined}
               className={`h-9 w-9 rounded-full items-center justify-center ${
                 commentText.trim()
-                  ? 'bg-zinc-900 dark:bg-zinc-100'
-                  : 'bg-zinc-200 dark:bg-zinc-800'
+                  ? ''
+                  : 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
               }`}
             >
-              <Send size={15} color="#3b82f6" />
+              <Send
+                size={15}
+                color={commentText.trim() ? palette.onPrimary : palette.onSurfaceVariant}
+              />
             </Pressable>
           </View>
         </View>
