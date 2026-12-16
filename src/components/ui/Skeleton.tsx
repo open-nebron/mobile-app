@@ -31,19 +31,16 @@ export function Skeleton({ className = '', style }: SkeletonProps) {
   return (
     <Animated.View
       style={[{ opacity }, style]}
-      className={`rounded-xl bg-zinc-200 dark:bg-zinc-800/80 ${className}`}
+      className={`rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high ${className}`}
     />
   );
 }
 
 export function StoryBarSkeleton() {
   return (
-    <View className="flex-row items-center gap-3.5 px-4 py-3">
-      {[0, 1, 2, 3, 4].map((idx) => (
-        <View key={idx} className="items-center gap-1.5">
-          <Skeleton className="w-16 h-16 rounded-full" />
-          <Skeleton className="w-12 h-2.5 rounded-full" />
-        </View>
+    <View className="flex-row items-center gap-2 px-4 py-2">
+      {[0, 1, 2, 3].map((idx) => (
+        <Skeleton key={idx} className="w-24 h-36 rounded-md" />
       ))}
     </View>
   );
@@ -51,23 +48,24 @@ export function StoryBarSkeleton() {
 
 export function FeedPostSkeleton() {
   return (
-    <View className="mx-3 my-2 rounded-2xl bg-zinc-100/70 dark:bg-zinc-900/70 p-4 gap-3">
+    <View className="mx-4 mb-4 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/40 dark:border-dark-outline-variant/40 p-4 gap-3">
       <View className="flex-row items-center gap-3">
         <Skeleton className="w-10 h-10 rounded-full" />
         <View className="flex-1 gap-1.5">
-          <Skeleton className="w-32 h-3.5 rounded-md" />
-          <Skeleton className="w-20 h-2.5 rounded-md" />
+          <Skeleton className="w-32 h-3.5 rounded-sm" />
+          <Skeleton className="w-20 h-2.5 rounded-sm" />
         </View>
       </View>
       <View className="gap-2">
-        <Skeleton className="w-full h-3 rounded-md" />
-        <Skeleton className="w-4/5 h-3 rounded-md" />
+        <Skeleton className="w-full h-3 rounded-sm" />
+        <Skeleton className="w-4/5 h-3 rounded-sm" />
       </View>
-      <Skeleton className="w-full h-44 rounded-2xl" />
-      <View className="flex-row items-center gap-6 pt-1">
-        <Skeleton className="w-12 h-3 rounded-md" />
-        <Skeleton className="w-12 h-3 rounded-md" />
-        <Skeleton className="w-12 h-3 rounded-md" />
+      <Skeleton className="w-full h-44 rounded-md" />
+      <View className="flex-row items-center justify-between rounded-full bg-light-surface-container/60 dark:bg-dark-surface-container/60 px-4 py-2">
+        <Skeleton className="w-12 h-3 rounded-full" />
+        <Skeleton className="w-12 h-3 rounded-full" />
+        <Skeleton className="w-12 h-3 rounded-full" />
+        <Skeleton className="w-8 h-3 rounded-full" />
       </View>
     </View>
   );
