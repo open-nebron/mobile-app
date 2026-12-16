@@ -12,25 +12,19 @@ import { useQuery } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import {
   ArrowLeft,
+  ArrowLeftRight,
   BarChart3,
-  Bookmark,
   CalendarClock,
   Eye,
   FileText,
   Film,
   Flame,
   Hash,
-  Heart,
   Lock,
-  MessageCircle,
-  Radio,
-  Share2,
   UserCheck,
   Users,
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
-import { Button } from '@/components/ui/Button';
-import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { CardListSkeleton, ProfileSkeleton } from '@/components/ui/Skeleton';
 import {
   ActivityHeatmapGrid,
@@ -45,6 +39,7 @@ import {
 } from '@/lib/analytics-api';
 import { buildReelRoute } from '@/lib/reels-utils';
 import { useProfile } from '@/hooks/useProfile';
+import { useAppTheme } from '@/lib/theme';
 import type {
   AnalyticsContentType,
   AnalyticsPeriod,
@@ -78,11 +73,13 @@ function shortDate(iso: string): string {
 
 function SpotlightCard({
   label,
+  accentColor,
   item,
   icon,
   onPress,
 }: {
   label: string;
+  accentColor: string;
   item: OverviewTopContentItem | null;
   icon: React.ReactNode;
   onPress: () => void;
@@ -91,13 +88,15 @@ function SpotlightCard({
     return (
       <Pressable
         onPress={onPress}
-        className="rounded-2xl bg-zinc-100/70 dark:bg-zinc-900/70 p-3.5 gap-2"
+        className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 gap-1.5"
       >
         <View className="flex-row items-center gap-1.5">
           {icon}
-          <Text className="text-xs font-semibold text-zinc-500">{label}</Text>
+          <Text style={{ color: accentColor }} className="font-mono text-xs font-medium">
+            {label}
+          </Text>
         </View>
-        <Text className="text-xs text-zinc-500">
+        <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
           No {label.toLowerCase()} activity recorded in this period.
         </Text>
       </Pressable>
@@ -107,34 +106,45 @@ function SpotlightCard({
   return (
     <Pressable
       onPress={onPress}
-      className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-3.5 gap-2.5 active:opacity-80"
+      className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 gap-2.5 active:opacity-80"
     >
       <View className="flex-row items-start justify-between gap-3">
         <View className="flex-1 min-w-0 gap-1">
           <View className="flex-row items-center gap-1.5">
             {icon}
-            <Text className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 flex-1">
+            <Text style={{ color: accentColor }} className="font-mono text-xs font-medium">
               {label}
             </Text>
           </View>
-          <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100" numberOfLines={2}>
+          <Text
+            className="text-sm font-medium text-light-on-surface dark:text-dark-on-surface"
+            numberOfLines={2}
+          >
             {item.preview || `${item.contentType} #${item.contentId.slice(-6)}`}
           </Text>
         </View>
         {item.thumbnailUrl ? (
           <Image
             source={{ uri: item.thumbnailUrl }}
-            className="w-12 h-12 rounded-xl bg-zinc-200 dark:bg-zinc-800"
+            className="w-12 h-12 rounded-md bg-light-surface-container dark:bg-dark-surface-container"
             resizeMode="cover"
           />
         ) : null}
       </View>
 
-      <View className="flex-row items-center justify-between pt-1">
-        <Text className="text-[11px] text-zinc-500">{item.metrics.impressions} impr.</Text>
-        <Text className="text-[11px] text-zinc-500">{item.metrics.views} views</Text>
-        <Text className="text-[11px] text-zinc-500">{item.metrics.likes} likes</Text>
-        <Text className="text-[11px] text-zinc-500">{item.metrics.saves} saves</Text>
+      <View className="flex-row items-center justify-between pt-0.5">
+        <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          {item.metrics.impressions} impr.
+        </Text>
+        <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          {item.metrics.views} views
+        </Text>
+        <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          {item.metrics.likes} likes
+        </Text>
+        <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          {item.metrics.saves} saves
+        </Text>
       </View>
     </Pressable>
   );
@@ -142,6 +152,7 @@ function SpotlightCard({
 
 export default function AnalyticsDashboardScreen() {
   const router = useRouter();
+  const { palette, shared } = useAppTheme();
   const { data: profile, isLoading: profileLoading } = useProfile();
   const [period, setPeriod] = React.useState<AnalyticsPeriod>('30d');
   const [compare, setCompare] = React.useState(false);
@@ -210,37 +221,44 @@ export default function AnalyticsDashboardScreen() {
   if (!eligible) {
     return (
       <Screen edges={['top', 'bottom']}>
-        <View className="flex-row items-center gap-3 px-4 py-3 bg-white dark:bg-zinc-950">
-          <Pressable onPress={() => router.back()} className="p-1.5 -ml-1.5">
-            <ArrowLeft size={20} color="#71717a" />
+        <View className="flex-row items-center gap-3 px-4 py-3 bg-light-background dark:bg-dark-background">
+          <Pressable
+            onPress={() => router.back()}
+            className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center active:opacity-80"
+          >
+            <ArrowLeft size={18} color={palette.onSurface} />
           </Pressable>
-          <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-            Creator Studio
+          <Text className="text-[17px] font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+            Creator Analytics
           </Text>
         </View>
         <View className="flex-1 items-center justify-center px-8">
-          <View className="h-14 w-14 items-center justify-center rounded-2xl bg-zinc-100 dark:bg-zinc-900 mb-3">
+          <View className="h-14 w-14 items-center justify-center rounded-2xl bg-light-surface-container-low dark:bg-dark-surface-container-low mb-3">
             {profile?.isPrivate ? (
-              <Lock size={24} color="#71717a" />
+              <Lock size={24} color={palette.onSurfaceVariant} />
             ) : (
-              <BarChart3 size={24} color="#71717a" />
+              <BarChart3 size={24} color={shared.storyUnviewed} />
             )}
           </View>
-          <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100 text-center">
+          <Text className="text-base font-bold text-light-on-surface dark:text-dark-on-surface text-center">
             {profile?.isPrivate
               ? 'Analytics Unavailable for Private Accounts'
               : 'Creator Studio is Turned Off'}
           </Text>
-          <Text className="mt-1.5 text-xs text-zinc-500 text-center leading-5">
+          <Text className="mt-1.5 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center leading-5">
             {profile?.isPrivate
               ? 'Switch your account to public and enable Creator Studio in Settings to view analytics.'
               : 'Opt in to Creator Studio in Settings to view your audience and content insights.'}
           </Text>
-          <Button
-            className="mt-5"
-            title="Manage Creator Studio"
+          <Pressable
             onPress={() => router.replace('/settings/creator-studio' as never)}
-          />
+            style={{ backgroundColor: shared.storyUnviewed }}
+            className="mt-5 px-5 py-2.5 rounded-full active:opacity-85"
+          >
+            <Text className="text-xs font-semibold text-dark-on-primary">
+              Manage Creator Studio
+            </Text>
+          </Pressable>
         </View>
       </Screen>
     );
@@ -281,47 +299,72 @@ export default function AnalyticsDashboardScreen() {
   return (
     <Screen edges={['top', 'bottom']}>
       {/* Header */}
-      <View className="flex-row items-center justify-between px-4 py-3 bg-white dark:bg-zinc-950">
+      <View className="flex-row items-center justify-between px-4 py-3 bg-light-background dark:bg-dark-background">
         <View className="flex-row items-center gap-3">
-          <Pressable onPress={() => router.back()} className="p-1.5 -ml-1.5">
-            <ArrowLeft size={20} color="#71717a" />
+          <Pressable
+            onPress={() => router.back()}
+            className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center active:opacity-80"
+          >
+            <ArrowLeft size={18} color={palette.onSurface} />
           </Pressable>
-          <View>
-            <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              Creator Studio
-            </Text>
-            <Text className="text-[11px] text-zinc-500">Reach, growth & content insights</Text>
-          </View>
+          <Text className="text-[17px] font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+            Creator Analytics
+          </Text>
         </View>
 
         <View className="flex-row items-center gap-2">
           <Pressable
             onPress={() => router.push('/settings/reports' as never)}
-            className="flex-row items-center gap-1 rounded-full bg-zinc-100 dark:bg-zinc-900 px-3 py-1.5"
+            className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center active:opacity-80"
           >
-            <CalendarClock size={13} color="#a1a1aa" />
-            <Text className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Reports</Text>
+            <CalendarClock size={16} color={palette.onSurfaceVariant} />
+          </Pressable>
+          <Pressable
+            onPress={() => setCompare((prev) => !prev)}
+            style={compare ? { backgroundColor: shared.storyUnviewed } : undefined}
+            className={`px-3 py-1.5 rounded-full flex-row items-center gap-1.5 active:opacity-85 ${
+              compare
+                ? ''
+                : 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+            }`}
+          >
+            <ArrowLeftRight
+              size={14}
+              color={compare ? palette.onPrimary : shared.storyUnviewed}
+            />
+            <Text
+              style={!compare ? { color: shared.storyUnviewed } : undefined}
+              className={`text-xs font-semibold ${
+                compare ? 'text-dark-on-primary' : ''
+              }`}
+            >
+              Compare
+            </Text>
           </Pressable>
         </View>
       </View>
 
-      {/* Period & Compare Controls + Tabs */}
-      <View className="px-4 pb-2.5 gap-2.5 bg-white dark:bg-zinc-950">
+      {/* Period & Tabs */}
+      <View className="px-4 pb-2.5 gap-2.5 bg-light-background dark:bg-dark-background">
         <View className="flex-row items-center justify-between gap-2">
-          <View className="flex-row gap-1.5 flex-1">
+          <View className="flex-row items-center gap-1 p-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low">
             {PERIODS.map((p) => {
               const active = period === p.key;
               return (
                 <Pressable
                   key={p.key}
                   onPress={() => setPeriod(p.key)}
-                  className={`flex-1 rounded-xl py-2 items-center ${
-                    active ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-100 dark:bg-zinc-900'
+                  className={`px-3 py-1 rounded-full ${
+                    active
+                      ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+                      : ''
                   }`}
                 >
                   <Text
-                    className={`text-xs font-semibold ${
-                      active ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
+                    className={`font-mono text-xs ${
+                      active
+                        ? 'text-light-on-surface dark:text-dark-on-surface font-semibold'
+                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                     }`}
                   >
                     {p.label}
@@ -331,26 +374,37 @@ export default function AnalyticsDashboardScreen() {
             })}
           </View>
 
-          <View className="flex-row items-center gap-2 rounded-xl bg-zinc-100 dark:bg-zinc-900 px-3 py-1">
-            <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Compare</Text>
-            <ToggleSwitch value={compare} onValueChange={setCompare} />
-          </View>
+          <Text
+            style={compare ? { color: shared.storyUnviewed } : undefined}
+            className={`font-mono text-xs ${
+              compare
+                ? 'font-semibold'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+            }`}
+          >
+            {compare ? 'Comparing prior period' : 'vs prior period'}
+          </Text>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-1.5">
           {TABS.map((t) => {
             const active = tab === t.key;
             return (
               <Pressable
                 key={t.key}
                 onPress={() => setTab(t.key)}
+                style={active ? { backgroundColor: shared.storyUnviewed } : undefined}
                 className={`rounded-full px-3.5 py-1.5 ${
-                  active ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-100 dark:bg-zinc-900'
+                  active
+                    ? ''
+                    : 'bg-light-surface-container-low dark:bg-dark-surface-container-low'
                 }`}
               >
                 <Text
                   className={`text-xs font-semibold ${
-                    active ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
+                    active
+                      ? 'text-dark-on-primary'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                   }`}
                 >
                   {t.label}
@@ -377,118 +431,128 @@ export default function AnalyticsDashboardScreen() {
           overviewQuery.isLoading ? (
             <CardListSkeleton count={4} />
           ) : overviewQuery.isError || !data ? (
-            <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-6 items-center gap-3">
-              <Text className="text-sm text-zinc-500 text-center">
+            <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 items-center gap-3">
+              <Text className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
                 {(overviewQuery.error as Error)?.message || 'Unable to load analytics right now.'}
               </Text>
-              <Button size="sm" title="Retry" onPress={() => void overviewQuery.refetch()} />
+              <Pressable
+                onPress={() => void overviewQuery.refetch()}
+                style={{ backgroundColor: shared.storyUnviewed }}
+                className="px-4 py-2 rounded-full active:opacity-85"
+              >
+                <Text className="text-xs font-semibold text-dark-on-primary">Retry</Text>
+              </Pressable>
             </View>
           ) : (
             <View className="gap-4">
               {/* 4 KPI Stat Cards */}
-              <View className="flex-row flex-wrap gap-2.5">
-                <View className="w-[48.5%] rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-3.5 gap-1">
+              <View className="flex-row flex-wrap justify-between gap-y-2.5">
+                <View className="w-[48.5%] rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 gap-1">
                   <View className="flex-row items-center justify-between">
                     <View className="flex-row items-center gap-1.5">
-                      <Users size={13} color="#a1a1aa" />
-                      <Text className="text-xs text-zinc-500">Followers</Text>
+                      <Users size={13} color={palette.onSurfaceVariant} />
+                      <Text className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Followers
+                      </Text>
                     </View>
                     <DeltaBadge pct={compare ? data.deltas?.followersGained : undefined} />
                   </View>
-                  <Text className="text-xl font-bold text-zinc-900 dark:text-zinc-100">
+                  <Text className="text-xl font-bold text-light-on-surface dark:text-dark-on-surface">
                     {data.followers.total}
                   </Text>
-                  <Text className="text-[11px] text-zinc-500">
+                  <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {data.followers.gained >= 0 ? `+${data.followers.gained}` : data.followers.gained}{' '}
                     in {period}
                   </Text>
                 </View>
 
-                <View className="w-[48.5%] rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-3.5 gap-1">
+                <View className="w-[48.5%] rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 gap-1">
                   <View className="flex-row items-center justify-between">
                     <View className="flex-row items-center gap-1.5">
-                      <Eye size={13} color="#a1a1aa" />
-                      <Text className="text-xs text-zinc-500">Total Reach</Text>
+                      <Eye size={13} color={palette.onSurfaceVariant} />
+                      <Text className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Total Reach
+                      </Text>
                     </View>
                     <DeltaBadge pct={compare ? data.deltas?.reach : undefined} />
                   </View>
-                  <Text className="text-xl font-bold text-zinc-900 dark:text-zinc-100">
+                  <Text className="text-xl font-bold text-light-on-surface dark:text-dark-on-surface">
                     {data.engagement.reach}
                   </Text>
-                  <Text className="text-[11px] text-zinc-500">
+                  <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {data.engagement.impressions} impressions
                   </Text>
                 </View>
 
-                <View className="w-[48.5%] rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-3.5 gap-1">
+                <View className="w-[48.5%] rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 gap-1">
                   <View className="flex-row items-center justify-between">
                     <View className="flex-row items-center gap-1.5">
-                      <Flame size={13} color="#a1a1aa" />
-                      <Text className="text-xs text-zinc-500">Engagement</Text>
+                      <Flame size={13} color={palette.onSurfaceVariant} />
+                      <Text className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Engagement
+                      </Text>
                     </View>
                     <DeltaBadge pct={engagementDelta} />
                   </View>
-                  <Text className="text-xl font-bold text-zinc-900 dark:text-zinc-100">
+                  <Text className="text-xl font-bold text-light-on-surface dark:text-dark-on-surface">
                     {totalEngagement}
                   </Text>
-                  <Text className="text-[11px] text-zinc-500">
+                  <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {data.engagement.likes} likes · {data.engagement.saves} saves
                   </Text>
                 </View>
 
-                <View className="w-[48.5%] rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-3.5 gap-1">
+                <View className="w-[48.5%] rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 gap-1">
                   <View className="flex-row items-center justify-between">
                     <View className="flex-row items-center gap-1.5">
-                      <UserCheck size={13} color="#a1a1aa" />
-                      <Text className="text-xs text-zinc-500">Profile Visits</Text>
+                      <UserCheck size={13} color={palette.onSurfaceVariant} />
+                      <Text className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Profile Visits
+                      </Text>
                     </View>
                     <DeltaBadge pct={compare ? data.deltas?.profileVisits : undefined} />
                   </View>
-                  <Text className="text-xl font-bold text-zinc-900 dark:text-zinc-100">
+                  <Text className="text-xl font-bold text-light-on-surface dark:text-dark-on-surface">
                     {data.profileVisits}
                   </Text>
-                  <Text className="text-[11px] text-zinc-500">
+                  <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {data.engagement.views} total views
                   </Text>
                 </View>
               </View>
 
               {/* Secondary Engagement Breakdown */}
-              <View className="flex-row flex-wrap gap-2">
-                <View className="w-[48.5%] rounded-xl bg-zinc-100/70 dark:bg-zinc-900/80 px-3 py-2.5 flex-row items-center justify-between">
-                  <View className="flex-row items-center gap-1.5">
-                    <Heart size={13} color="#f43f5e" />
-                    <Text className="text-xs text-zinc-500">Likes</Text>
-                  </View>
-                  <Text className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+              <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row justify-between">
+                <View className="flex-1 items-center gap-0.5">
+                  <Text className="font-mono text-sm font-bold text-light-on-surface dark:text-dark-on-surface">
                     {data.engagement.likes}
                   </Text>
+                  <Text className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Likes
+                  </Text>
                 </View>
-                <View className="w-[48.5%] rounded-xl bg-zinc-100/70 dark:bg-zinc-900/80 px-3 py-2.5 flex-row items-center justify-between">
-                  <View className="flex-row items-center gap-1.5">
-                    <MessageCircle size={13} color="#3b82f6" />
-                    <Text className="text-xs text-zinc-500">Comments</Text>
-                  </View>
-                  <Text className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                <View className="flex-1 items-center gap-0.5">
+                  <Text className="font-mono text-sm font-bold text-light-on-surface dark:text-dark-on-surface">
                     {data.engagement.comments}
                   </Text>
-                </View>
-                <View className="w-[48.5%] rounded-xl bg-zinc-100/70 dark:bg-zinc-900/80 px-3 py-2.5 flex-row items-center justify-between">
-                  <View className="flex-row items-center gap-1.5">
-                    <Share2 size={13} color="#10b981" />
-                    <Text className="text-xs text-zinc-500">Shares</Text>
-                  </View>
-                  <Text className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                    {data.engagement.shares}
+                  <Text className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Comments
                   </Text>
                 </View>
-                <View className="w-[48.5%] rounded-xl bg-zinc-100/70 dark:bg-zinc-900/80 px-3 py-2.5 flex-row items-center justify-between">
-                  <View className="flex-row items-center gap-1.5">
-                    <Bookmark size={13} color="#f59e0b" />
-                    <Text className="text-xs text-zinc-500">Saves</Text>
-                  </View>
-                  <Text className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                <View className="flex-1 items-center gap-0.5">
+                  <Text className="font-mono text-sm font-bold text-light-on-surface dark:text-dark-on-surface">
+                    {data.engagement.shares}
+                  </Text>
+                  <Text className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Shares
+                  </Text>
+                </View>
+                <View className="flex-1 items-center gap-0.5">
+                  <Text className="font-mono text-sm font-bold text-light-on-surface dark:text-dark-on-surface">
                     {data.engagement.saves}
+                  </Text>
+                  <Text className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Saves
                   </Text>
                 </View>
               </View>
@@ -498,7 +562,7 @@ export default function AnalyticsDashboardScreen() {
                 title="Follower Growth"
                 subtitle={`New followers gained per day (${period})`}
                 data={followerBars}
-                primaryColor="#6366f1"
+                primaryColor={shared.storyUnviewed}
                 badgeText={sourcesQuery.data?.topSource ? `Top: ${sourcesQuery.data.topSource}` : null}
                 legendPrimary="New followers"
               />
@@ -511,8 +575,8 @@ export default function AnalyticsDashboardScreen() {
                     : 'Interactions vs content views'
                 }
                 data={engagementBars}
-                primaryColor="#14b8a6"
-                secondaryColor="#8b5cf6"
+                primaryColor={shared.storyUnviewed}
+                secondaryColor={shared.infoBlue}
                 legendPrimary="Interactions"
                 legendSecondary="Views"
               />
@@ -520,17 +584,18 @@ export default function AnalyticsDashboardScreen() {
               {/* Top Performing Content Spotlight */}
               <View className="gap-2.5">
                 <View className="flex-row items-center justify-between px-1">
-                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <Text className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Top Performing Content
                   </Text>
-                  <Text className="text-[11px] text-zinc-500">
+                  <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {data.content.posts}p · {data.content.reels}r · {data.content.stories}s
                   </Text>
                 </View>
                 <SpotlightCard
                   label="Top Post"
+                  accentColor={shared.storyUnviewed}
                   item={data.topByType?.post ?? null}
-                  icon={<FileText size={13} color="#a1a1aa" />}
+                  icon={<FileText size={13} color={shared.storyUnviewed} />}
                   onPress={() => {
                     if (data.topByType?.post) {
                       router.push(`/posts/${data.topByType.post.contentId}` as never);
@@ -541,14 +606,16 @@ export default function AnalyticsDashboardScreen() {
                 />
                 <SpotlightCard
                   label="Top Reel"
+                  accentColor={palette.secondary}
                   item={data.topByType?.reel ?? null}
-                  icon={<Film size={13} color="#a1a1aa" />}
+                  icon={<Film size={13} color={palette.secondary} />}
                   onPress={() => setTab('reels')}
                 />
                 <SpotlightCard
                   label="Top Story"
+                  accentColor={palette.tertiary}
                   item={data.topByType?.story ?? null}
-                  icon={<Radio size={13} color="#a1a1aa" />}
+                  icon={<Eye size={13} color={palette.tertiary} />}
                   onPress={() => setTab('stories')}
                 />
               </View>
@@ -562,13 +629,18 @@ export default function AnalyticsDashboardScreen() {
                       <Pressable
                         key={filterKey}
                         onPress={() => setBestTimeFilter(filterKey)}
+                        style={active ? { backgroundColor: shared.storyUnviewed } : undefined}
                         className={`rounded-full px-3 py-1 ${
-                          active ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-zinc-100 dark:bg-zinc-900'
+                          active
+                            ? ''
+                            : 'bg-light-surface-container-low dark:bg-dark-surface-container-low'
                         }`}
                       >
                         <Text
                           className={`text-[11px] font-semibold capitalize ${
-                            active ? 'text-white dark:text-zinc-950' : 'text-zinc-500'
+                            active
+                              ? 'text-dark-on-primary'
+                              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                           }`}
                         >
                           {filterKey}
@@ -596,8 +668,10 @@ export default function AnalyticsDashboardScreen() {
           postsQuery.isLoading ? (
             <CardListSkeleton count={4} />
           ) : (postsQuery.data ?? []).length === 0 ? (
-            <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-8 items-center">
-              <Text className="text-xs text-zinc-500">No post analytics in this period.</Text>
+            <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-8 items-center">
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                No post analytics in this period.
+              </Text>
             </View>
           ) : (
             <View className="gap-2.5">
@@ -605,16 +679,28 @@ export default function AnalyticsDashboardScreen() {
                 <Pressable
                   key={row.postId}
                   onPress={() => router.push(`/posts/${row.postId}` as never)}
-                  className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-3.5 gap-2"
+                  className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 gap-2 active:opacity-80"
                 >
-                  <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100" numberOfLines={2}>
+                  <Text
+                    className="text-sm font-medium text-light-on-surface dark:text-dark-on-surface"
+                    numberOfLines={2}
+                  >
                     {row.preview || `Post #${row.postId.slice(-6)}`}
                   </Text>
                   <View className="flex-row items-center justify-between">
-                    <Text className="text-[11px] text-zinc-500">{row.impressions} impr</Text>
-                    <Text className="text-[11px] text-zinc-500">{row.reach} reach</Text>
-                    <Text className="text-[11px] text-zinc-500">{row.likes} likes</Text>
-                    <Text className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100">
+                    <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {row.impressions} impr
+                    </Text>
+                    <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {row.reach} reach
+                    </Text>
+                    <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {row.likes} likes
+                    </Text>
+                    <Text
+                      style={{ color: shared.storyUnviewed }}
+                      className="font-mono text-[11px] font-semibold"
+                    >
                       {(row.engagementRate * 100).toFixed(1)}% eng
                     </Text>
                   </View>
@@ -629,8 +715,10 @@ export default function AnalyticsDashboardScreen() {
           reelsQuery.isLoading ? (
             <CardListSkeleton count={4} />
           ) : (reelsQuery.data ?? []).length === 0 ? (
-            <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-8 items-center">
-              <Text className="text-xs text-zinc-500">No reel analytics in this period.</Text>
+            <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-8 items-center">
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                No reel analytics in this period.
+              </Text>
             </View>
           ) : (
             <View className="gap-2.5">
@@ -638,20 +726,27 @@ export default function AnalyticsDashboardScreen() {
                 <Pressable
                   key={row.reelId}
                   onPress={() => router.push(buildReelRoute(row.reelId) as never)}
-                  className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-3.5 gap-2"
+                  className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 gap-2 active:opacity-80"
                 >
-                  <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100" numberOfLines={2}>
+                  <Text
+                    className="text-sm font-medium text-light-on-surface dark:text-dark-on-surface"
+                    numberOfLines={2}
+                  >
                     {row.preview || `Reel #${row.reelId.slice(-6)}`}
                   </Text>
                   <View className="flex-row items-center justify-between">
-                    <Text className="text-[11px] text-zinc-500">{row.views} views</Text>
-                    <Text className="text-[11px] text-zinc-500">
+                    <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {row.views} views
+                    </Text>
+                    <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       {row.avgWatchSeconds.toFixed(1)}s avg watch
                     </Text>
-                    <Text className="text-[11px] text-zinc-500">
+                    <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       {Math.round(row.completionRate * 100)}% comp
                     </Text>
-                    <Text className="text-[11px] text-zinc-500">{row.likes} likes</Text>
+                    <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {row.likes} likes
+                    </Text>
                   </View>
                 </Pressable>
               ))}
@@ -664,23 +759,37 @@ export default function AnalyticsDashboardScreen() {
           storiesQuery.isLoading ? (
             <CardListSkeleton count={4} />
           ) : (storiesQuery.data ?? []).length === 0 ? (
-            <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-8 items-center">
-              <Text className="text-xs text-zinc-500">No story analytics in this period.</Text>
+            <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-8 items-center">
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                No story analytics in this period.
+              </Text>
             </View>
           ) : (
             <View className="gap-2.5">
               {(storiesQuery.data ?? []).map((row) => (
-                <View key={row.storyId} className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-3.5 gap-2">
-                  <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100" numberOfLines={2}>
+                <View
+                  key={row.storyId}
+                  className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 gap-2"
+                >
+                  <Text
+                    className="text-sm font-medium text-light-on-surface dark:text-dark-on-surface"
+                    numberOfLines={2}
+                  >
                     {row.preview || `${row.mediaType || 'Story'} #${row.storyId.slice(-6)}`}
                   </Text>
                   <View className="flex-row items-center justify-between">
-                    <Text className="text-[11px] text-zinc-500">{row.uniqueViewers} viewers</Text>
-                    <Text className="text-[11px] text-zinc-500">
+                    <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {row.uniqueViewers} viewers
+                    </Text>
+                    <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       {Math.round(row.completionRate * 100)}% completed
                     </Text>
-                    <Text className="text-[11px] text-zinc-500">{row.replies} replies</Text>
-                    <Text className="text-[11px] text-zinc-500">{row.exits} exits</Text>
+                    <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {row.replies} replies
+                    </Text>
+                    <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {row.exits} exits
+                    </Text>
                   </View>
                 </View>
               ))}
@@ -694,44 +803,55 @@ export default function AnalyticsDashboardScreen() {
             <CardListSkeleton count={4} />
           ) : (
             <View className="gap-4">
-              <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-4 gap-3">
-                <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  Follower Acquisition Sources
+              <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 gap-3">
+                <Text className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+                  Acquisition Sources
                 </Text>
                 {(sourcesQuery.data?.sources ?? []).length === 0 ? (
-                  <Text className="text-xs text-zinc-500">No follow attribution events yet.</Text>
+                  <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    No follow attribution events yet.
+                  </Text>
                 ) : (
                   (() => {
                     const sources = sourcesQuery.data?.sources ?? [];
                     const maxCount = Math.max(1, ...sources.map((s) => s.newFollowers));
-                    return sources.map((src) => (
-                      <View key={src.source} className="gap-1">
-                        <View className="flex-row items-center justify-between">
-                          <Text className="text-xs font-medium capitalize text-zinc-800 dark:text-zinc-200">
-                            {src.source.replace(/_/g, ' ')}
-                          </Text>
-                          <Text className="text-xs font-semibold text-zinc-500">
-                            +{src.newFollowers}
-                          </Text>
+                    const barColors = [shared.storyUnviewed, palette.secondary, palette.tertiary];
+                    return sources.map((src, idx) => {
+                      const barColor = barColors[idx % barColors.length];
+                      return (
+                        <View key={src.source} className="gap-1.5">
+                          <View className="flex-row items-center justify-between">
+                            <Text className="text-xs font-medium capitalize text-light-on-surface dark:text-dark-on-surface">
+                              {src.source.replace(/_/g, ' ')}
+                            </Text>
+                            <Text style={{ color: barColor }} className="font-mono text-xs font-semibold">
+                              +{src.newFollowers}
+                            </Text>
+                          </View>
+                          <View className="h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+                            <View
+                              style={{
+                                width: `${Math.max(8, (src.newFollowers / maxCount) * 100)}%`,
+                                backgroundColor: barColor,
+                              }}
+                              className="h-full rounded-full"
+                            />
+                          </View>
                         </View>
-                        <View className="h-2 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
-                          <View
-                            style={{ width: `${Math.max(8, (src.newFollowers / maxCount) * 100)}%` }}
-                            className="h-full rounded-full bg-blue-500"
-                          />
-                        </View>
-                      </View>
-                    ));
+                      );
+                    });
                   })()
                 )}
               </View>
 
-              <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-4 gap-3">
-                <Text className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 gap-3">
+                <Text className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
                   Audience Activity by Day
                 </Text>
                 {(activityQuery.data?.byDayOfWeek ?? []).length === 0 ? (
-                  <Text className="text-xs text-zinc-500">No weekly follower activity yet.</Text>
+                  <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    No weekly follower activity yet.
+                  </Text>
                 ) : (
                   <DailyBarChart
                     title="Weekly Distribution"
@@ -739,7 +859,7 @@ export default function AnalyticsDashboardScreen() {
                       label: d.day.toUpperCase(),
                       value: d.activeFollowers,
                     }))}
-                    primaryColor="#10b981"
+                    primaryColor={shared.storyUnviewed}
                   />
                 )}
               </View>
@@ -752,9 +872,11 @@ export default function AnalyticsDashboardScreen() {
           hashtagsQuery.isLoading ? (
             <CardListSkeleton count={4} />
           ) : (hashtagsQuery.data?.hashtags ?? []).length === 0 ? (
-            <View className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-8 items-center gap-1.5">
-              <Hash size={22} color="#71717a" />
-              <Text className="text-xs text-zinc-500">No hashtagged posts in this period.</Text>
+            <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-8 items-center gap-1.5">
+              <Hash size={22} color={palette.onSurfaceVariant} />
+              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                No hashtagged posts in this period.
+              </Text>
             </View>
           ) : (
             <View className="gap-2.5">
@@ -762,39 +884,39 @@ export default function AnalyticsDashboardScreen() {
                 <Pressable
                   key={row.tag}
                   onPress={() => router.push(`/hashtag/${encodeURIComponent(row.tag)}` as never)}
-                  className="rounded-2xl bg-zinc-100/80 dark:bg-zinc-900 p-3.5 gap-1.5"
+                  className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 gap-1.5 active:opacity-80"
                 >
                   <View className="flex-row items-center justify-between">
-                    <Text className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                    <Text className="text-sm font-bold text-light-on-surface dark:text-dark-on-surface">
                       #{row.tag}
                     </Text>
-                    <View
-                      className={`rounded-full px-2.5 py-0.5 ${
-                        row.verdict === 'high'
-                          ? 'bg-emerald-500/15'
-                          : row.verdict === 'low'
-                            ? 'bg-red-500/15'
-                            : 'bg-zinc-200 dark:bg-zinc-800'
-                      }`}
-                    >
+                    <View className="rounded-full px-2.5 py-0.5 bg-light-surface-container dark:bg-dark-surface-container">
                       <Text
-                        className={`text-[10px] font-semibold capitalize ${
-                          row.verdict === 'high'
-                            ? 'text-emerald-500'
-                            : row.verdict === 'low'
-                              ? 'text-red-500'
-                              : 'text-zinc-500'
-                        }`}
+                        style={{
+                          color:
+                            row.verdict === 'high'
+                              ? shared.storyUnviewed
+                              : row.verdict === 'low'
+                                ? palette.secondary
+                                : palette.onSurfaceVariant,
+                        }}
+                        className="font-mono text-[11px] font-semibold capitalize"
                       >
                         {row.verdict}
                       </Text>
                     </View>
                   </View>
                   <View className="flex-row items-center justify-between">
-                    <Text className="text-[11px] text-zinc-500">{row.posts} posts</Text>
-                    <Text className="text-[11px] text-zinc-500">{row.impressions} impr</Text>
-                    <Text className="text-[11px] text-zinc-500">{row.reach} reach</Text>
-                    <Text className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100">
+                    <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {row.posts} posts
+                    </Text>
+                    <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {row.impressions} impr
+                    </Text>
+                    <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {row.reach} reach
+                    </Text>
+                    <Text className="font-mono text-[11px] font-semibold text-light-on-surface dark:text-dark-on-surface">
                       {(row.avgEngagementRate * 100).toFixed(1)}% eng
                     </Text>
                   </View>
