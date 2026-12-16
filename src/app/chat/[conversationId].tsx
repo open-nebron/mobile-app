@@ -1541,7 +1541,8 @@ export default function ChatRoomScreen() {
               }
               placeholderTextColor={palette.onSurfaceVariant}
               multiline
-              className="max-h-28 text-[15px] text-light-on-surface dark:text-dark-on-surface py-0"
+              textAlignVertical="top"
+              className="min-h-[56px] max-h-36 text-[15px] text-light-on-surface dark:text-dark-on-surface py-1"
             />
 
             {/* Tier 2: Utility & Send Row */}
