@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Tabs, usePathname, useRouter } from 'expo-router';
-import { Animated, useColorScheme, View } from 'react-native';
+import { Animated, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import { Compass, Film, Home, Layers, MessageSquare } from 'lucide-react-native';
 import { chatApi } from '@/lib/chat-api';
 import { computeTotalUnreadChats } from '@/lib/in-app-notifications';
+import { useAppTheme } from '@/lib/theme';
 import { useAuthStore } from '@/stores/auth-store';
 import { useChatPrefsStore } from '@/stores/chat-store';
 
@@ -19,13 +21,15 @@ function resolveTabIndex(pathname: string): number {
 }
 
 export default function TabsLayout() {
-  const isDark = useColorScheme() === 'dark';
-  const bg = isDark ? '#09090b' : '#ffffff';
+  const { palette, shared } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const bg = palette.surface;
   const pathname = usePathname();
   const router = useRouter();
   const translateX = useRef(new Animated.Value(0)).current;
   const currentIndex = resolveTabIndex(pathname);
   const currentIndexRef = useRef(currentIndex);
+  const isHomeTab = currentIndex === 0;
   const authStatus = useAuthStore((s) => s.status);
   const locallyUnreadConversationIds = useChatPrefsStore((s) => s.locallyUnreadConversationIds);
 
@@ -91,8 +95,38 @@ export default function TabsLayout() {
             mass: 0.8,
           }).start();
         }),
-    [router, translateX],
+    [router, translateX]
   );
+
+  const tabBarStyle = isHomeTab
+    ? {
+        position: 'absolute' as const,
+        bottom: Math.max(12, insets.bottom + 4),
+        left: 16,
+        right: 16,
+        height: 62,
+        paddingBottom: 6,
+        paddingTop: 6,
+        paddingHorizontal: 8,
+        borderRadius: 9999,
+        backgroundColor: palette.tabBarFloatingBg,
+        borderTopWidth: 1,
+        borderWidth: 1,
+        borderColor: palette.tabBarBorder,
+        elevation: 12,
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.28,
+        shadowRadius: 16,
+      }
+    : {
+        backgroundColor: bg,
+        borderTopWidth: 0,
+        elevation: 0,
+        height: 60,
+        paddingBottom: 6,
+        paddingTop: 6,
+      };
 
   return (
     <View style={{ flex: 1, backgroundColor: bg }}>
@@ -110,69 +144,62 @@ export default function TabsLayout() {
               animation: 'fade',
               sceneStyle: { backgroundColor: bg },
               tabBarHideOnKeyboard: true,
-              tabBarActiveTintColor: isDark ? '#f4f4f5' : '#18181b',
-              tabBarInactiveTintColor: '#71717a',
-              tabBarStyle: {
-                backgroundColor: bg,
-                borderTopWidth: 0,
-                elevation: 0,
-                height: 60,
-                paddingBottom: 6,
-                paddingTop: 6,
-              },
+              tabBarActiveTintColor: palette.primary,
+              tabBarInactiveTintColor: palette.onSurfaceVariant,
+              tabBarStyle,
               tabBarLabelStyle: {
                 fontSize: 11,
                 fontWeight: '600',
               },
             }}
           >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ color, size }) => <Home size={size} color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: 'Explore',
-          tabBarIcon: ({ color, size }) => <Compass size={size} color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="reels"
-        options={{
-          title: 'Reels',
-          tabBarIcon: ({ color, size }) => <Film size={size} color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="spaces"
-        options={{
-          title: 'Spaces',
-          tabBarIcon: ({ color, size }) => <Layers size={size} color={color} />,
-        }}
-      />
-          <Tabs.Screen
-            name="chat"
-            options={{
-              title: 'Messages',
-              tabBarBadge:
-                totalUnreadChats > 0
-                  ? totalUnreadChats > 99
-                    ? '99+'
-                    : totalUnreadChats
-                  : undefined,
-              tabBarBadgeStyle: {
-                backgroundColor: '#3b82f6',
-                color: '#ffffff',
-                fontSize: 10,
-                fontWeight: '700',
-              },
-              tabBarIcon: ({ color, size }) => <MessageSquare size={size} color={color} />,
-            }}
-          />
+            <Tabs.Screen
+              name="index"
+              options={{
+                title: 'Home',
+                tabBarIcon: ({ color, size }) => <Home size={size} color={color} />,
+              }}
+            />
+            <Tabs.Screen
+              name="explore"
+              options={{
+                title: 'Explore',
+                tabBarIcon: ({ color, size }) => <Compass size={size} color={color} />,
+              }}
+            />
+            <Tabs.Screen
+              name="reels"
+              options={{
+                title: 'Reels',
+                tabBarIcon: ({ color, size }) => <Film size={size} color={color} />,
+              }}
+            />
+            <Tabs.Screen
+              name="spaces"
+              options={{
+                title: 'Spaces',
+                tabBarIcon: ({ color, size }) => <Layers size={size} color={color} />,
+              }}
+            />
+            <Tabs.Screen
+              name="chat"
+              options={{
+                title: 'Messages',
+                tabBarBadge:
+                  totalUnreadChats > 0
+                    ? totalUnreadChats > 99
+                      ? '99+'
+                      : totalUnreadChats
+                    : undefined,
+                tabBarBadgeStyle: {
+                  backgroundColor: shared.infoBlue,
+                  color: shared.onInfoBlue,
+                  fontSize: 10,
+                  fontWeight: '700',
+                },
+                tabBarIcon: ({ color, size }) => <MessageSquare size={size} color={color} />,
+              }}
+            />
           </Tabs>
         </Animated.View>
       </GestureDetector>
