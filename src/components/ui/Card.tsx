@@ -8,7 +8,7 @@ export function Card({
 }: ViewProps & { className?: string }) {
   return (
     <View
-      className={`rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 ${className}`}
+      className={`rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 ${className}`}
       {...props}
     >
       {children}
@@ -23,16 +23,22 @@ export function Badge({
   label: string;
   variant?: 'neutral' | 'success' | 'warning' | 'destructive';
 }) {
-  const styles = {
-    neutral: 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300',
-    success: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-    warning: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
-    destructive: 'bg-red-500/15 text-red-600 dark:text-red-400',
+  const containerStyles = {
+    neutral: 'bg-light-surface-container dark:bg-dark-surface-container',
+    success: 'bg-light-primary-container/70 dark:bg-emerald-500/15',
+    warning: 'bg-light-secondary-container/70 dark:bg-dark-secondary-container/70',
+    destructive: 'bg-light-error-container/70 dark:bg-dark-error-container/70',
+  };
+  const textStyles = {
+    neutral: 'text-light-on-surface-variant dark:text-dark-on-surface-variant',
+    success: 'text-light-on-primary-container dark:text-story-unviewed',
+    warning: 'text-light-on-secondary-container dark:text-dark-on-secondary-container',
+    destructive: 'text-light-on-error-container dark:text-dark-error',
   };
 
   return (
-    <View className={`px-2 py-0.5 rounded-full self-start ${styles[variant].split(' ').slice(0, 2).join(' ')}`}>
-      <Text className={`text-[11px] font-medium ${styles[variant]}`}>{label}</Text>
+    <View className={`px-2.5 py-0.5 rounded-full self-start ${containerStyles[variant]}`}>
+      <Text className={`text-[11px] font-semibold ${textStyles[variant]}`}>{label}</Text>
     </View>
   );
 }
