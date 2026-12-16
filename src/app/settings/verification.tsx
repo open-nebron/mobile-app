@@ -10,11 +10,11 @@ import {
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { ArrowLeft, BadgeCheck, CheckCircle2, Clock, XCircle } from 'lucide-react-native';
+import { ArrowLeft, BadgeCheck, Clock, XCircle } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
-import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { profileApi } from '@/lib/profile-api';
+import { useAppTheme } from '@/lib/theme';
 import type { VerificationCategory } from '@/types';
 
 const CATEGORIES: Array<{ value: VerificationCategory; label: string }> = [
@@ -27,6 +27,7 @@ const CATEGORIES: Array<{ value: VerificationCategory; label: string }> = [
 ];
 
 export default function VerificationSettingsScreen() {
+  const { palette, shared } = useAppTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -74,140 +75,189 @@ export default function VerificationSettingsScreen() {
   const canSubmit = trimmedLen >= 100 && trimmedLen <= 1000 && !submitMutation.isPending;
 
   return (
-    <Screen keyboardAvoiding edges={['top', 'bottom']}>
-      <View className="flex-row items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
-        <Pressable onPress={() => router.back()} className="p-1">
-          <ArrowLeft size={20} color="#71717a" />
+    <Screen keyboardAvoiding edges={['top', 'bottom']} className="bg-light-surface dark:bg-dark-surface">
+      {/* TOP BAR */}
+      <View className="flex-row items-center gap-2.5 px-4 py-2.5 bg-light-surface dark:bg-dark-surface">
+        <Pressable
+          onPress={() => router.back()}
+          className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center"
+          accessibilityLabel="Back to Settings"
+        >
+          <ArrowLeft size={18} color={palette.onSurface} />
         </Pressable>
-        <Text className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Verification</Text>
+        <Text className="text-lg font-bold text-light-on-surface dark:text-dark-on-surface">
+          Verification
+        </Text>
       </View>
 
       <ScrollView
-        className="flex-1 px-4 pt-4"
-        contentContainerStyle={{ paddingBottom: 40 }}
+        className="flex-1 px-4 pt-2"
+        contentContainerStyle={{ paddingBottom: 44 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
         {statusQuery.isLoading ? (
-          <ActivityIndicator className="my-12" />
+          <ActivityIndicator className="my-12" color={palette.primary} />
         ) : status?.verified ? (
-          <View className="rounded-2xl border border-blue-500/30 bg-blue-500/10 p-5 gap-2">
-            <View className="flex-row items-center gap-2">
-              <CheckCircle2 size={20} color="#3b82f6" />
-              <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-                Verified Account
-              </Text>
-              <BadgeCheck size={16} color="#3b82f6" />
+          <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex-row items-center justify-between gap-3">
+            <View className="flex-row items-center gap-3 flex-1 min-w-0">
+              <View
+                style={{ backgroundColor: `${shared.infoBlue}26` }}
+                className="w-11 h-11 rounded-full items-center justify-center"
+              >
+                <BadgeCheck size={22} color={shared.infoBlue} />
+              </View>
+              <View className="flex-1 min-w-0">
+                <Text className="text-[15px] font-semibold text-light-on-surface dark:text-dark-on-surface">
+                  Verified Account
+                </Text>
+                <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                  {status.category || 'Creator'}
+                  {status.verifiedAt
+                    ? ` · Verified ${format(new Date(status.verifiedAt), 'MMM d, yyyy')}`
+                    : ''}
+                </Text>
+              </View>
             </View>
-            <Text className="text-xs text-zinc-600 dark:text-zinc-300">
-              Category: {status.category || 'Creator'}
-              {status.verifiedAt
-                ? ` · Since ${format(new Date(status.verifiedAt), 'MMM d, yyyy')}`
-                : ''}
-            </Text>
+            <View className="px-2.5 py-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container">
+              <Text
+                style={{ color: shared.storyUnviewed }}
+                className="text-xs font-mono font-medium"
+              >
+                Active
+              </Text>
+            </View>
           </View>
         ) : status?.pendingRequest ? (
-          <View className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 gap-3">
+          <View className="rounded-lg bg-light-secondary-container/40 dark:bg-dark-secondary-container/35 p-4 gap-3">
             <View className="flex-row items-center gap-2">
-              <Clock size={18} color="#f59e0b" />
-              <Text className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+              <Clock size={18} color={palette.secondary} />
+              <Text className="text-base font-bold text-light-on-surface dark:text-dark-on-surface">
                 Application Pending Review
               </Text>
             </View>
-            <Text className="text-xs text-zinc-600 dark:text-zinc-300">
+            <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Submitted as {status.pendingRequest.category} on{' '}
               {format(new Date(status.pendingRequest.createdAt), 'MMM d, yyyy')}.
             </Text>
-            <Button
-              variant="outline"
-              size="sm"
-              title={cancelMutation.isPending ? 'Cancelling...' : 'Withdraw Application'}
+            <Pressable
               disabled={cancelMutation.isPending}
               onPress={() => cancelMutation.mutate()}
-            />
+              className="w-full py-2.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high items-center active:opacity-80"
+            >
+              <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                {cancelMutation.isPending ? 'Cancelling...' : 'Withdraw Application'}
+              </Text>
+            </Pressable>
           </View>
         ) : (
           <View className="gap-4">
             {status?.lastRejection ? (
-              <View className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 gap-1">
+              <View className="rounded-lg bg-light-error-container/50 dark:bg-dark-error-container/40 p-4 gap-1">
                 <View className="flex-row items-center gap-2">
-                  <XCircle size={16} color="#ef4444" />
-                  <Text className="text-sm font-bold text-red-500">Previous Request Declined</Text>
+                  <XCircle size={16} color={palette.error} />
+                  <Text className="text-sm font-bold text-light-on-error-container dark:text-dark-on-error-container">
+                    Previous Request Declined
+                  </Text>
                 </View>
-                <Text className="text-xs text-zinc-700 dark:text-zinc-300">
+                <Text className="text-xs text-light-on-error-container dark:text-dark-on-error-container">
                   {status.lastRejection.reason}
                 </Text>
               </View>
             ) : null}
 
-            <View className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 gap-4">
-              <Text className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                Category
+            <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 gap-4">
+              <Text className="text-[15px] font-bold text-light-on-surface dark:text-dark-on-surface">
+                Verification Application
               </Text>
-              <View className="flex-row flex-wrap gap-2">
-                {CATEGORIES.map((c) => {
-                  const selected = category === c.value;
-                  return (
-                    <Pressable
-                      key={c.value}
-                      onPress={() => setCategory(c.value)}
-                      className={`rounded-full border px-3 py-1.5 ${
-                        selected
-                          ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-900 dark:bg-zinc-100'
-                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950'
-                      }`}
-                    >
-                      <Text
-                        className={`text-xs font-semibold ${
+
+              <View className="gap-1.5">
+                <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Category
+                </Text>
+                <View className="flex-row flex-wrap gap-1.5">
+                  {CATEGORIES.map((c) => {
+                    const selected = category === c.value;
+                    return (
+                      <Pressable
+                        key={c.value}
+                        onPress={() => setCategory(c.value)}
+                        className={`rounded-full px-3 py-1.5 ${
                           selected
-                            ? 'text-white dark:text-zinc-950'
-                            : 'text-zinc-600 dark:text-zinc-400'
+                            ? 'bg-light-primary dark:bg-dark-primary'
+                            : 'bg-light-surface-container dark:bg-dark-surface-container'
                         }`}
                       >
-                        {c.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                        <Text
+                          className={`text-xs font-semibold ${
+                            selected
+                              ? 'text-light-on-primary dark:text-dark-on-primary'
+                              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                          }`}
+                        >
+                          {c.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </View>
 
-              <View>
-                <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-                  Why should your account be verified? ({trimmedLen}/100 min)
-                </Text>
+              <View className="gap-1.5">
+                <View className="flex-row items-center justify-between">
+                  <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Reason (100–1000 chars)
+                  </Text>
+                  <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {trimmedLen} / 1000
+                  </Text>
+                </View>
                 <TextInput
                   value={reason}
                   onChangeText={setReason}
                   multiline
                   textAlignVertical="top"
                   maxLength={1000}
-                  placeholder="Describe your public presence, notable work, or official organization (at least 100 characters)..."
-                  placeholderTextColor="#71717a"
-                  className="min-h-[120px] rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
+                  placeholder="Describe your public presence, notable works, or community role..."
+                  placeholderTextColor={palette.onSurfaceVariant}
+                  className="min-h-[112px] rounded-lg bg-light-surface-container dark:bg-dark-surface-container px-3.5 py-3 text-xs text-light-on-surface dark:text-dark-on-surface"
                 />
               </View>
 
-              <View>
-                <Text className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-                  Supporting Link (Optional)
+              <View className="gap-1.5">
+                <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Document URL (Optional)
                 </Text>
                 <TextInput
                   value={documentUrl}
                   onChangeText={setDocumentUrl}
                   autoCapitalize="none"
                   autoCorrect={false}
-                  placeholder="https://official-site.com/..."
-                  placeholderTextColor="#71717a"
-                  className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100"
+                  placeholder="https://..."
+                  placeholderTextColor={palette.onSurfaceVariant}
+                  className="rounded-lg bg-light-surface-container dark:bg-dark-surface-container px-3.5 py-2.5 text-xs text-light-on-surface dark:text-dark-on-surface"
                 />
               </View>
 
-              <Button
-                title={submitMutation.isPending ? 'Submitting...' : 'Submit Application'}
+              <Pressable
                 disabled={!canSubmit}
-                loading={submitMutation.isPending}
                 onPress={() => submitMutation.mutate()}
-              />
+                className={`w-full py-2.5 rounded-full items-center ${
+                  canSubmit
+                    ? 'bg-light-primary dark:bg-dark-primary active:opacity-85'
+                    : 'bg-light-surface-container-high dark:bg-dark-surface-container-high opacity-60'
+                }`}
+              >
+                <Text
+                  className={`text-xs font-semibold ${
+                    canSubmit
+                      ? 'text-light-on-primary dark:text-dark-on-primary'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                  }`}
+                >
+                  {submitMutation.isPending ? 'Submitting...' : 'Submit Application'}
+                </Text>
+              </Pressable>
             </View>
           </View>
         )}
