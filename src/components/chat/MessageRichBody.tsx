@@ -6,23 +6,19 @@ import { getLocalCachedMediaUri, registerMobileMediaKey } from '@/lib/chat-media
 import {
   Bot,
   ChevronDown,
-  ChevronRight,
   ExternalLink,
   EyeOff,
   FileText,
-  Film,
   Hash,
-  Layers,
   LogOut,
   MapPin,
-  PhoneCall,
+  Phone,
   Pin,
-  Radio,
+  Play,
   Shield,
-  Sticker,
-  User,
   UserMinus,
   UserPlus,
+  Video,
   X,
 } from 'lucide-react-native';
 import { useToast } from '@/components/ui/Toast';
@@ -42,6 +38,11 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { MediaViewer } from './MediaViewer';
 import { AudioPlayer } from './AudioPlayer';
+import { NebronRichLinkCard } from './NebronRichLinkCard';
+import { ReelThumbnailPreview } from '@/components/reels/ReelThumbnailPreview';
+import { useAppTheme } from '@/lib/theme';
+import { formatCallDuration } from '@/lib/voice-api';
+import { useCallStore } from '@/stores/call-store';
 
 function extractMobileFilename(fileKey: string): string {
   const parts = fileKey.split('/');
@@ -68,6 +69,7 @@ import type { ChatMessage, StickerMessagePayload } from '@/types/chat';
 interface Props {
   message: ChatMessage;
   isSelf: boolean;
+  peerId?: string | null;
   highlightQuery?: string;
   onStickerPress?: (sticker: StickerMessagePayload) => void;
   onStickerLongPress?: (sticker: StickerMessagePayload) => void;
@@ -212,12 +214,17 @@ function MobileCachedMediaAttachment({ message }: { message: ChatMessage }) {
       <>
         <Pressable
           onPress={() => setViewerOpen(true)}
-          className="flex-row items-center gap-2 rounded-xl bg-zinc-200/70 dark:bg-zinc-800 px-3 py-2.5 mb-1"
+          className="w-64 h-40 rounded-xl overflow-hidden bg-dark-surface-container-lowest mb-1 active:opacity-90"
         >
-          <Film size={18} color="#3b82f6" />
-          <Text className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
-            Play Video
-          </Text>
+          <ReelThumbnailPreview videoUrl={localUri} iconSize={26} />
+          <View className="absolute inset-0 bg-black/30 items-center justify-center">
+            <View className="w-11 h-11 rounded-full bg-black/70 items-center justify-center">
+              <Play size={20} color="#ffffff" fill="#ffffff" />
+            </View>
+          </View>
+          <View className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/75">
+            <Text className="font-mono text-[11px] text-white">Video</Text>
+          </View>
         </Pressable>
         <MediaViewer
           visible={viewerOpen}
@@ -288,6 +295,7 @@ function MobileCachedMediaAttachment({ message }: { message: ChatMessage }) {
 export function MessageRichBody({
   message,
   isSelf,
+  peerId,
   highlightQuery,
   onStickerPress,
   onStickerLongPress,
@@ -296,6 +304,7 @@ export function MessageRichBody({
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const { palette, shared } = useAppTheme();
   const serverConfig = useServerStore((s) => s.config);
   const [busyCustomId, setBusyCustomId] = React.useState<string | null>(null);
   const [activeSelect, setActiveSelect] = React.useState<BotSelectComponent | null>(null);
@@ -393,23 +402,87 @@ export function MessageRichBody({
   }
 
   if (message.kind === 'call_invite') {
-    let label = 'Voice / Video Call';
+    let mode: 'audio' | 'video' = 'audio';
+    let statusText = 'Voice Call Invite';
+    let isMissed = false;
+    let targetPeerId = peerId || (!isSelf ? message.senderId : undefined);
     try {
-      const parsed = JSON.parse(message.body) as { mode?: string; status?: string };
-      label = parsed.mode === 'video' ? 'Video Call Invite' : 'Voice Call Invite';
+      const parsed = JSON.parse(message.body) as {
+        mode?: string;
+        status?: string;
+        durationSeconds?: number;
+        callerId?: string;
+        calleeId?: string;
+      };
+      mode = parsed.mode === 'video' ? 'video' : 'audio';
+      if (!targetPeerId) {
+        targetPeerId = isSelf ? parsed.calleeId : parsed.callerId;
+      }
+      if (parsed.status === 'missed' || parsed.status === 'timed_out') {
+        isMissed = true;
+        statusText = 'Missed';
+      } else if (typeof parsed.durationSeconds === 'number' && parsed.durationSeconds > 0) {
+        statusText = `Ended · ${formatCallDuration(parsed.durationSeconds)}`;
+      } else if (parsed.status === 'ended') {
+        statusText = 'Ended';
+      } else {
+        statusText = mode === 'video' ? 'Video Call Invite' : 'Voice Call Invite';
+      }
     } catch {
       // keep default
     }
+
+    const handleCallBack = async () => {
+      if (!targetPeerId) {
+        showToast('Call Unavailable', 'Open a 1:1 chat to call back.', 'error');
+        return;
+      }
+      try {
+        await useCallStore.getState().startDirectCall(targetPeerId, mode);
+      } catch (err) {
+        showToast(
+          'Call Failed',
+          err instanceof Error ? err.message : 'Could not start call.',
+          'error'
+        );
+      }
+    };
+
     return (
-      <View className="flex-row items-center gap-2 py-0.5">
-        <PhoneCall size={15} color={isSelf ? '#10b981' : '#34d399'} />
-        <Text
-          className={`text-sm font-medium ${
-            isSelf ? 'text-white dark:text-zinc-950' : 'text-zinc-900 dark:text-zinc-100'
-          }`}
+      <View className="w-72 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2.5 flex-row items-center justify-between gap-3">
+        <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+          <View className="w-9 h-9 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center">
+            {mode === 'video' ? (
+              <Video size={17} color={isMissed ? palette.error : shared.storyUnviewed} />
+            ) : (
+              <Phone size={17} color={isMissed ? palette.error : shared.storyUnviewed} />
+            )}
+          </View>
+          <View className="flex-1 min-w-0">
+            <Text className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+              {mode === 'video' ? 'Video Call' : 'Voice Call'}
+            </Text>
+            <Text
+              style={isMissed ? { color: palette.error } : undefined}
+              className={`font-mono text-xs mt-0.5 ${
+                isMissed
+                  ? ''
+                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+              }`}
+              numberOfLines={1}
+            >
+              {statusText}
+            </Text>
+          </View>
+        </View>
+        <Pressable
+          onPress={() => void handleCallBack()}
+          className="px-3 py-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high active:opacity-80"
         >
-          {label}
-        </Text>
+          <Text style={{ color: shared.storyUnviewed }} className="text-xs font-semibold">
+            Call Back
+          </Text>
+        </Pressable>
       </View>
     );
   }
@@ -895,52 +968,9 @@ export function MessageRichBody({
         });
       })}
 
-      {detectedNebronLinks.map((link) => {
-        const CardIcon =
-          link.kind === 'reel'
-            ? Film
-            : link.kind === 'space_invite'
-              ? Layers
-              : link.kind === 'profile'
-                ? User
-                : link.kind === 'live'
-                  ? Radio
-                  : link.kind === 'sticker_pack'
-                    ? Sticker
-                    : FileText;
-        const iconColor =
-          link.kind === 'space_invite'
-            ? '#10b981'
-            : link.kind === 'live'
-              ? '#ef4444'
-              : '#3b82f6';
-        return (
-          <Pressable
-            key={link.route}
-            onPress={() => router.push(link.route as never)}
-            className="mt-1 rounded-xl border border-zinc-300/40 dark:border-zinc-700/60 bg-black/10 dark:bg-black/25 px-3 py-2.5 flex-row items-center gap-2.5 min-w-[205px]"
-          >
-            <View className="w-8 h-8 rounded-lg bg-black/15 dark:bg-white/10 items-center justify-center">
-              <CardIcon size={16} color={iconColor} />
-            </View>
-            <View className="flex-1 min-w-0">
-              <Text
-                className={`text-xs font-semibold ${baseColor}`}
-                numberOfLines={1}
-              >
-                {link.label}
-              </Text>
-              <Text
-                className={`text-[11px] font-medium ${linkColor}`}
-                numberOfLines={1}
-              >
-                {link.cta}
-              </Text>
-            </View>
-            <ChevronRight size={15} color="#71717a" />
-          </Pressable>
-        );
-      })}
+      {detectedNebronLinks.map((link) => (
+        <NebronRichLinkCard key={link.route} link={link} messageBody={message.body} />
+      ))}
     </View>
   );
 }

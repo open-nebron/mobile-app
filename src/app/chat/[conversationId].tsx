@@ -1349,6 +1349,7 @@ export default function ChatRoomScreen() {
                           <MessageRichBody
                             message={item}
                             isSelf={false}
+                            peerId={isDirect ? peerUserId : undefined}
                             highlightQuery={threadSearchOpen ? threadQuery : undefined}
                             onStickerPress={(st) => setStickerHold({ sticker: st, message: item })}
                             onStickerLongPress={() => openHoldForMessage(item)}
