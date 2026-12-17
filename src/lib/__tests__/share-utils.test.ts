@@ -84,6 +84,12 @@ describe('share-utils', () => {
     expect(buildShareLink({ kind: 'live', streamId: 'l1', title: 'QA' }, gatewayConfig)).toBe(
       'https://demo-tunnel.trycloudflare.com/live/l1'
     );
+    expect(
+      buildShareLink(
+        { kind: 'sticker_pack', packId: 'pk1', packName: 'Vibes', shareCode: 'sh_123' },
+        gatewayConfig
+      )
+    ).toBe('https://demo-tunnel.trycloudflare.com/stickers/pack/sh_123');
   });
 
   it('formats in-app chat share messages cleanly with optional note and canonical link', () => {
@@ -145,6 +151,13 @@ describe('share-utils', () => {
     expect(parseNebronLink('https://demo-tunnel.trycloudflare.com/live/s12')).toMatchObject({
       kind: 'live',
       route: '/live',
+    });
+    expect(
+      parseNebronLink('https://demo-tunnel.trycloudflare.com/stickers/pack/sh_123')
+    ).toMatchObject({
+      kind: 'sticker_pack',
+      id: 'sh_123',
+      route: '/stickers/pack/sh_123',
     });
     expect(parseNebronLink('https://google.com/search?q=nebron')).toBeNull();
   });

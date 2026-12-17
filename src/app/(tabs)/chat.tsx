@@ -134,9 +134,6 @@ function ConversationListRow({
             {verified && <BadgeCheck size={14} color={shared.infoBlue} />}
             {isPinned && <Pin size={11} color={palette.onSurfaceVariant} />}
             {isMuted && <BellOff size={11} color={palette.onSurfaceVariant} />}
-            {item.lastMessage?.encrypted && (
-              <Lock size={11} color={palette.onSurfaceVariant} />
-            )}
           </View>
           {Boolean(timeLabel) && (
             <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">

@@ -5,12 +5,15 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Hash, Megaphone, Volume2 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Button } from '@/components/ui/Button';
+import { useToast } from '@/components/ui/Toast';
 import { spacesApi } from '@/lib/spaces-api';
+import { useCallStore } from '@/stores/call-store';
 import type { SpaceChannel } from '@/types';
 
 export default function SpaceEntryScreen() {
   const { spaceId } = useLocalSearchParams<{ spaceId: string }>();
   const router = useRouter();
+  const { showToast } = useToast();
 
   const detailQuery = useQuery({
     queryKey: ['space', spaceId],
@@ -34,7 +37,27 @@ export default function SpaceEntryScreen() {
     const Icon = item.kind === 'voice' ? Volume2 : item.kind === 'announcement' ? Megaphone : Hash;
     return (
       <Pressable
-        onPress={() => router.replace(`/spaces/${spaceId}/channels/${item.id}`)}
+        onPress={() => {
+          if (item.kind === 'voice' && spaceId) {
+            void useCallStore
+              .getState()
+              .joinSpaceVoice({
+                spaceId,
+                spaceName: detailQuery.data?.space.name || 'Space',
+                channelId: item.id,
+                channelName: item.name,
+              })
+              .catch((err: Error) => {
+                showToast(
+                  'Voice Unavailable',
+                  err.message || 'Could not join voice channel.',
+                  'error'
+                );
+              });
+            return;
+          }
+          router.replace(`/spaces/${spaceId}/channels/${item.id}`);
+        }}
         className="mx-4 mb-2 flex-row items-center gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 py-3"
       >
         <Icon size={18} color="#71717a" />

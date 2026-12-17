@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MessageSquare, X } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { getWsClient } from '@/hooks/useWs';
+import { useProfile } from '@/hooks/useProfile';
 import { getPublicBotProfile } from '@/lib/bot-interactions-api';
 import { profileApi } from '@/lib/profile-api';
 import {
@@ -24,13 +25,34 @@ interface ToastState {
   snippet: string;
 }
 
+function extractSubFromJwt(token: string | null | undefined): string | undefined {
+  if (!token) return undefined;
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return undefined;
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+    const json = typeof atob === 'function' ? atob(b64 + pad) : '';
+    if (!json) return undefined;
+    const parsed = JSON.parse(json) as { sub?: unknown; userId?: unknown };
+    if (typeof parsed.sub === 'string' && parsed.sub) return parsed.sub;
+    if (typeof parsed.userId === 'string' && parsed.userId) return parsed.userId;
+  } catch {
+    // Ignore malformed JWT
+  }
+  return undefined;
+}
+
 export function InAppMessageBanner() {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
-  const currentUserId = useAuthStore((s) => s.user?.userId);
+  const authUserId = useAuthStore((s) => s.user?.userId);
+  const accessToken = useAuthStore((s) => s.accessToken);
   const authStatus = useAuthStore((s) => s.status);
+  const { data: myProfile } = useProfile();
+  const currentUserId = authUserId || myProfile?.userId || extractSubFromJwt(accessToken);
 
   const [banner, setBanner] = React.useState<ToastState | null>(null);
   const pathnameRef = React.useRef(pathname);

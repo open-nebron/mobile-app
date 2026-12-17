@@ -5,6 +5,7 @@ import {
   extractFirstUrl,
   extractGroupInviteCode,
   formatConversationSnippet,
+  formatMessagePreview,
   parseLocationMessageBody,
   parseStickerMessageBody,
   replaceEmojiShortcodes,
@@ -165,6 +166,11 @@ describe('chatApi & MobileWsClient', () => {
       { id: 'c3', kind: 'group', unreadCount: 2, lastMessage: null, lastMessageAt: '2026-12-01T08:00:00Z' },
     ];
     expect(formatConversationSnippet(convs[1])).toBe('[Sticker]');
+    expect(
+      formatMessagePreview(
+        JSON.stringify({ stickerId: 's1', fileUrl: '/nebron-media/s1.webp', name: 'partycat' })
+      )
+    ).toBe('[Sticker] :partycat:');
     const sorted = sortConversations(convs, ['c2'], []);
     expect(sorted.map((c) => c.id)).toEqual(['c3', 'c2', 'c1']);
   });

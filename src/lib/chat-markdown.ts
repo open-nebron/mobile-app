@@ -119,6 +119,15 @@ export function parseLocationMessageBody(body: string | null | undefined): Locat
   }
 }
 
+export function formatMessagePreview(body: string | null | undefined): string {
+  if (!body) return '';
+  const sticker = parseStickerMessageBody(body);
+  if (sticker) return `[Sticker] :${sticker.name}:`;
+  const loc = parseLocationMessageBody(body);
+  if (loc) return loc.label ? `[Location] ${loc.label}` : '[Location]';
+  return stripChatMarkdown(body) || body;
+}
+
 export function formatConversationSnippet(conv: Conversation): string {
   const raw = conv.lastMessage;
   if (!raw) return 'No messages yet';

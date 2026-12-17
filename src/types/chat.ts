@@ -241,14 +241,40 @@ export interface StickerPack {
   ownerType: 'user' | 'space';
   spaceId: string | null;
   name: string;
+  description?: string;
   coverStickerKey: string;
   coverStickerUrl: string;
   isPublic: boolean;
+  shareCode?: string | null;
   usageCount: number;
+  installCount?: number;
+  isSaved?: boolean;
+  isOwner?: boolean;
   stickerCount?: number;
   stickers?: StickerItem[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface StickerInspectInfo {
+  sticker: StickerItem;
+  pack: StickerPack;
+  canUse: boolean;
+  canSavePack: boolean;
+  canSharePack: boolean;
+  isOwner: boolean;
+  isSaved: boolean;
+  isFavorited: boolean;
+}
+
+export interface FavoriteStickerEntry {
+  sticker: StickerItem;
+  pack: {
+    id: string;
+    name: string;
+    isPublic: boolean;
+    shareCode: string | null;
+  };
 }
 
 export interface StickerMessagePayload {

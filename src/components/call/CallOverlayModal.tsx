@@ -1,15 +1,18 @@
 import * as React from 'react';
 import {
+  AppState,
   Modal,
+  NativeModules,
   PermissionsAndroid,
   Platform,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AndroidAudioTypePresets,
   AudioSession,
@@ -18,26 +21,39 @@ import {
   isTrackReference,
   useLocalParticipant,
   useParticipants,
+  useRoomContext,
   useTracks,
   type TrackReference,
 } from '@livekit/react-native';
-import { Track } from 'livekit-client';
+import {
+  ConnectionQuality,
+  ConnectionState,
+  DisconnectReason,
+  RoomEvent,
+  Track,
+} from 'livekit-client';
 import {
   AudioLines,
   BadgeCheck,
   ChevronDown,
+  Eye,
   Hand,
+  HeadphoneOff,
+  Headphones,
   MessageSquare,
   Mic,
   MicOff,
+  Monitor,
+  MonitorOff,
   Phone,
   PhoneOff,
+  PinOff,
   SwitchCamera,
   UserPlus,
   Video,
   VideoOff,
   Volume2,
-  VolumeX,
+  Wifi,
 } from 'lucide-react-native';
 import { Avatar } from '@/components/ui/Avatar';
 import { Screen } from '@/components/ui/Screen';
@@ -50,6 +66,34 @@ import { useAppTheme } from '@/lib/theme';
 import type { ShareTarget } from '@/lib/share-utils';
 import { formatCallDuration } from '@/lib/voice-api';
 import { useCallStore } from '@/stores/call-store';
+
+const VoiceKeepAliveNative = NativeModules.VoiceKeepAlive as
+  | { start?: (title: string, body: string) => void; stop?: () => void }
+  | undefined;
+
+const TRANSIENT_RECONNECT_DELAYS_MS = [0, 2000, 4000, 7000, 10_000] as const;
+
+const LIVEKIT_ROOM_OPTIONS = {
+  adaptiveStream: true,
+  dynacast: true,
+  disconnectOnPageLeave: false,
+} as const;
+
+const LIVEKIT_CONNECT_OPTIONS = {
+  autoSubscribe: true,
+  maxRetries: 5,
+  peerConnectionTimeout: 20_000,
+  websocketTimeout: 20_000,
+} as const;
+
+async function ensureNotificationPermission(): Promise<void> {
+  if (Platform.OS !== 'android' || Platform.Version < 33) return;
+  try {
+    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+  } catch {
+    // Non-fatal; foreground notification may still appear or fail silently on OEMs
+  }
+}
 
 async function ensureMediaPermissions(needCamera: boolean): Promise<boolean> {
   if (Platform.OS !== 'android') return true;
@@ -81,20 +125,41 @@ function useElapsedSeconds(startedAt?: string | null, active = false): number {
   return elapsed;
 }
 
+function hasHandRaised(metadata?: string | null): boolean {
+  if (!metadata) return false;
+  try {
+    return Boolean((JSON.parse(metadata) as { handRaised?: unknown }).handRaised);
+  } catch {
+    return false;
+  }
+}
+
 function ParticipantTile({
   identity,
   fallbackName,
   isLocal,
   isSpeaking,
   isMicEnabled,
+  isDeafened,
+  isScreenSharing,
+  handRaised,
+  cameraTrack,
+  facingMode = 'user',
   badgeLabel,
+  onPressVideo,
 }: {
   identity: string;
   fallbackName?: string;
   isLocal: boolean;
   isSpeaking: boolean;
   isMicEnabled: boolean;
+  isDeafened?: boolean;
+  isScreenSharing?: boolean;
+  handRaised?: boolean;
+  cameraTrack?: TrackReference;
+  facingMode?: 'user' | 'environment';
   badgeLabel?: string;
+  onPressVideo?: () => void;
 }) {
   const { palette, shared } = useAppTheme();
   const { data: myProfile } = useProfile();
@@ -108,16 +173,68 @@ function ParticipantTile({
   const avatarUri = isLocal ? myProfile?.avatarUrl : userQuery.data?.avatarUrl;
   const rawName = isLocal
     ? 'You'
-    : userQuery.data?.username
-      ? `@${userQuery.data.username}`
-      : userQuery.data?.name || fallbackName || 'Member';
-  const statusText = !isMicEnabled
-    ? 'Muted'
-    : isSpeaking
-      ? 'Speaking'
-      : isLocal
-        ? 'Live'
-        : badgeLabel || 'In Voice';
+    : userQuery.data?.name ||
+      (userQuery.data?.username ? `@${userQuery.data.username}` : fallbackName || 'Member');
+  const statusText = isDeafened
+    ? 'Deafened'
+    : !isMicEnabled
+      ? 'Muted'
+      : isSpeaking
+        ? 'Speaking'
+        : isLocal
+          ? 'Live'
+          : badgeLabel || 'In Voice';
+
+  if (cameraTrack) {
+    return (
+      <Pressable
+        onPress={onPressVideo}
+        style={[
+          { height: 230 },
+          isSpeaking
+            ? { borderWidth: 2, borderColor: shared.storyUnviewed }
+            : undefined,
+        ]}
+        className="w-[48.5%] rounded-xl overflow-hidden bg-zinc-900 relative"
+      >
+        <VideoTrack
+          trackRef={cameraTrack}
+          style={StyleSheet.absoluteFill}
+          objectFit="cover"
+          mirror={isLocal && facingMode === 'user'}
+          zOrder={0}
+        />
+        {handRaised || isScreenSharing ? (
+          <View className="absolute top-2 right-2 flex-row items-center gap-1">
+            {isScreenSharing ? (
+              <View className="h-6 px-2 rounded-full bg-emerald-600/90 flex-row items-center gap-1">
+                <Monitor size={11} color="#ffffff" />
+                <Text className="text-[10px] font-semibold text-white">Live</Text>
+              </View>
+            ) : null}
+            {handRaised ? (
+              <View className="w-6 h-6 rounded-full bg-amber-500/90 items-center justify-center">
+                <Hand size={12} color="#ffffff" />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        <View className="absolute bottom-2 left-2 right-2 flex-row items-center justify-between gap-1.5 rounded-lg bg-black/70 px-2.5 py-1.5">
+          <Text className="text-[11px] font-semibold text-white flex-1" numberOfLines={1}>
+            {rawName}
+          </Text>
+          <View className="flex-row items-center gap-1">
+            {isDeafened ? <HeadphoneOff size={11} color="#f87171" /> : null}
+            {!isMicEnabled ? (
+              <MicOff size={11} color="#f87171" />
+            ) : (
+              <Mic size={11} color={isSpeaking ? shared.storyUnviewed : '#e4e4e7'} />
+            )}
+          </View>
+        </View>
+      </Pressable>
+    );
+  }
 
   return (
     <View
@@ -126,8 +243,23 @@ function ParticipantTile({
           ? { borderWidth: 2, borderColor: shared.storyUnviewed }
           : undefined
       }
-      className="w-[48.5%] rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 items-center justify-center gap-2.5"
+      className="w-[48.5%] rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 items-center justify-center gap-2.5 relative"
     >
+      {handRaised || isScreenSharing ? (
+        <View className="absolute top-2 right-2 flex-row items-center gap-1">
+          {isScreenSharing ? (
+            <View className="h-5 px-1.5 rounded-full bg-emerald-500/20 flex-row items-center gap-1">
+              <Monitor size={10} color="#10b981" />
+              <Text className="text-[10px] font-semibold text-emerald-500">Screen</Text>
+            </View>
+          ) : null}
+          {handRaised ? (
+            <View className="w-6 h-6 rounded-full bg-amber-500/20 items-center justify-center">
+              <Hand size={12} color="#f59e0b" />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       <View className="relative">
         <Avatar uri={avatarUri} name={rawName} size="lg" />
         <View
@@ -142,8 +274,10 @@ function ParticipantTile({
               : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest'
           }`}
         >
-          {!isMicEnabled ? (
-            <MicOff size={12} color={palette.onSurface} />
+          {isDeafened ? (
+            <HeadphoneOff size={12} color="#ef4444" />
+          ) : !isMicEnabled ? (
+            <MicOff size={12} color="#ef4444" />
           ) : (
             <Mic
               size={12}
@@ -161,11 +295,12 @@ function ParticipantTile({
         </Text>
         <Text
           style={{
-            color: !isMicEnabled
-              ? palette.onSurfaceVariant
-              : isSpeaking || isLocal
-                ? shared.storyUnviewed
-                : palette.onSurfaceVariant,
+            color:
+              isDeafened || !isMicEnabled
+                ? palette.onSurfaceVariant
+                : isSpeaking || isLocal
+                  ? shared.storyUnviewed
+                  : palette.onSurfaceVariant,
           }}
           className="text-[11px] font-mono font-medium"
         >
@@ -176,56 +311,562 @@ function ParticipantTile({
   );
 }
 
-function ListenerAvatar({
+function StripParticipantChip({
   identity,
   fallbackName,
-  index,
+  isLocal,
+  isSpeaking,
+  isMicEnabled,
+  handRaised,
+  cameraTrack,
+  facingMode = 'user',
+  onPress,
 }: {
   identity: string;
   fallbackName?: string;
-  index: number;
+  isLocal: boolean;
+  isSpeaking: boolean;
+  isMicEnabled: boolean;
+  handRaised?: boolean;
+  cameraTrack?: TrackReference;
+  facingMode?: 'user' | 'environment';
+  onPress?: () => void;
 }) {
+  const { palette, shared } = useAppTheme();
+  const { data: myProfile } = useProfile();
   const userQuery = useQuery({
     queryKey: ['user', identity],
     queryFn: () => profileApi.getUserById(identity),
-    enabled: Boolean(identity),
+    enabled: Boolean(identity) && !isLocal,
     staleTime: 120_000,
   });
+
+  const avatarUri = isLocal ? myProfile?.avatarUrl : userQuery.data?.avatarUrl;
+  const rawName = isLocal
+    ? 'You'
+    : userQuery.data?.name || userQuery.data?.username || fallbackName || 'Member';
+
   return (
-    <View style={{ marginLeft: index === 0 ? 0 : -8 }}>
-      <Avatar
-        uri={userQuery.data?.avatarUrl}
-        name={userQuery.data?.name || fallbackName || 'Listener'}
-        size="xs"
-      />
-    </View>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      style={
+        isSpeaking
+          ? { borderWidth: 2, borderColor: shared.storyUnviewed }
+          : undefined
+      }
+      className="w-24 h-28 rounded-xl overflow-hidden bg-light-surface-container-low dark:bg-dark-surface-container-low items-center justify-center p-2 relative"
+    >
+      {cameraTrack ? (
+        <VideoTrack
+          trackRef={cameraTrack}
+          style={StyleSheet.absoluteFill}
+          objectFit="cover"
+          mirror={isLocal && facingMode === 'user'}
+          zOrder={0}
+        />
+      ) : (
+        <Avatar uri={avatarUri} name={rawName} size="md" />
+      )}
+      {handRaised ? (
+        <View className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-amber-500/90 items-center justify-center">
+          <Hand size={10} color="#ffffff" />
+        </View>
+      ) : null}
+      <View className="absolute bottom-1.5 left-1.5 right-1.5 flex-row items-center justify-between gap-1 rounded-md bg-black/70 px-1.5 py-0.5">
+        <Text className="text-[10px] font-semibold text-white flex-1" numberOfLines={1}>
+          {rawName}
+        </Text>
+        {!isMicEnabled ? (
+          <MicOff size={10} color="#f87171" />
+        ) : (
+          <Mic size={10} color={isSpeaking ? shared.storyUnviewed : palette.onPrimary} />
+        )}
+      </View>
+    </Pressable>
   );
 }
 
-function RemoteVideoTile({ trackRef }: { trackRef: TrackReference }) {
+function SpotlightTrackView({
+  trackRef,
+  isLocal,
+  facingMode,
+  isSpeaking,
+  previewLocalScreen,
+  onTogglePreviewLocalScreen,
+  onStopScreenShare,
+  onUnpin,
+}: {
+  trackRef: TrackReference;
+  isLocal: boolean;
+  facingMode: 'user' | 'environment';
+  isSpeaking: boolean;
+  previewLocalScreen?: boolean;
+  onTogglePreviewLocalScreen?: () => void;
+  onStopScreenShare?: () => void;
+  onUnpin?: () => void;
+}) {
+  const { palette, shared } = useAppTheme();
   const userQuery = useQuery({
     queryKey: ['user', trackRef.participant.identity],
     queryFn: () => profileApi.getUserById(trackRef.participant.identity),
-    enabled: Boolean(trackRef.participant.identity),
+    enabled: Boolean(trackRef.participant.identity) && !isLocal,
     staleTime: 120_000,
   });
-  const label =
-    userQuery.data?.name ||
-    userQuery.data?.username ||
-    trackRef.participant.name ||
-    'Participant';
+  const isScreenShare = trackRef.source === Track.Source.ScreenShare;
+  const label = isLocal
+    ? isScreenShare
+      ? 'Your Screen'
+      : 'Your Camera'
+    : userQuery.data?.name ||
+      userQuery.data?.username ||
+      trackRef.participant.name ||
+      'Participant';
+
+  // Avoid infinite recursive mirror when locally sharing the screen unless user explicitly toggles preview
+  if (isLocal && isScreenShare && !previewLocalScreen) {
+    return (
+      <View className="flex-1 rounded-2xl overflow-hidden bg-light-surface-container-low dark:bg-dark-surface-container-low border border-emerald-500/35 items-center justify-center px-6 gap-4 relative">
+        {onUnpin ? (
+          <Pressable
+            onPress={onUnpin}
+            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/45 items-center justify-center"
+            accessibilityLabel="Back to participant grid"
+          >
+            <PinOff size={14} color="#ffffff" />
+          </Pressable>
+        ) : null}
+        <View className="w-16 h-16 rounded-full bg-emerald-500/15 items-center justify-center">
+          <Monitor size={30} color="#10b981" />
+        </View>
+        <View className="items-center gap-1">
+          <Text className="text-base font-bold text-light-on-surface dark:text-dark-on-surface text-center">
+            You&apos;re sharing your screen
+          </Text>
+          <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
+            Everyone in this room can see your display live. Switch apps anytime while sharing stays active.
+          </Text>
+        </View>
+        <View className="flex-row items-center gap-2.5">
+          {onTogglePreviewLocalScreen ? (
+            <Pressable
+              onPress={onTogglePreviewLocalScreen}
+              className="px-4 py-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container flex-row items-center gap-1.5"
+            >
+              <Eye size={14} color={palette.onSurface} />
+              <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                Preview
+              </Text>
+            </Pressable>
+          ) : null}
+          {onStopScreenShare ? (
+            <Pressable
+              onPress={onStopScreenShare}
+              className="px-4 py-2 rounded-full bg-red-600 flex-row items-center gap-1.5"
+            >
+              <MonitorOff size={14} color="#ffffff" />
+              <Text className="text-xs font-semibold text-white">Stop Sharing</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
 
   return (
-    <View className="flex-1 rounded-3xl overflow-hidden bg-zinc-900">
-      <VideoTrack trackRef={trackRef} style={{ flex: 1 }} objectFit="cover" />
-      <View className="absolute bottom-3 left-3 flex-row items-center gap-1.5 px-3 py-1 rounded-full bg-black/65">
+    <View
+      style={
+        isSpeaking
+          ? { borderWidth: 2, borderColor: shared.storyUnviewed }
+          : undefined
+      }
+      className="flex-1 rounded-2xl overflow-hidden bg-black relative"
+    >
+      <VideoTrack
+        trackRef={trackRef}
+        style={StyleSheet.absoluteFill}
+        objectFit={isScreenShare ? 'contain' : 'cover'}
+        mirror={isLocal && !isScreenShare && facingMode === 'user'}
+        zOrder={0}
+      />
+      <View className="absolute top-3 left-3 flex-row items-center gap-1.5">
+        {isScreenShare ? (
+          <View className="flex-row items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/90">
+            <Monitor size={11} color="#ffffff" />
+            <Text className="text-[11px] font-semibold text-white">Screen Share</Text>
+          </View>
+        ) : null}
+      </View>
+      <View className="absolute top-3 right-3 flex-row items-center gap-1.5">
+        {isLocal && isScreenShare && onTogglePreviewLocalScreen ? (
+          <Pressable
+            onPress={onTogglePreviewLocalScreen}
+            className="px-2.5 h-8 rounded-full bg-black/65 items-center justify-center"
+            accessibilityLabel="Hide local screen share preview"
+          >
+            <Text className="text-[11px] font-semibold text-white">Hide Preview</Text>
+          </Pressable>
+        ) : null}
+        {onUnpin ? (
+          <Pressable
+            onPress={onUnpin}
+            className="w-8 h-8 rounded-full bg-black/65 items-center justify-center"
+            accessibilityLabel="Back to participant grid"
+          >
+            <PinOff size={14} color="#ffffff" />
+          </Pressable>
+        ) : null}
+      </View>
+      <View className="absolute bottom-3 left-3 flex-row items-center gap-1.5 px-3 py-1 rounded-full bg-black/70">
         <Text className="text-xs font-semibold text-white">{label}</Text>
         {!trackRef.participant.isMicrophoneEnabled ? (
           <MicOff size={11} color="#f87171" />
+        ) : isSpeaking ? (
+          <Mic size={11} color={shared.storyUnviewed} />
         ) : null}
       </View>
     </View>
   );
+}
+
+function VoiceRoomBridge({
+  title,
+  subtitle,
+  isSpaceVoice,
+  spaceId,
+  channelId,
+  callId,
+  canPublish,
+  serverMuted,
+  serverDeafened,
+  isAfkChannel,
+  audioSessionReady,
+  audioRoute,
+  intentionalLeaveRef,
+  onDefaultAudioRoute,
+  onConnectionQualityChange,
+}: {
+  title: string;
+  subtitle: string;
+  isSpaceVoice: boolean;
+  spaceId?: string;
+  channelId?: string;
+  callId?: string;
+  canPublish: boolean;
+  serverMuted: boolean;
+  serverDeafened: boolean;
+  isAfkChannel: boolean;
+  audioSessionReady: boolean;
+  audioRoute: 'speaker' | 'earpiece' | 'bluetooth' | 'headset';
+  intentionalLeaveRef: React.MutableRefObject<boolean>;
+  onDefaultAudioRoute: (route: 'speaker' | 'earpiece' | 'bluetooth' | 'headset') => void;
+  onConnectionQualityChange: (quality: ConnectionQuality) => void;
+}) {
+  const { showToast } = useToast();
+  const queryClient = useQueryClient();
+  const room = useRoomContext();
+  const participants = useParticipants();
+  const { localParticipant, isMicrophoneEnabled, isScreenShareEnabled } = useLocalParticipant();
+  const voiceDeafened = useCallStore((s) => s.voiceDeafened);
+  const reconnectTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectAttemptRef = React.useRef(0);
+  const reconnectingLoopRef = React.useRef(false);
+
+  const effectiveDeafened = voiceDeafened || serverDeafened;
+  const muted = !isMicrophoneEnabled || serverMuted || effectiveDeafened || isAfkChannel;
+
+  // Sync live local mic/deafen/screen state into global store for minimized bar & drawer
+  React.useEffect(() => {
+    useCallStore.getState().setVoiceMicMuted(muted);
+  }, [muted]);
+
+  React.useEffect(() => {
+    useCallStore.getState().setVoiceScreenSharing(isScreenShareEnabled);
+  }, [isScreenShareEnabled]);
+
+  React.useEffect(() => {
+    if (serverDeafened) {
+      useCallStore.getState().setVoiceDeafened(true);
+    }
+  }, [serverDeafened]);
+
+  // Enforce server mute / deafen / AFK on local mic
+  React.useEffect(() => {
+    if ((serverMuted || effectiveDeafened || isAfkChannel) && isMicrophoneEnabled) {
+      void localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
+    }
+  }, [serverMuted, effectiveDeafened, isAfkChannel, isMicrophoneEnabled, localParticipant]);
+
+  // Enforce deafen muting across all remote participants even while minimized
+  React.useEffect(() => {
+    if (!room) return;
+    for (const remote of room.remoteParticipants.values()) {
+      for (const pub of remote.audioTrackPublications.values()) {
+        try {
+          pub.setEnabled(!effectiveDeafened);
+          const track = pub.audioTrack as { setVolume?: (vol: number) => void } | undefined;
+          track?.setVolume?.(effectiveDeafened ? 0 : 1);
+        } catch {
+          // Ignore track state errors
+        }
+      }
+    }
+  }, [room, effectiveDeafened, participants]);
+
+  // Pick Bluetooth/Headset automatically on session start if present
+  React.useEffect(() => {
+    if (!audioSessionReady || Platform.OS !== 'android') return;
+    let cancelled = false;
+    void AudioSession.getAudioOutputs()
+      .then((outputs) => {
+        if (cancelled || !Array.isArray(outputs)) return;
+        if (outputs.includes('bluetooth')) {
+          onDefaultAudioRoute('bluetooth');
+        } else if (outputs.includes('headset')) {
+          onDefaultAudioRoute('headset');
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [audioSessionReady, onDefaultAudioRoute]);
+
+  // Apply chosen output route once AudioSession has started
+  React.useEffect(() => {
+    if (!audioSessionReady) return;
+    void AudioSession.selectAudioOutput(audioRoute).catch(() => undefined);
+  }, [audioSessionReady, audioRoute]);
+
+  // Keep Android foreground microphone service alive so background/screen-off doesn't kill VC
+  React.useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const notifTitle = isSpaceVoice ? `#${title.replace(/^#/, '')}` : title;
+    const notifBody = isSpaceVoice ? `Voice · ${subtitle}` : subtitle;
+    void (async () => {
+      await ensureNotificationPermission();
+      VoiceKeepAliveNative?.start?.(notifTitle, notifBody);
+    })();
+    return () => {
+      VoiceKeepAliveNative?.stop?.();
+    };
+  }, [isSpaceVoice, title, subtitle]);
+
+  // Subscribe to Room connection, quality, disconnect recovery, and participant updates
+  React.useEffect(() => {
+    if (!room) return;
+
+    const clearReconnectTimer = () => {
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      reconnectingLoopRef.current = false;
+    };
+
+    const isSessionStillCurrent = (): boolean => {
+      const st = useCallStore.getState();
+      if (isSpaceVoice) {
+        return Boolean(st.activeVoice && st.activeVoice.channelId === channelId);
+      }
+      return st.callState.kind === 'active' && st.callState.callId === callId;
+    };
+
+    const scheduleTransientReconnect = () => {
+      if (reconnectingLoopRef.current || intentionalLeaveRef.current || !isSessionStillCurrent()) {
+        return;
+      }
+      reconnectingLoopRef.current = true;
+      useCallStore.getState().setVoiceConnectionState('reconnecting');
+
+      const attemptNext = async () => {
+        if (!isSessionStillCurrent() || intentionalLeaveRef.current) {
+          clearReconnectTimer();
+          return;
+        }
+        const idx = reconnectAttemptRef.current;
+        if (idx >= TRANSIENT_RECONNECT_DELAYS_MS.length) {
+          clearReconnectTimer();
+          showToast('Voice Disconnected', 'Lost connection to voice server.', 'error');
+          if (isSpaceVoice) {
+            void useCallStore.getState().leaveSpaceVoice();
+          } else {
+            void useCallStore.getState().hangUpCall();
+          }
+          return;
+        }
+        const delayMs = TRANSIENT_RECONNECT_DELAYS_MS[idx];
+        reconnectAttemptRef.current = idx + 1;
+
+        reconnectTimerRef.current = setTimeout(async () => {
+          reconnectTimerRef.current = null;
+          if (!isSessionStillCurrent() || intentionalLeaveRef.current) {
+            clearReconnectTimer();
+            return;
+          }
+          const outcome = isSpaceVoice
+            ? await useCallStore.getState().reconnectSpaceVoice()
+            : await useCallStore.getState().reconnectActiveCall();
+
+          if (outcome === 'reconnected') {
+            clearReconnectTimer();
+            return;
+          }
+          if (outcome === 'ended') {
+            clearReconnectTimer();
+            showToast('Voice Ended', 'This voice session has ended.', 'error');
+            if (isSpaceVoice) {
+              void useCallStore.getState().leaveSpaceVoice();
+            } else {
+              void useCallStore.getState().hangUpCall();
+            }
+            return;
+          }
+          void attemptNext();
+        }, delayMs);
+      };
+
+      void attemptNext();
+    };
+
+    const handleConnectionState = (state: ConnectionState) => {
+      if (state === ConnectionState.Connected) {
+        reconnectAttemptRef.current = 0;
+        clearReconnectTimer();
+        useCallStore.getState().setVoiceConnectionState('connected');
+      } else if (
+        state === ConnectionState.Reconnecting ||
+        state === ConnectionState.SignalReconnecting
+      ) {
+        useCallStore.getState().setVoiceConnectionState('reconnecting');
+      } else if (state === ConnectionState.Connecting) {
+        useCallStore.getState().setVoiceConnectionState('connecting');
+      }
+    };
+
+    const handleDisconnected = (reason?: DisconnectReason) => {
+      if (intentionalLeaveRef.current || !isSessionStillCurrent()) {
+        clearReconnectTimer();
+        return;
+      }
+
+      if (reason === DisconnectReason.CLIENT_INITIATED) {
+        clearReconnectTimer();
+        return;
+      }
+
+      if (reason === DisconnectReason.DUPLICATE_IDENTITY) {
+        clearReconnectTimer();
+        showToast('Moved Device', 'Voice connected from another device.', 'error');
+        if (isSpaceVoice) {
+          useCallStore.getState().clearActiveVoiceLocal();
+        } else {
+          useCallStore.getState().resetCall();
+        }
+        return;
+      }
+
+      if (
+        reason === DisconnectReason.PARTICIPANT_REMOVED ||
+        reason === DisconnectReason.ROOM_DELETED ||
+        reason === DisconnectReason.USER_REJECTED
+      ) {
+        clearReconnectTimer();
+        showToast(
+          'Removed from Voice',
+          reason === DisconnectReason.PARTICIPANT_REMOVED
+            ? 'You were disconnected by a moderator.'
+            : 'Voice room was closed.',
+          'error'
+        );
+        if (isSpaceVoice) {
+          void useCallStore.getState().leaveSpaceVoice();
+        } else {
+          void useCallStore.getState().hangUpCall();
+        }
+        return;
+      }
+
+      // Transient network/signal/tunnel drop: recover smoothly instead of auto-leaving
+      scheduleTransientReconnect();
+    };
+
+    const handleQuality = (quality: ConnectionQuality, participant: { isLocal?: boolean }) => {
+      if (participant?.isLocal) {
+        onConnectionQualityChange(quality);
+      }
+    };
+
+    const invalidateSpaceState = () => {
+      if (isSpaceVoice && spaceId && channelId) {
+        void queryClient.invalidateQueries({
+          queryKey: ['space-voice-state', spaceId, channelId],
+        });
+      }
+    };
+
+    handleConnectionState(room.state);
+    room.on(RoomEvent.ConnectionStateChanged, handleConnectionState);
+    room.on(RoomEvent.Disconnected, handleDisconnected);
+    room.on(RoomEvent.ConnectionQualityChanged, handleQuality);
+    room.on(RoomEvent.TrackMuted, invalidateSpaceState);
+    room.on(RoomEvent.TrackUnmuted, invalidateSpaceState);
+    room.on(RoomEvent.TrackSubscribed, invalidateSpaceState);
+    room.on(RoomEvent.TrackUnsubscribed, invalidateSpaceState);
+    room.on(RoomEvent.LocalTrackPublished, invalidateSpaceState);
+    room.on(RoomEvent.LocalTrackUnpublished, invalidateSpaceState);
+    room.on(RoomEvent.ParticipantConnected, invalidateSpaceState);
+    room.on(RoomEvent.ParticipantDisconnected, invalidateSpaceState);
+
+    // Retry immediately if user unlocks phone or brings app back while reconnecting
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (
+        nextState === 'active' &&
+        room.state === ConnectionState.Disconnected &&
+        isSessionStillCurrent() &&
+        !intentionalLeaveRef.current &&
+        !reconnectingLoopRef.current
+      ) {
+        reconnectAttemptRef.current = 0;
+        scheduleTransientReconnect();
+      }
+    });
+
+    return () => {
+      clearReconnectTimer();
+      appStateSub.remove();
+      room.off(RoomEvent.ConnectionStateChanged, handleConnectionState);
+      room.off(RoomEvent.Disconnected, handleDisconnected);
+      room.off(RoomEvent.ConnectionQualityChanged, handleQuality);
+      room.off(RoomEvent.TrackMuted, invalidateSpaceState);
+      room.off(RoomEvent.TrackUnmuted, invalidateSpaceState);
+      room.off(RoomEvent.TrackSubscribed, invalidateSpaceState);
+      room.off(RoomEvent.TrackUnsubscribed, invalidateSpaceState);
+      room.off(RoomEvent.LocalTrackPublished, invalidateSpaceState);
+      room.off(RoomEvent.LocalTrackUnpublished, invalidateSpaceState);
+      room.off(RoomEvent.ParticipantConnected, invalidateSpaceState);
+      room.off(RoomEvent.ParticipantDisconnected, invalidateSpaceState);
+    };
+  }, [
+    room,
+    isSpaceVoice,
+    spaceId,
+    channelId,
+    callId,
+    queryClient,
+    intentionalLeaveRef,
+    onConnectionQualityChange,
+    showToast,
+  ]);
+
+  // Also ensure mic obeys canPublish transitions cleanly
+  React.useEffect(() => {
+    if (!canPublish && isMicrophoneEnabled) {
+      void localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
+    }
+  }, [canPublish, isMicrophoneEnabled, localParticipant]);
+
+  return null;
 }
 
 function LiveRoomStage({
@@ -233,9 +874,15 @@ function LiveRoomStage({
   subtitle,
   isSpaceVoice,
   spaceId,
-  isVideoPreferred,
   canPublish,
-  minimized,
+  canPublishVideo,
+  videoLimitReached,
+  serverMuted,
+  serverDeafened,
+  isAfkChannel,
+  audioRoute,
+  connectionQuality,
+  onToggleSpeaker,
   onMinimize,
   onLeave,
 }: {
@@ -243,44 +890,112 @@ function LiveRoomStage({
   subtitle: string;
   isSpaceVoice: boolean;
   spaceId?: string;
-  isVideoPreferred: boolean;
   canPublish: boolean;
-  minimized: boolean;
+  canPublishVideo: boolean;
+  videoLimitReached: boolean;
+  serverMuted: boolean;
+  serverDeafened: boolean;
+  isAfkChannel: boolean;
+  audioRoute: 'speaker' | 'earpiece' | 'bluetooth' | 'headset';
+  connectionQuality: ConnectionQuality;
+  onToggleSpeaker: () => void;
   onMinimize: () => void;
   onLeave: () => void;
 }) {
   const { palette, shared } = useAppTheme();
   const { showToast } = useToast();
+  const room = useRoomContext();
   const participants = useParticipants();
   const {
     localParticipant,
     isMicrophoneEnabled,
     isCameraEnabled,
+    isScreenShareEnabled,
   } = useLocalParticipant();
   const tracks = useTracks([Track.Source.Camera, Track.Source.ScreenShare], {
     onlySubscribed: false,
   });
 
-  const [speakerOn, setSpeakerOn] = React.useState(isVideoPreferred || isSpaceVoice);
+  const voiceDeafened = useCallStore((s) => s.voiceDeafened);
+  const voiceConnectionState = useCallStore((s) => s.voiceConnectionState);
   const [facingMode, setFacingMode] = React.useState<'user' | 'environment'>('user');
   const [pendingMic, setPendingMic] = React.useState(false);
+  const [pendingScreenShare, setPendingScreenShare] = React.useState(false);
+  const [previewLocalScreen, setPreviewLocalScreen] = React.useState(false);
   const [handRaised, setHandRaised] = React.useState(false);
   const [invitePending, setInvitePending] = React.useState(false);
   const [shareTarget, setShareTarget] = React.useState<ShareTarget | null>(null);
+  const [pinnedKey, setPinnedKey] = React.useState<string | null>(null);
+  const [, setRoomTick] = React.useState(0);
+  const preDeafenMicRef = React.useRef<boolean | null>(null);
 
   const elapsed = useElapsedSeconds(undefined, true);
-  const muted = !isMicrophoneEnabled;
+  const effectiveDeafened = voiceDeafened || serverDeafened;
+  const muted = !isMicrophoneEnabled || serverMuted || effectiveDeafened || isAfkChannel;
   const camEnabled = isCameraEnabled;
+  const speakerOn = audioRoute === 'speaker';
 
   React.useEffect(() => {
-    void AudioSession.selectAudioOutput(speakerOn ? 'speaker' : 'earpiece').catch(() => undefined);
-  }, [speakerOn]);
+    if (!room) return;
+    const bump = () => setRoomTick((t) => t + 1);
+    room.on(RoomEvent.TrackMuted, bump);
+    room.on(RoomEvent.TrackUnmuted, bump);
+    room.on(RoomEvent.TrackSubscribed, bump);
+    room.on(RoomEvent.TrackUnsubscribed, bump);
+    room.on(RoomEvent.LocalTrackPublished, bump);
+    room.on(RoomEvent.LocalTrackUnpublished, bump);
+    room.on(RoomEvent.ActiveSpeakersChanged, bump);
+    room.on(RoomEvent.ParticipantConnected, bump);
+    room.on(RoomEvent.ParticipantDisconnected, bump);
+    room.on(RoomEvent.ParticipantMetadataChanged, bump);
+    return () => {
+      room.off(RoomEvent.TrackMuted, bump);
+      room.off(RoomEvent.TrackUnmuted, bump);
+      room.off(RoomEvent.TrackSubscribed, bump);
+      room.off(RoomEvent.TrackUnsubscribed, bump);
+      room.off(RoomEvent.LocalTrackPublished, bump);
+      room.off(RoomEvent.LocalTrackUnpublished, bump);
+      room.off(RoomEvent.ActiveSpeakersChanged, bump);
+      room.off(RoomEvent.ParticipantConnected, bump);
+      room.off(RoomEvent.ParticipantDisconnected, bump);
+      room.off(RoomEvent.ParticipantMetadataChanged, bump);
+    };
+  }, [room]);
+
+  const toggleDeafen = async () => {
+    if (serverDeafened) {
+      showToast('Server deafened', 'A moderator has deafened you in this space.', 'error');
+      return;
+    }
+    const next = !voiceDeafened;
+    useCallStore.getState().setVoiceDeafened(next);
+    if (next) {
+      preDeafenMicRef.current = isMicrophoneEnabled;
+      if (isMicrophoneEnabled) {
+        await localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
+      }
+    } else if (preDeafenMicRef.current && canPublish && !serverMuted && !isAfkChannel) {
+      preDeafenMicRef.current = null;
+      await localParticipant.setMicrophoneEnabled(true).catch(() => undefined);
+    }
+  };
 
   const toggleMic = async () => {
     if (pendingMic) return;
+    if (serverMuted) {
+      showToast('Server muted', 'A moderator has muted your microphone.', 'error');
+      return;
+    }
+    if (isAfkChannel) {
+      showToast('AFK Channel', 'Microphone is disabled in the AFK channel.', 'error');
+      return;
+    }
     if (!canPublish) {
       showToast('Muted', 'You do not have speak permission in this channel.', 'error');
       return;
+    }
+    if (voiceDeafened) {
+      useCallStore.getState().setVoiceDeafened(false);
     }
     setPendingMic(true);
     try {
@@ -294,7 +1009,16 @@ function LiveRoomStage({
   };
 
   const toggleCam = async () => {
-    if (!canPublish) return;
+    if (isAfkChannel || !canPublishVideo) {
+      showToast(
+        'Camera Unavailable',
+        videoLimitReached
+          ? 'Video participant limit reached in this room.'
+          : 'You do not have video permission in this channel.',
+        'error'
+      );
+      return;
+    }
     const next = !camEnabled;
     if (next) {
       await ensureMediaPermissions(true);
@@ -314,6 +1038,41 @@ function LiveRoomStage({
       }
     }
     await localParticipant.setCameraEnabled(next).catch(() => undefined);
+  };
+
+  const toggleScreenShare = async () => {
+    if (pendingScreenShare) return;
+    if (isAfkChannel || !canPublishVideo) {
+      showToast(
+        'Screen Share Unavailable',
+        videoLimitReached
+          ? 'Video participant limit reached in this room.'
+          : 'You do not have screen share permission in this channel.',
+        'error'
+      );
+      return;
+    }
+    const next = !isScreenShareEnabled;
+    setPendingScreenShare(true);
+    try {
+      if (next) {
+        await ensureNotificationPermission();
+        const st = useCallStore.getState().callState;
+        if (st.kind === 'active' && st.mode === 'audio') {
+          await useCallStore.getState().upgradeCallToVideo().catch(() => undefined);
+        }
+      } else {
+        setPreviewLocalScreen(false);
+      }
+      await localParticipant.setScreenShareEnabled(next, { audio: false });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!/NotAllowedError|AbortError|cancel/i.test(msg)) {
+        showToast('Screen Share Error', msg || 'Could not toggle screen share.', 'error');
+      }
+    } finally {
+      setPendingScreenShare(false);
+    }
   };
 
   const flipCamera = async () => {
@@ -366,20 +1125,34 @@ function LiveRoomStage({
       Boolean(t.publication?.track) &&
       !t.publication?.isMuted &&
       t.publication?.isEnabled !== false &&
-      (t.source !== Track.Source.Camera || t.participant.isCameraEnabled)
+      (t.source === Track.Source.ScreenShare || t.participant.isCameraEnabled)
   );
-  const remoteTracks = activeTracks.filter((t) => !t.participant.isLocal);
-  const localTrack = activeTracks.find(
-    (t) => t.participant.isLocal && t.source === Track.Source.Camera
-  );
-
-  // Split speakers (first 6 or those with mic/speaking) vs extra listeners for stage + listener strip
-  const stageParticipants = participants.slice(0, 6);
-  const listenerParticipants = participants.slice(6);
-
-  if (minimized) {
-    return null;
+  const screenTracks = activeTracks.filter((t) => t.source === Track.Source.ScreenShare);
+  const screenTrackByIdentity = new Map<string, TrackReference>();
+  for (const t of screenTracks) {
+    screenTrackByIdentity.set(t.participant.identity, t);
   }
+  const cameraTrackByIdentity = new Map<string, TrackReference>();
+  for (const t of activeTracks) {
+    if (t.source === Track.Source.Camera) {
+      cameraTrackByIdentity.set(t.participant.identity, t);
+    }
+  }
+
+  const trackKey = (t: TrackReference) => `${t.participant.identity}:${t.source}`;
+  const spotlightTrack =
+    (pinnedKey ? activeTracks.find((t) => trackKey(t) === pinnedKey) : null) ??
+    screenTracks[0] ??
+    null;
+
+  const audioRouteLabel =
+    audioRoute === 'bluetooth'
+      ? 'Bluetooth'
+      : audioRoute === 'headset'
+        ? 'Headset'
+        : audioRoute === 'speaker'
+          ? 'Speaker'
+          : 'Earpiece';
 
   return (
     <Screen
@@ -398,26 +1171,58 @@ function LiveRoomStage({
           </Pressable>
           <View className="flex-1 min-w-0">
             <View className="flex-row items-center gap-1.5">
-              <AudioLines size={16} color={shared.storyUnviewed} />
+              <AudioLines
+                size={16}
+                color={
+                  voiceConnectionState === 'reconnecting'
+                    ? '#f59e0b'
+                    : shared.storyUnviewed
+                }
+              />
               <Text
                 className="text-base font-bold text-light-on-surface dark:text-dark-on-surface"
                 numberOfLines={1}
               >
                 {title.replace(/^#/, '')}
               </Text>
+              {connectionQuality === ConnectionQuality.Poor ? (
+                <View className="px-1.5 py-0.5 rounded bg-amber-500/20 flex-row items-center gap-1">
+                  <Wifi size={10} color="#f59e0b" />
+                  <Text className="text-[10px] font-semibold text-amber-500">Weak</Text>
+                </View>
+              ) : null}
             </View>
             <Text
               className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
               numberOfLines={1}
             >
-              {isSpaceVoice
-                ? `${subtitle} · E2E Audio · ${formatCallDuration(elapsed)}`
-                : `${subtitle} · ${formatCallDuration(elapsed)}`}
+              {voiceConnectionState === 'reconnecting'
+                ? `${subtitle} · Reconnecting...`
+                : voiceConnectionState === 'connecting'
+                  ? `${subtitle} · Connecting...`
+                  : isSpaceVoice
+                    ? `${subtitle} · ${serverMuted ? 'Server Muted · ' : ''}${formatCallDuration(elapsed)}`
+                    : `${subtitle} · ${formatCallDuration(elapsed)}`}
             </Text>
           </View>
         </View>
 
         <View className="flex-row items-center gap-2">
+          <Pressable
+            onPress={onToggleSpeaker}
+            className={`w-9 h-9 rounded-full items-center justify-center ${
+              speakerOn
+                ? 'bg-light-surface-container dark:bg-dark-surface-container'
+                : 'bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/40 dark:border-dark-outline-variant/40'
+            }`}
+            accessibilityLabel={speakerOn ? 'Switch to earpiece' : 'Switch to speaker'}
+          >
+            {speakerOn ? (
+              <Volume2 size={17} color={palette.onSurface} />
+            ) : (
+              <Phone size={15} color={palette.onSurfaceVariant} />
+            )}
+          </Pressable>
           {camEnabled ? (
             <Pressable
               onPress={() => void flipCamera()}
@@ -440,26 +1245,56 @@ function LiveRoomStage({
         </View>
       </View>
 
-      {/* MAIN STAGE: VIDEO OR 2-COLUMN GLASS SPEAKERS GRID + LISTENERS STRIP */}
+      {voiceConnectionState === 'reconnecting' ? (
+        <View className="mx-4 mb-2 rounded-xl bg-amber-500/15 border border-amber-500/30 px-3 py-2 flex-row items-center gap-2">
+          <Wifi size={14} color="#f59e0b" />
+          <Text className="text-xs font-medium text-amber-400 flex-1">
+            Network interrupted — keeping your seat and reconnecting...
+          </Text>
+        </View>
+      ) : null}
+
+      {/* MAIN STAGE: SPOTLIGHT OR 2-COLUMN PARTICIPANT GRID (VIDEO + AUDIO) */}
       <View className="flex-1 px-4 pb-24">
-        {remoteTracks.length > 0 ? (
-          <View className="flex-1 gap-2.5">
-            {remoteTracks.map((tr) => (
-              <RemoteVideoTile key={`${tr.participant.identity}-${tr.source}`} trackRef={tr} />
-            ))}
-          </View>
-        ) : localTrack && camEnabled ? (
-          <View className="flex-1 rounded-lg overflow-hidden bg-light-surface-container-low dark:bg-dark-surface-container-low">
-            <VideoTrack
-              trackRef={localTrack}
-              style={{ flex: 1 }}
-              objectFit="cover"
-              mirror={facingMode === 'user'}
-              zOrder={0}
+        {spotlightTrack ? (
+          <View className="flex-1 gap-3">
+            <SpotlightTrackView
+              trackRef={spotlightTrack}
+              isLocal={spotlightTrack.participant.isLocal}
+              facingMode={facingMode}
+              isSpeaking={spotlightTrack.participant.isSpeaking}
+              previewLocalScreen={previewLocalScreen}
+              onTogglePreviewLocalScreen={() => setPreviewLocalScreen((v) => !v)}
+              onStopScreenShare={() => void toggleScreenShare()}
+              onUnpin={() => setPinnedKey(null)}
             />
-            <View className="absolute bottom-3 left-3 px-3 py-1 rounded-full bg-black/65">
-              <Text className="text-xs font-semibold text-white">Your Camera</Text>
-            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              className="max-h-32 shrink-0"
+              contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
+            >
+              {participants.map((p) => {
+                const cam = cameraTrackByIdentity.get(p.identity);
+                const chipMicEnabled = p.isLocal ? !muted : p.isMicrophoneEnabled;
+                return (
+                  <StripParticipantChip
+                    key={p.sid}
+                    identity={p.identity}
+                    fallbackName={p.name}
+                    isLocal={p.isLocal}
+                    isSpeaking={p.isSpeaking}
+                    isMicEnabled={chipMicEnabled}
+                    handRaised={p.isLocal ? handRaised : hasHandRaised(p.metadata)}
+                    cameraTrack={
+                      cam && trackKey(cam) !== trackKey(spotlightTrack) ? cam : undefined
+                    }
+                    facingMode={facingMode}
+                    onPress={cam ? () => setPinnedKey(trackKey(cam)) : undefined}
+                  />
+                );
+              })}
+            </ScrollView>
           </View>
         ) : (
           <ScrollView
@@ -469,54 +1304,52 @@ function LiveRoomStage({
             {/* Stage Section Header */}
             <View className="flex-row items-center justify-between px-0.5">
               <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                On Stage · {stageParticipants.length}
+                In Voice · {participants.length}
               </Text>
               <Text
                 style={{ color: shared.storyUnviewed }}
                 className="text-xs font-mono font-medium"
               >
-                48kHz Stereo
+                {audioRouteLabel}
               </Text>
             </View>
 
-            {/* 2-Column Glass Grid */}
+            {/* 2-Column Participant Grid (Live Video + Audio Cards together) */}
             <View className="flex-row flex-wrap justify-between gap-y-2.5">
-              {stageParticipants.map((p) => (
-                <ParticipantTile
-                  key={p.sid}
-                  identity={p.identity}
-                  fallbackName={p.name}
-                  isLocal={p.isLocal}
-                  isSpeaking={p.isSpeaking}
-                  isMicEnabled={p.isMicrophoneEnabled}
-                />
-              ))}
+              {participants.map((p) => {
+                const cam = cameraTrackByIdentity.get(p.identity);
+                const scr = screenTrackByIdentity.get(p.identity);
+                const tileMicEnabled = p.isLocal ? !muted : p.isMicrophoneEnabled;
+                const spotlightTarget = scr ?? cam;
+                return (
+                  <ParticipantTile
+                    key={p.sid}
+                    identity={p.identity}
+                    fallbackName={p.name}
+                    isLocal={p.isLocal}
+                    isSpeaking={p.isSpeaking}
+                    isMicEnabled={tileMicEnabled}
+                    isDeafened={p.isLocal ? effectiveDeafened : false}
+                    isScreenSharing={Boolean(scr)}
+                    handRaised={p.isLocal ? handRaised : hasHandRaised(p.metadata)}
+                    cameraTrack={cam}
+                    facingMode={facingMode}
+                    onPressVideo={
+                      spotlightTarget ? () => setPinnedKey(trackKey(spotlightTarget)) : undefined
+                    }
+                  />
+                );
+              })}
             </View>
 
-            {/* Listeners / Hand Raise Strip */}
+            {/* Hand Raise Strip */}
             <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low px-3.5 py-3 flex-row items-center justify-between gap-2">
-              <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
-                {listenerParticipants.length > 0 ? (
-                  <View className="flex-row items-center">
-                    {listenerParticipants.slice(0, 3).map((lp, idx) => (
-                      <ListenerAvatar
-                        key={lp.sid}
-                        identity={lp.identity}
-                        fallbackName={lp.name}
-                        index={idx}
-                      />
-                    ))}
-                  </View>
-                ) : null}
-                <Text
-                  className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex-1"
-                  numberOfLines={1}
-                >
-                  {listenerParticipants.length > 0
-                    ? `${listenerParticipants.length} listening`
-                    : `${participants.length} in room · Tap Hand to signal`}
-                </Text>
-              </View>
+              <Text
+                className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex-1"
+                numberOfLines={1}
+              >
+                {participants.length} in room · Tap video to spotlight
+              </Text>
 
               <Pressable
                 onPress={handleToggleHand}
@@ -549,54 +1382,45 @@ function LiveRoomStage({
             </View>
           </ScrollView>
         )}
-
-        {/* Local Video PiP when viewing remote video */}
-        {remoteTracks.length > 0 && localTrack && camEnabled ? (
-          <View className="absolute bottom-24 right-5 w-28 h-40 rounded-lg border border-white/25 bg-dark-surface-container overflow-hidden">
-            <VideoTrack
-              trackRef={localTrack}
-              style={{ flex: 1 }}
-              objectFit="cover"
-              mirror={facingMode === 'user'}
-              zOrder={1}
-            />
-          </View>
-        ) : null}
       </View>
 
       {/* BOTTOM FLOATING GLASS AUDIO CONTROLS */}
-      <View className="absolute bottom-5 left-4 right-4 bg-light-surface-container-high/95 dark:bg-dark-surface-container-high/95 rounded-full px-3 py-2 flex-row items-center justify-between border border-light-outline-variant/40 dark:border-dark-outline-variant/40 shadow-xl">
+      <View className="absolute bottom-5 left-3 right-3 bg-light-surface-container-high/95 dark:bg-dark-surface-container-high/95 rounded-full px-2.5 py-2 flex-row items-center justify-between border border-light-outline-variant/40 dark:border-dark-outline-variant/40 shadow-xl">
         <Pressable
           onPress={() => void toggleMic()}
-          className="w-11 h-11 rounded-full bg-light-primary dark:bg-dark-primary items-center justify-center active:opacity-80"
+          className={`w-10 h-10 rounded-full items-center justify-center active:opacity-80 ${
+            muted
+              ? 'bg-red-500/20'
+              : 'bg-light-primary dark:bg-dark-primary'
+          }`}
           accessibilityLabel={muted ? 'Unmute microphone' : 'Mute microphone'}
         >
           {muted ? (
-            <MicOff size={19} color={palette.onPrimary} />
+            <MicOff size={18} color="#ef4444" />
           ) : (
-            <Mic size={19} color={palette.onPrimary} />
+            <Mic size={18} color={palette.onPrimary} />
           )}
         </Pressable>
 
         <Pressable
-          onPress={() => setSpeakerOn((v) => !v)}
-          className={`w-11 h-11 rounded-full items-center justify-center active:opacity-80 ${
-            speakerOn
-              ? 'bg-light-surface-container dark:bg-dark-surface-container'
-              : 'bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest'
+          onPress={() => void toggleDeafen()}
+          className={`w-10 h-10 rounded-full items-center justify-center active:opacity-80 ${
+            effectiveDeafened
+              ? 'bg-red-500/20'
+              : 'bg-light-surface-container dark:bg-dark-surface-container'
           }`}
-          accessibilityLabel={speakerOn ? 'Switch to earpiece' : 'Switch to speaker'}
+          accessibilityLabel={effectiveDeafened ? 'Undeafen audio' : 'Deafen audio'}
         >
-          {speakerOn ? (
-            <Volume2 size={19} color={palette.onSurface} />
+          {effectiveDeafened ? (
+            <HeadphoneOff size={18} color="#ef4444" />
           ) : (
-            <VolumeX size={19} color={palette.onSurfaceVariant} />
+            <Headphones size={18} color={palette.onSurface} />
           )}
         </Pressable>
 
         <Pressable
           onPress={() => void toggleCam()}
-          className={`w-11 h-11 rounded-full items-center justify-center active:opacity-80 ${
+          className={`w-10 h-10 rounded-full items-center justify-center active:opacity-80 ${
             camEnabled
               ? 'bg-light-primary dark:bg-dark-primary'
               : 'bg-light-surface-container dark:bg-dark-surface-container'
@@ -604,26 +1428,43 @@ function LiveRoomStage({
           accessibilityLabel="Toggle camera"
         >
           {camEnabled ? (
-            <Video size={19} color={palette.onPrimary} />
+            <Video size={18} color={palette.onPrimary} />
           ) : (
-            <VideoOff size={19} color={palette.onSurface} />
+            <VideoOff size={18} color={palette.onSurface} />
+          )}
+        </Pressable>
+
+        <Pressable
+          onPress={() => void toggleScreenShare()}
+          disabled={pendingScreenShare}
+          className={`w-10 h-10 rounded-full items-center justify-center active:opacity-80 ${
+            isScreenShareEnabled
+              ? 'bg-emerald-600'
+              : 'bg-light-surface-container dark:bg-dark-surface-container'
+          }`}
+          accessibilityLabel={isScreenShareEnabled ? 'Stop screen share' : 'Share screen'}
+        >
+          {isScreenShareEnabled ? (
+            <MonitorOff size={18} color="#ffffff" />
+          ) : (
+            <Monitor size={18} color={palette.onSurface} />
           )}
         </Pressable>
 
         <Pressable
           onPress={onMinimize}
-          className="w-11 h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center active:opacity-80"
+          className="w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center active:opacity-80"
           accessibilityLabel="Open room chat"
         >
-          <MessageSquare size={19} color={palette.onSurface} />
+          <MessageSquare size={18} color={palette.onSurface} />
         </Pressable>
 
         <Pressable
           onPress={onLeave}
-          className="px-4 h-11 rounded-full bg-light-error-container dark:bg-dark-error-container flex-row items-center gap-1.5 active:opacity-80"
+          className="px-3.5 h-10 rounded-full bg-light-error-container dark:bg-dark-error-container flex-row items-center gap-1.5 active:opacity-80"
           accessibilityLabel="Leave voice room"
         >
-          <PhoneOff size={16} color={palette.onErrorContainer} />
+          <PhoneOff size={15} color={palette.onErrorContainer} />
           <Text className="text-xs font-semibold text-light-on-error-container dark:text-dark-on-error-container">
             Leave
           </Text>
@@ -643,6 +1484,10 @@ export function ActiveCallBanner() {
   const callState = useCallStore((s) => s.callState);
   const activeVoice = useCallStore((s) => s.activeVoice);
   const minimized = useCallStore((s) => s.minimized);
+  const voiceConnectionState = useCallStore((s) => s.voiceConnectionState);
+  const voiceScreenSharing = useCallStore((s) => s.voiceScreenSharing);
+  const voiceMicMuted = useCallStore((s) => s.voiceMicMuted);
+  const voiceDeafened = useCallStore((s) => s.voiceDeafened);
   const setMinimized = useCallStore((s) => s.setMinimized);
   const hangUpCall = useCallStore((s) => s.hangUpCall);
   const leaveSpaceVoice = useCallStore((s) => s.leaveSpaceVoice);
@@ -671,11 +1516,22 @@ export function ActiveCallBanner() {
         : peerQuery.data?.name || peerQuery.data?.username || 'Active Call'
       : `#${activeVoice?.channelName || 'Voice'}`;
 
+  const statusTag =
+    voiceConnectionState === 'reconnecting'
+      ? 'Reconnecting...'
+      : voiceScreenSharing
+        ? 'Sharing Screen'
+        : voiceDeafened
+          ? 'Deafened'
+          : voiceMicMuted
+            ? 'Muted'
+            : formatCallDuration(elapsed);
+
   return (
     <View
       style={{
         paddingTop: Math.max(insets.top, 24) + 4,
-        backgroundColor: '#059669',
+        backgroundColor: voiceConnectionState === 'reconnecting' ? '#d97706' : '#059669',
       }}
       className="px-4 pb-2.5 flex-row items-center justify-between"
     >
@@ -684,12 +1540,10 @@ export function ActiveCallBanner() {
         className="flex-row items-center gap-2 flex-1 mr-3"
       >
         <View className="w-2 h-2 rounded-full bg-white" />
-        <Text className="text-xs font-bold text-white" numberOfLines={1}>
+        <Text className="text-xs font-bold text-white flex-1" numberOfLines={1}>
           Tap to return · {title}
         </Text>
-        <Text className="text-xs font-semibold text-emerald-100">
-          {formatCallDuration(elapsed)}
-        </Text>
+        <Text className="text-xs font-semibold text-white/90">{statusTag}</Text>
       </Pressable>
 
       <Pressable
@@ -712,6 +1566,7 @@ export function CallOverlayModal() {
   const activeVoice = useCallStore((s) => s.activeVoice);
   const minimized = useCallStore((s) => s.minimized);
   const setMinimized = useCallStore((s) => s.setMinimized);
+  const reconnectNonce = useCallStore((s) => s.reconnectNonce);
   const acceptIncomingCall = useCallStore((s) => s.acceptIncomingCall);
   const rejectIncomingCall = useCallStore((s) => s.rejectIncomingCall);
   const hangUpCall = useCallStore((s) => s.hangUpCall);
@@ -740,16 +1595,64 @@ export function CallOverlayModal() {
   );
 
   const isLiveSession = callState.kind === 'active' || Boolean(activeVoice);
+  const isSpaceVoice = callState.kind !== 'active' && Boolean(activeVoice);
   const liveUrl = callState.kind === 'active' ? callState.livekitUrl : activeVoice?.livekitUrl;
   const liveToken = callState.kind === 'active' ? callState.token : activeVoice?.token;
   const liveVideo =
     callState.kind === 'active'
       ? callState.mode === 'video'
       : Boolean(activeVoice?.initialVideo);
-  const canPublish = callState.kind === 'active' ? true : Boolean(activeVoice?.canPublish);
+  const canPublish =
+    callState.kind === 'active'
+      ? true
+      : Boolean(activeVoice?.canPublish) &&
+        !activeVoice?.serverMuted &&
+        !activeVoice?.isAfkChannel;
+  const canPublishVideo =
+    callState.kind === 'active'
+      ? true
+      : Boolean(activeVoice?.canPublishVideo) && !activeVoice?.isAfkChannel;
+
+  const roomSessionKey =
+    callState.kind === 'active'
+      ? `call:${callState.callId}:${reconnectNonce}`
+      : activeVoice
+        ? `voice:${activeVoice.channelId}:${reconnectNonce}`
+        : 'none';
+
+  const stageTitle =
+    callState.kind === 'active'
+      ? callState.isGroup
+        ? 'Group Call'
+        : peerName
+      : activeVoice?.channelName || 'Voice';
+  const stageSubtitle =
+    callState.kind === 'active'
+      ? callState.mode === 'video'
+        ? 'Video Call'
+        : 'Voice Call'
+      : activeVoice?.spaceName || 'Space Voice';
+
+  const [audioSessionReady, setAudioSessionReady] = React.useState(false);
+  const [audioRoute, setAudioRoute] = React.useState<'speaker' | 'earpiece' | 'bluetooth' | 'headset'>(
+    liveVideo || isSpaceVoice ? 'speaker' : 'earpiece'
+  );
+  const [connectionQuality, setConnectionQuality] = React.useState<ConnectionQuality>(
+    ConnectionQuality.Good
+  );
+  const intentionalLeaveRef = React.useRef(false);
 
   React.useEffect(() => {
-    if (!isLiveSession) return;
+    intentionalLeaveRef.current = false;
+    setConnectionQuality(ConnectionQuality.Good);
+    setAudioRoute(liveVideo || isSpaceVoice ? 'speaker' : 'earpiece');
+  }, [roomSessionKey, liveVideo, isSpaceVoice]);
+
+  React.useEffect(() => {
+    if (!isLiveSession) {
+      setAudioSessionReady(false);
+      return;
+    }
     let active = true;
     void (async () => {
       await ensureMediaPermissions(liveVideo);
@@ -760,13 +1663,28 @@ export function CallOverlayModal() {
           },
         }).catch(() => undefined);
         await AudioSession.startAudioSession().catch(() => undefined);
+        if (active) setAudioSessionReady(true);
       }
     })();
     return () => {
       active = false;
+      setAudioSessionReady(false);
       void AudioSession.stopAudioSession().catch(() => undefined);
     };
-  }, [isLiveSession, liveVideo]);
+  }, [isLiveSession]);
+
+  const handleLeaveSession = React.useCallback(() => {
+    intentionalLeaveRef.current = true;
+    if (callState.kind === 'active') {
+      void hangUpCall();
+    } else {
+      void leaveSpaceVoice();
+    }
+  }, [callState.kind, hangUpCall, leaveSpaceVoice]);
+
+  const handleToggleSpeaker = React.useCallback(() => {
+    setAudioRoute((prev) => (prev === 'speaker' ? 'earpiece' : 'speaker'));
+  }, []);
 
   const showFullModal =
     callState.kind === 'incoming' ||
@@ -775,68 +1693,67 @@ export function CallOverlayModal() {
 
   return (
     <>
-      {/* Keep LiveKitRoom mounted even when minimized so audio/VC stays alive */}
+      {/* Mount LiveKitRoom outside Modal so minimizing or screen-share consent dialogs never tear down the room */}
       {isLiveSession && liveUrl && liveToken ? (
-        <Modal
-          visible={showFullModal}
-          animationType="slide"
-          presentationStyle="fullScreen"
-          onRequestClose={() => setMinimized(true)}
+        <LiveKitRoom
+          key={roomSessionKey}
+          serverUrl={liveUrl}
+          token={liveToken}
+          connect={true}
+          audio={canPublish}
+          video={liveVideo && canPublishVideo}
+          options={LIVEKIT_ROOM_OPTIONS}
+          connectOptions={LIVEKIT_CONNECT_OPTIONS}
+          onError={(err) => {
+            if (!/reconnect|signal/i.test(err.message || '')) {
+              showToast('Connection Issue', err.message || 'Voice connection error.', 'error');
+            }
+          }}
         >
-          <SafeAreaProvider style={{ flex: 1, backgroundColor: '#09090b' }}>
-            <LiveKitRoom
-              key={liveToken}
-              serverUrl={liveUrl}
-              token={liveToken}
-              connect={true}
-              audio={canPublish}
-              video={liveVideo && canPublish}
-              onDisconnected={() => {
-                const st = useCallStore.getState();
-                if (st.callState.kind === 'active') {
-                  if (st.callState.token === liveToken) {
-                    void hangUpCall();
-                  }
-                } else if (st.activeVoice && st.activeVoice.token === liveToken) {
-                  void leaveSpaceVoice();
-                }
-              }}
-              onError={(err) => {
-                showToast('Connection Issue', err.message || 'Voice connection error.', 'error');
-              }}
-            >
+          <VoiceRoomBridge
+            title={stageTitle}
+            subtitle={stageSubtitle}
+            isSpaceVoice={isSpaceVoice}
+            spaceId={isSpaceVoice ? activeVoice?.spaceId : undefined}
+            channelId={isSpaceVoice ? activeVoice?.channelId : undefined}
+            callId={callState.kind === 'active' ? callState.callId : undefined}
+            canPublish={canPublish}
+            serverMuted={isSpaceVoice ? Boolean(activeVoice?.serverMuted) : false}
+            serverDeafened={isSpaceVoice ? Boolean(activeVoice?.serverDeafened) : false}
+            isAfkChannel={isSpaceVoice ? Boolean(activeVoice?.isAfkChannel) : false}
+            audioSessionReady={audioSessionReady}
+            audioRoute={audioRoute}
+            intentionalLeaveRef={intentionalLeaveRef}
+            onDefaultAudioRoute={setAudioRoute}
+            onConnectionQualityChange={setConnectionQuality}
+          />
+          <Modal
+            visible={showFullModal}
+            animationType="slide"
+            presentationStyle="fullScreen"
+            onRequestClose={() => setMinimized(true)}
+          >
+            <SafeAreaProvider style={{ flex: 1, backgroundColor: '#09090b' }}>
               <LiveRoomStage
-                title={
-                  callState.kind === 'active'
-                    ? callState.isGroup
-                      ? 'Group Call'
-                      : peerName
-                    : activeVoice?.channelName || 'Voice'
-                }
-                subtitle={
-                  callState.kind === 'active'
-                    ? callState.mode === 'video'
-                      ? 'Video Call'
-                      : 'Voice Call'
-                    : activeVoice?.spaceName || 'Space Voice'
-                }
-                isSpaceVoice={callState.kind !== 'active' && Boolean(activeVoice)}
-                spaceId={callState.kind !== 'active' ? activeVoice?.spaceId : undefined}
-                isVideoPreferred={liveVideo}
+                title={stageTitle}
+                subtitle={stageSubtitle}
+                isSpaceVoice={isSpaceVoice}
+                spaceId={isSpaceVoice ? activeVoice?.spaceId : undefined}
                 canPublish={canPublish}
-                minimized={minimized}
+                canPublishVideo={canPublishVideo}
+                videoLimitReached={isSpaceVoice ? Boolean(activeVoice?.videoLimitReached) : false}
+                serverMuted={isSpaceVoice ? Boolean(activeVoice?.serverMuted) : false}
+                serverDeafened={isSpaceVoice ? Boolean(activeVoice?.serverDeafened) : false}
+                isAfkChannel={isSpaceVoice ? Boolean(activeVoice?.isAfkChannel) : false}
+                audioRoute={audioRoute}
+                connectionQuality={connectionQuality}
+                onToggleSpeaker={handleToggleSpeaker}
                 onMinimize={() => setMinimized(true)}
-                onLeave={() => {
-                  if (callState.kind === 'active') {
-                    void hangUpCall();
-                  } else {
-                    void leaveSpaceVoice();
-                  }
-                }}
+                onLeave={handleLeaveSession}
               />
-            </LiveKitRoom>
-          </SafeAreaProvider>
-        </Modal>
+            </SafeAreaProvider>
+          </Modal>
+        </LiveKitRoom>
       ) : null}
 
       {/* Incoming / Outgoing Ringing Overlay */}
@@ -875,7 +1792,7 @@ export function CallOverlayModal() {
               </View>
               <Text className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {callState.kind === 'incoming'
-                  ? 'Ringing · End-to-End Encrypted'
+                  ? 'Ringing · Nebron Voice'
                   : `Ringing · ${formatCallDuration(outgoingElapsed)}`}
               </Text>
             </View>

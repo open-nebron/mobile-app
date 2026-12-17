@@ -39,7 +39,17 @@
       "expo-secure-store",
       "expo-video",
       "expo-notifications",
-      "@livekit/react-native-expo-plugin"
+      [
+        "@livekit/react-native-expo-plugin",
+        {
+          "android": {
+            "audioType": "communication",
+            "enableScreenShareService": true
+          }
+        }
+      ],
+      "expo-sharing",
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": true,

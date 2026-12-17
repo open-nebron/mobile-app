@@ -62,13 +62,21 @@ export type ShareTarget =
       hostUsername?: string | null;
     }
   | {
+      kind: 'sticker_pack';
+      packId: string;
+      packName: string;
+      shareCode: string;
+      stickerCount?: number;
+      coverUrl?: string | null;
+    }
+  | {
       kind: 'message';
       body: string;
       authorName?: string | null;
     };
 
 export interface NebronLinkTarget {
-  kind: 'reel' | 'post' | 'space_invite' | 'profile' | 'live';
+  kind: 'reel' | 'post' | 'space_invite' | 'profile' | 'live' | 'sticker_pack';
   id: string;
   route: string;
   label: string;
@@ -168,6 +176,8 @@ export function buildShareLink(
     }
     case 'live':
       return `${base}/live/${encodeURIComponent(target.streamId)}`;
+    case 'sticker_pack':
+      return `${base}/stickers/pack/${encodeURIComponent(target.shareCode)}`;
     case 'message':
       return '';
   }
@@ -234,6 +244,9 @@ export function buildInAppChatMessage(
       summary = `${handle} is live: "${cleanSnippet(target.title, 80) || 'Live Stream'}"\n${canonicalUrl}`;
       break;
     }
+    case 'sticker_pack':
+      summary = `Check out "${target.packName}" sticker pack on Nebron\n${canonicalUrl}`;
+      break;
     case 'message':
       summary = target.authorName
         ? `${target.authorName}: ${target.body}`
@@ -311,6 +324,12 @@ export function buildExternalSharePayload(
         url: canonicalUrl,
       };
     }
+    case 'sticker_pack':
+      return {
+        title: `${target.packName} — Nebron Sticker Pack`,
+        message: `Check out "${target.packName}" sticker pack on Nebron\n${canonicalUrl}`,
+        url: canonicalUrl,
+      };
     case 'message':
       return {
         title: target.authorName ? `Message from ${target.authorName}` : 'Shared message',
@@ -389,6 +408,19 @@ export function parseNebronLink(rawUrl: string): NebronLinkTarget | null {
         route: '/live',
         label: 'Live Stream',
         cta: 'Watch Live',
+        url: rawUrl,
+      };
+    }
+
+    const packMatch = path.match(/^\/stickers\/pack\/([^/]+)$/);
+    if (packMatch) {
+      const code = decodeURIComponent(packMatch[1]);
+      return {
+        kind: 'sticker_pack',
+        id: code,
+        route: `/stickers/pack/${encodeURIComponent(code)}`,
+        label: 'Sticker Pack',
+        cta: 'View & Save Pack',
         url: rawUrl,
       };
     }

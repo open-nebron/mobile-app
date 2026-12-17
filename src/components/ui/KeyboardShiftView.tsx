@@ -14,6 +14,8 @@ import { computeKeyboardLift } from '@/lib/keyboard-lift';
 
 export { computeKeyboardLift };
 
+export const ScreenBottomInsetContext = React.createContext<boolean>(false);
+
 export interface KeyboardShiftViewProps extends ViewProps {
   children: React.ReactNode;
   /**
@@ -21,6 +23,7 @@ export interface KeyboardShiftViewProps extends ViewProps {
    * Use `'screen'` for normal routes; automatically avoids double-lifting if OS already resized.
    */
   mode?: 'screen' | 'modal';
+  hasBottomSafeArea?: boolean;
   extraOffset?: number;
   onKeyboardShow?: (keyboardHeight: number) => void;
   className?: string;
@@ -29,6 +32,7 @@ export interface KeyboardShiftViewProps extends ViewProps {
 export function KeyboardShiftView({
   children,
   mode = 'screen',
+  hasBottomSafeArea,
   extraOffset = 0,
   onKeyboardShow,
   className = '',
@@ -36,9 +40,12 @@ export function KeyboardShiftView({
   ...rest
 }: KeyboardShiftViewProps) {
   const insets = useSafeAreaInsets();
+  const screenHasBottomSafeArea = React.useContext(ScreenBottomInsetContext);
+  const resolvedBottomSafeArea = hasBottomSafeArea ?? screenHasBottomSafeArea;
   const baseHeightRef = React.useRef<number | null>(null);
   const currentHeightRef = React.useRef<number>(0);
   const keyboardHeightRef = React.useRef<number>(0);
+  const showTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const animPadding = React.useRef(new Animated.Value(0)).current;
 
   const animateTo = React.useCallback(
@@ -60,11 +67,13 @@ export function KeyboardShiftView({
         baseHeight: baseHeightRef.current,
         currentHeight: currentHeightRef.current,
         bottomInset: insets.bottom,
+        hasBottomSafeArea: resolvedBottomSafeArea,
+        platform: Platform.OS,
         forceModalLift: mode === 'modal',
       });
       animateTo(lift > 0 ? lift + extraOffset : 0, duration);
     },
-    [animateTo, extraOffset, insets.bottom, mode]
+    [animateTo, extraOffset, insets.bottom, mode, resolvedBottomSafeArea]
   );
 
   React.useEffect(() => {
@@ -74,14 +83,22 @@ export function KeyboardShiftView({
     const onShow = (e: KeyboardEvent) => {
       const h = e.endCoordinates?.height ?? 0;
       keyboardHeightRef.current = h;
+      if (showTimerRef.current) {
+        clearTimeout(showTimerRef.current);
+      }
       // Delay a frame on screen mode so adjustResize onLayout fires first if active
-      setTimeout(() => {
+      showTimerRef.current = setTimeout(() => {
+        showTimerRef.current = null;
         updateLift(h, e.duration || 180);
         onKeyboardShow?.(h);
       }, 24);
     };
 
     const onHide = (e: KeyboardEvent) => {
+      if (showTimerRef.current) {
+        clearTimeout(showTimerRef.current);
+        showTimerRef.current = null;
+      }
       keyboardHeightRef.current = 0;
       animateTo(0, e?.duration || 160);
     };
@@ -89,6 +106,10 @@ export function KeyboardShiftView({
     const s1 = Keyboard.addListener(showEvent, onShow);
     const s2 = Keyboard.addListener(hideEvent, onHide);
     return () => {
+      if (showTimerRef.current) {
+        clearTimeout(showTimerRef.current);
+        showTimerRef.current = null;
+      }
       s1.remove();
       s2.remove();
     };

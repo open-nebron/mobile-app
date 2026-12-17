@@ -307,9 +307,9 @@ export default function SettingsScreen() {
           },
           {
             id: 'security',
-            title: 'Security & E2EE',
-            subtitle: 'Device encryption & active sessions',
-            keywords: 'security e2ee encryption password',
+            title: 'Security & Apps',
+            subtitle: 'Connected apps & active sessions',
+            keywords: 'security apps sessions password',
             icon: <Lock size={18} color={ICON_COLOR} />,
             onPress: () => router.push('/settings/security' as never),
           },
@@ -409,14 +409,6 @@ export default function SettingsScreen() {
             keywords: 'devices tokens signout',
             icon: <Smartphone size={18} color={ICON_COLOR} />,
             onPress: () => router.push('/settings/sessions' as never),
-          },
-          {
-            id: 'reset-keys',
-            title: 'Reset Encryption Keys',
-            subtitle: 'Re-provision local E2E identity keys',
-            keywords: 'e2ee signal crypto',
-            icon: <KeyRound size={18} color={ICON_COLOR} />,
-            onPress: () => setConfirmResetOpen(true),
           },
           {
             id: 'server',

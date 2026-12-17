@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { ApiError } from '@/lib/api-client';
 import { resolveLivekitWsUrl } from '@/lib/server-config';
 import { spacesApi } from '@/lib/spaces-api';
 import { voiceApi, type CallMode } from '@/lib/voice-api';
@@ -35,6 +36,7 @@ export type MobileCallState =
       peerId?: string;
       mode: CallMode;
       isGroup: boolean;
+      isCaller?: boolean;
       conversationId?: string;
       startedAt: string;
     };
@@ -48,6 +50,11 @@ export interface ActiveSpaceVoice {
   livekitUrl: string;
   token: string;
   canPublish: boolean;
+  canPublishVideo: boolean;
+  videoLimitReached: boolean;
+  serverMuted: boolean;
+  serverDeafened: boolean;
+  isAfkChannel: boolean;
   initialVideo: boolean;
   startedAt: string;
 }
@@ -57,8 +64,19 @@ interface CallStoreState {
   activeVoice: ActiveSpaceVoice | null;
   minimized: boolean;
   busy: boolean;
+  voiceMicMuted: boolean;
+  voiceDeafened: boolean;
+  voiceScreenSharing: boolean;
+  voiceConnectionState: 'connecting' | 'connected' | 'reconnecting';
+  reconnectNonce: number;
   setCallState: (next: MobileCallState) => void;
   setMinimized: (minimized: boolean) => void;
+  setVoiceMicMuted: (muted: boolean) => void;
+  setVoiceDeafened: (deafened: boolean) => void;
+  setVoiceScreenSharing: (sharing: boolean) => void;
+  setVoiceConnectionState: (state: 'connecting' | 'connected' | 'reconnecting') => void;
+  updateActiveVoiceModeration: (patch: { serverMuted?: boolean; serverDeafened?: boolean }) => void;
+  clearActiveVoiceLocal: () => void;
   resetCall: () => void;
   startDirectCall: (calleeId: string, mode?: CallMode) => Promise<void>;
   startGroupCall: (
@@ -71,6 +89,7 @@ interface CallStoreState {
   rejectIncomingCall: () => Promise<void>;
   hangUpCall: () => Promise<void>;
   upgradeCallToVideo: () => Promise<void>;
+  reconnectActiveCall: () => Promise<'reconnected' | 'ended' | 'retry'>;
   joinSpaceVoice: (params: {
     spaceId: string;
     spaceName: string;
@@ -78,6 +97,7 @@ interface CallStoreState {
     channelName: string;
     initialVideo?: boolean;
   }) => Promise<void>;
+  reconnectSpaceVoice: () => Promise<'reconnected' | 'ended' | 'retry'>;
   leaveSpaceVoice: () => Promise<void>;
 }
 
@@ -90,10 +110,52 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
   activeVoice: null,
   minimized: false,
   busy: false,
+  voiceMicMuted: false,
+  voiceDeafened: false,
+  voiceScreenSharing: false,
+  voiceConnectionState: 'connecting',
+  reconnectNonce: 0,
 
   setCallState: (next) => set({ callState: next, minimized: false }),
   setMinimized: (minimized) => set({ minimized }),
-  resetCall: () => set({ callState: { kind: 'idle' }, minimized: false, busy: false }),
+  setVoiceMicMuted: (voiceMicMuted) => set({ voiceMicMuted }),
+  setVoiceDeafened: (voiceDeafened) => set({ voiceDeafened }),
+  setVoiceScreenSharing: (voiceScreenSharing) => set({ voiceScreenSharing }),
+  setVoiceConnectionState: (voiceConnectionState) => set({ voiceConnectionState }),
+  updateActiveVoiceModeration: (patch) => {
+    const cur = get().activeVoice;
+    if (!cur) return;
+    const nextServerMuted = patch.serverMuted ?? cur.serverMuted;
+    const nextServerDeafened = patch.serverDeafened ?? cur.serverDeafened;
+    set({
+      activeVoice: {
+        ...cur,
+        serverMuted: nextServerMuted,
+        serverDeafened: nextServerDeafened,
+      },
+      ...(nextServerMuted ? { voiceMicMuted: true } : {}),
+      ...(nextServerDeafened ? { voiceDeafened: true, voiceMicMuted: true } : {}),
+    });
+  },
+  clearActiveVoiceLocal: () =>
+    set({
+      activeVoice: null,
+      minimized: false,
+      voiceMicMuted: false,
+      voiceDeafened: false,
+      voiceScreenSharing: false,
+      voiceConnectionState: 'connecting',
+    }),
+  resetCall: () =>
+    set({
+      callState: { kind: 'idle' },
+      minimized: false,
+      busy: false,
+      voiceMicMuted: false,
+      voiceDeafened: false,
+      voiceScreenSharing: false,
+      voiceConnectionState: 'connecting',
+    }),
 
   async startDirectCall(calleeId, mode = 'audio') {
     if (get().callState.kind !== 'idle' || get().busy) {
@@ -234,6 +296,7 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
             peerId: st.callerId,
             mode: accepted.call.mode || st.mode,
             isGroup: false,
+            isCaller: false,
             startedAt: accepted.call.startedAt,
           },
           minimized: false,
@@ -253,7 +316,14 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
 
   async hangUpCall() {
     const st = get().callState;
-    set({ callState: { kind: 'idle' }, minimized: false });
+    set({
+      callState: { kind: 'idle' },
+      minimized: false,
+      voiceMicMuted: false,
+      voiceDeafened: false,
+      voiceScreenSharing: false,
+      voiceConnectionState: 'connecting',
+    });
     if (st.kind === 'idle') return;
     if (st.kind === 'incoming') {
       await voiceApi.rejectCall(st.callId, 'reject').catch(() => undefined);
@@ -280,6 +350,43 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
     });
   },
 
+  async reconnectActiveCall() {
+    const st = get().callState;
+    if (st.kind !== 'active') return 'ended';
+    set({ voiceConnectionState: 'reconnecting' });
+    try {
+      let nextToken = st.token;
+      let nextUrl = st.livekitUrl;
+      if (st.isGroup) {
+        const joined = await voiceApi.joinGroupCall(st.callId);
+        nextToken = joined.token;
+        nextUrl = resolveLkUrl(joined.livekitUrl);
+      } else {
+        const refreshed = await voiceApi.refreshTokens(st.callId);
+        nextToken = st.isCaller === false ? refreshed.calleeToken : refreshed.callerToken;
+        nextUrl = resolveLkUrl(refreshed.livekitUrl);
+      }
+      const latest = get().callState;
+      if (latest.kind !== 'active' || latest.callId !== st.callId) {
+        return 'ended';
+      }
+      set((prev) => ({
+        callState: {
+          ...latest,
+          token: nextToken,
+          livekitUrl: nextUrl,
+        },
+        reconnectNonce: prev.reconnectNonce + 1,
+      }));
+      return 'reconnected';
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 400 || err.status === 403 || err.status === 404 || err.status === 409)) {
+        return 'ended';
+      }
+      return 'retry';
+    }
+  },
+
   async joinSpaceVoice({ spaceId, spaceName, channelId, channelName, initialVideo = false }) {
     const currentVoice = get().activeVoice;
     if (currentVoice && currentVoice.channelId === channelId) {
@@ -294,10 +401,14 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
         .leaveVoiceChannel(currentVoice.spaceId, currentVoice.channelId)
         .catch(() => undefined);
     }
-    set({ busy: true });
+    set({ busy: true, voiceConnectionState: 'connecting' });
     try {
       const joined = await spacesApi.joinVoiceChannel(spaceId, channelId);
-      set({
+      const serverMuted = Boolean(joined.serverMuted);
+      const serverDeafened = Boolean(joined.serverDeafened);
+      const isAfkChannel = Boolean(joined.isAfkChannel);
+      const canPublish = joined.canPublish !== false && !serverMuted && !isAfkChannel;
+      set((prev) => ({
         activeVoice: {
           spaceId,
           spaceName,
@@ -306,20 +417,77 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
           roomName: joined.roomName,
           livekitUrl: resolveLkUrl(joined.livekitUrl),
           token: joined.token,
-          canPublish: joined.canPublish !== false,
+          canPublish,
+          canPublishVideo: joined.canPublishVideo !== false && !isAfkChannel,
+          videoLimitReached: Boolean(joined.videoLimitReached),
+          serverMuted,
+          serverDeafened,
+          isAfkChannel,
           initialVideo,
           startedAt: new Date().toISOString(),
         },
         minimized: false,
-      });
+        voiceMicMuted: !canPublish,
+        voiceDeafened: serverDeafened,
+        voiceScreenSharing: false,
+        voiceConnectionState: 'connecting',
+        reconnectNonce: prev.reconnectNonce + 1,
+      }));
     } finally {
       set({ busy: false });
     }
   },
 
+  async reconnectSpaceVoice() {
+    const cur = get().activeVoice;
+    if (!cur) return 'ended';
+    set({ voiceConnectionState: 'reconnecting' });
+    try {
+      const joined = await spacesApi.joinVoiceChannel(cur.spaceId, cur.channelId);
+      const latest = get().activeVoice;
+      if (!latest || latest.channelId !== cur.channelId) {
+        return 'ended';
+      }
+      const serverMuted = Boolean(joined.serverMuted);
+      const serverDeafened = Boolean(joined.serverDeafened);
+      const isAfkChannel = Boolean(joined.isAfkChannel);
+      const canPublish = joined.canPublish !== false && !serverMuted && !isAfkChannel;
+      set((prev) => ({
+        activeVoice: {
+          ...latest,
+          roomName: joined.roomName,
+          livekitUrl: resolveLkUrl(joined.livekitUrl),
+          token: joined.token,
+          canPublish,
+          canPublishVideo: joined.canPublishVideo !== false && !isAfkChannel,
+          videoLimitReached: Boolean(joined.videoLimitReached),
+          serverMuted,
+          serverDeafened,
+          isAfkChannel,
+        },
+        voiceMicMuted: prev.voiceMicMuted || !canPublish,
+        voiceDeafened: prev.voiceDeafened || serverDeafened,
+        reconnectNonce: prev.reconnectNonce + 1,
+      }));
+      return 'reconnected';
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
+        return 'ended';
+      }
+      return 'retry';
+    }
+  },
+
   async leaveSpaceVoice() {
     const currentVoice = get().activeVoice;
-    set({ activeVoice: null, minimized: false });
+    set({
+      activeVoice: null,
+      minimized: false,
+      voiceMicMuted: false,
+      voiceDeafened: false,
+      voiceScreenSharing: false,
+      voiceConnectionState: 'connecting',
+    });
     if (currentVoice) {
       await spacesApi
         .leaveVoiceChannel(currentVoice.spaceId, currentVoice.channelId)

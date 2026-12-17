@@ -585,7 +585,7 @@ export default function LiveScreen() {
         animationType="slide"
         onRequestClose={() => setSelectedStream(null)}
       >
-        <KeyboardShiftView className="flex-1 bg-light-background dark:bg-dark-background">
+        <KeyboardShiftView mode="modal" className="flex-1 bg-light-background dark:bg-dark-background">
           <View className="h-14 px-4 pt-1 flex-row items-center justify-between bg-light-background dark:bg-dark-background">
             <View className="flex-row items-center gap-2 flex-1 min-w-0 mr-2">
               <View

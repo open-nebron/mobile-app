@@ -72,6 +72,10 @@ import { useToast } from '@/components/ui/Toast';
 import { MessageRichBody } from '@/components/chat/MessageRichBody';
 import { SlashCommandBar } from '@/components/chat/SlashCommandBar';
 import { MentionSuggestionsBar } from '@/components/chat/MentionSuggestionsBar';
+import {
+  StickerHoldModal,
+  type ShareStickerPackPayload,
+} from '@/components/chat/StickerHoldModal';
 import { StickerPickerModal } from '@/components/chat/StickerPickerModal';
 import { EmojiPickerModal } from '@/components/chat/EmojiPickerModal';
 import { LocationShareModal } from '@/components/chat/LocationShareModal';
@@ -83,7 +87,12 @@ import { chatApi } from '@/lib/chat-api';
 import type { ShareTarget } from '@/lib/share-utils';
 import { socialApi } from '@/lib/social-api';
 import { ApiError } from '@/lib/api-client';
-import { CHAT_QUICK_REACTIONS, extractFirstUrl } from '@/lib/chat-markdown';
+import {
+  CHAT_QUICK_REACTIONS,
+  extractFirstUrl,
+  formatMessagePreview,
+  parseStickerMessageBody,
+} from '@/lib/chat-markdown';
 import { normalizeMediaUrl } from '@/lib/server-config';
 import { useProfile } from '@/hooks/useProfile';
 import { useConversationDisplay } from '@/hooks/useUser';
@@ -92,7 +101,7 @@ import { useAppTheme } from '@/lib/theme';
 import { useChatPrefsStore } from '@/stores/chat-store';
 import { useCallStore } from '@/stores/call-store';
 import { useServerStore } from '@/stores/server-store';
-import type { ChatMessage, StickerItem } from '@/types/chat';
+import type { ChatMessage, StickerItem, StickerMessagePayload } from '@/types/chat';
 
 function formatDayLabel(iso: string): string {
   const d = new Date(iso);
@@ -143,6 +152,10 @@ export default function ChatRoomScreen() {
   }, []);
 
   const [actionMsg, setActionMsg] = React.useState<ChatMessage | null>(null);
+  const [stickerHold, setStickerHold] = React.useState<{
+    sticker: StickerMessagePayload;
+    message: ChatMessage;
+  } | null>(null);
   const [forwardMsg, setForwardMsg] = React.useState<ChatMessage | null>(null);
   const [shareTarget, setShareTarget] = React.useState<ShareTarget | null>(null);
   const [reportTarget, setReportTarget] = React.useState<{
@@ -445,7 +458,7 @@ export default function ChatRoomScreen() {
   };
 
   const sendMutation = useMutation({
-    mutationFn: async (opts?: { textOverride?: string; encryptionFallback?: 'encrypt_error' }) => {
+    mutationFn: async (opts?: { textOverride?: string }) => {
       const trimmed = (opts?.textOverride ?? body).trim();
       if (!trimmed || !conversationId) return;
       if (editingMsg && !opts?.textOverride) {
@@ -453,7 +466,6 @@ export default function ChatRoomScreen() {
       } else {
         await chatApi.sendMessageHttp(conversationId, trimmed, {
           replyToId: replyTo?.id,
-          ...(opts?.encryptionFallback ? { encryptionFallback: opts.encryptionFallback } : {}),
         });
       }
     },
@@ -464,19 +476,12 @@ export default function ChatRoomScreen() {
         setReplyTo(null);
         setEditingMsg(null);
       }
-      setEncryptFallbackBody(null);
       if (conversationId) getWsClient().sendTyping(conversationId, false);
       queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
       setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 120);
     },
-    onError: (err: unknown, vars) => {
-      const apiErr = err as ApiError;
-      if (apiErr?.status === 403 && apiErr?.code === 'encryption_required') {
-        const pendingText = (vars?.textOverride ?? body).trim();
-        if (pendingText) setEncryptFallbackBody(pendingText);
-        return;
-      }
+    onError: (err: unknown) => {
       showToast(
         'Could not send message',
         err instanceof Error ? err.message : 'Please try again.',
@@ -505,6 +510,70 @@ export default function ChatRoomScreen() {
       setSendingSticker(false);
     }
   };
+
+  const handleSendStickerById = React.useCallback(
+    async (stickerId: string) => {
+      if (!conversationId || sendingSticker) return;
+      setSendingSticker(true);
+      try {
+        await chatApi.sendStickerMessage(conversationId, stickerId, replyTo?.id);
+        setPendingSticker(null);
+        setReplyTo(null);
+        queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+        queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      } catch (err: unknown) {
+        showToast(
+          'Sticker failed',
+          err instanceof Error ? err.message : 'Could not send sticker',
+          'error'
+        );
+      } finally {
+        setSendingSticker(false);
+      }
+    },
+    [conversationId, queryClient, replyTo?.id, sendingSticker, showToast]
+  );
+
+  const handleReactWithSticker = React.useCallback(
+    async (msg: ChatMessage, stickerId: string) => {
+      if (!conversationId) return;
+      try {
+        await chatApi.addReaction(conversationId, msg.id, `sticker:${stickerId}`);
+        queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+      } catch (err: unknown) {
+        showToast(
+          'Reaction failed',
+          err instanceof Error ? err.message : 'Could not react with sticker',
+          'error'
+        );
+      }
+    },
+    [conversationId, queryClient, showToast]
+  );
+
+  const openHoldForMessage = React.useCallback((item: ChatMessage) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    const parsedSticker =
+      !item.deleted && (item.kind === 'sticker' || item.body?.includes('"stickerId"'))
+        ? parseStickerMessageBody(item.body)
+        : null;
+    if (parsedSticker) {
+      setStickerHold({ sticker: parsedSticker, message: item });
+    } else {
+      setActionMsg(item);
+    }
+  }, []);
+
+  const handleShareStickerPack = React.useCallback((payload: ShareStickerPackPayload) => {
+    setShareTarget({
+      kind: 'sticker_pack',
+      packId: payload.packId,
+      packName: payload.packName,
+      shareCode: payload.shareCode,
+      stickerCount: payload.stickerCount,
+      coverUrl: payload.coverUrl,
+    });
+  }, []);
 
   const handleToggleReaction = async (msg: ChatMessage, emoji: string) => {
     if (!conversationId) return;
@@ -571,12 +640,7 @@ export default function ChatRoomScreen() {
   const detectedUrl = React.useMemo(() => extractFirstUrl(body), [body]);
   const showUrlPreview = Boolean(detectedUrl && detectedUrl !== dismissedUrl);
 
-  const isProtected = Boolean(
-    keySummary?.mode === 'encrypted' ||
-      keySummary?.mode === 'partial' ||
-      conversation?.encryptionLocked ||
-      conversation?.encryption_locked
-  );
+  const isProtected = false;
 
   const sheetActions = React.useMemo<CustomSheetAction[]>(() => {
     if (!actionMsg || !conversationId) return [];
@@ -701,11 +765,6 @@ export default function ChatRoomScreen() {
         label: 'All starred messages',
         icon: <Star size={16} color="#f59e0b" />,
         onPress: () => router.push('/chat/starred' as never),
-      },
-      {
-        label: 'Encryption details',
-        icon: <ShieldCheck size={16} color="#10b981" />,
-        onPress: () => setEncryptionOpen(true),
       },
     ];
     if (isGroup) {
@@ -951,7 +1010,7 @@ export default function ChatRoomScreen() {
           </View>
 
           {/* Thread Context & Pinned Ribbon */}
-          {(isProtected || starredIds.size > 0) && (
+          {starredIds.size > 0 && (
             <Pressable
               onPress={() => setPinnedModalOpen(true)}
               className="flex-row items-center justify-between gap-2 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/40 dark:border-dark-outline-variant/40 rounded-md px-3 py-1.5"
@@ -962,28 +1021,13 @@ export default function ChatRoomScreen() {
                   className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex-1"
                   numberOfLines={1}
                 >
-                  {isProtected ? 'E2E Protected · Tap for pinned messages' : 'View pinned messages'}
+                  View pinned messages
                 </Text>
               </View>
-              <View className="flex-row items-center gap-1">
-                {starredIds.size > 0 && (
-                  <View className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/40 dark:border-dark-outline-variant/40">
-                    <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {starredIds.size}★
-                    </Text>
-                  </View>
-                )}
-                {isProtected && (
-                  <Pressable
-                    onPress={() => setEncryptionOpen(true)}
-                    className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/40 dark:border-dark-outline-variant/40 flex-row items-center gap-1"
-                  >
-                    <Lock size={10} color={lockColor} />
-                    <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      E2E
-                    </Text>
-                  </Pressable>
-                )}
+              <View className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+                <Text className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {starredIds.size}★
+                </Text>
               </View>
             </Pressable>
           )}
@@ -1271,12 +1315,7 @@ export default function ChatRoomScreen() {
                             })}
                         >
                         <Pressable
-                          onLongPress={() => {
-                            void Haptics.impactAsync(
-                              Haptics.ImpactFeedbackStyle.Medium
-                            ).catch(() => {});
-                            setActionMsg(item);
-                          }}
+                          onLongPress={() => openHoldForMessage(item)}
                           className={`max-w-[85%] py-0.5 ${
                             isSelf
                               ? 'border-r-2 border-light-on-surface-variant dark:border-dark-on-surface-variant pr-3 items-end'
@@ -1300,7 +1339,9 @@ export default function ChatRoomScreen() {
                               className="border-l-2 border-zinc-400 pl-2 mb-1 opacity-80"
                             >
                               <Text className="text-[11px] text-zinc-500" numberOfLines={1}>
-                                {item.replyTo.deleted ? '(deleted)' : item.replyTo.body}
+                                {item.replyTo.deleted
+                                  ? '(deleted)'
+                                  : formatMessagePreview(item.replyTo.body)}
                               </Text>
                             </Pressable>
                           )}
@@ -1309,6 +1350,8 @@ export default function ChatRoomScreen() {
                             message={item}
                             isSelf={false}
                             highlightQuery={threadSearchOpen ? threadQuery : undefined}
+                            onStickerPress={(st) => setStickerHold({ sticker: st, message: item })}
+                            onStickerLongPress={() => openHoldForMessage(item)}
                           />
 
                           {translation?.loading && (
@@ -1358,7 +1401,19 @@ export default function ChatRoomScreen() {
                                       : 'border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900'
                                   }`}
                                 >
-                                  <Text className="text-xs">{rx.emoji}</Text>
+                                  {rx.stickerUrl ? (
+                                    <Image
+                                      source={{ uri: normalizeMediaUrl(rx.stickerUrl, serverConfig) }}
+                                      className="w-4 h-4 rounded"
+                                      resizeMode="contain"
+                                    />
+                                  ) : (
+                                    <Text className="text-xs">
+                                      {rx.emoji.startsWith('sticker:')
+                                        ? `:${rx.stickerName || 'sticker'}:`
+                                        : rx.emoji}
+                                    </Text>
+                                  )}
                                   <Text className="text-[11px] font-medium text-zinc-700 dark:text-zinc-300">
                                     {rx.count}
                                   </Text>
@@ -1390,29 +1445,12 @@ export default function ChatRoomScreen() {
 
         {/* 3. FULL-WIDTH BORDERLESS COMPOSE DECK */}
         <View className="bg-light-surface dark:bg-dark-surface">
-          {/* Encryption Notice Banner matching Web */}
-          {!warnDismissed && keySummary && keySummary.mode !== 'encrypted' && (
-            <View className="mx-3 mb-2 flex-row items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5">
-              <View className="flex-row items-center gap-2 flex-1 min-w-0">
-                <AlertTriangle size={14} color="#f59e0b" />
-                <Text className="text-[11px] text-amber-700 dark:text-amber-300 flex-1" numberOfLines={2}>
-                  {isDirect
-                    ? `${title} hasn't published E2E keys yet. Messages are not encrypted.`
-                    : `Encrypting available for ${keySummary.withKeys.length}/${keySummary.total} members.`}
-                </Text>
-              </View>
-              <Pressable onPress={() => setWarnDismissed(true)} className="p-0.5">
-                <X size={14} color="#f59e0b" />
-              </Pressable>
-            </View>
-          )}
-
           {/* / Slash Command autocomplete & options */}
           {!editingMsg && !isBlocked && (
             <SlashCommandBar
               conversationId={conversationId}
               body={body}
-              isEncrypted={conversation?.encryptionLocked}
+              isEncrypted={false}
               onClearText={() => {
                 setBody('');
                 if (conversationId) clearDraft(conversationId);
@@ -1498,7 +1536,9 @@ export default function ChatRoomScreen() {
                 className="text-xs font-medium flex-1"
                 numberOfLines={1}
               >
-                {editingMsg ? `Editing: ${editingMsg.body}` : `Replying: ${replyTo?.body}`}
+                {editingMsg
+                  ? `Editing: ${editingMsg.body}`
+                  : `Replying: ${formatMessagePreview(replyTo?.body)}`}
               </Text>
               <Pressable
                 onPress={() => {
@@ -1576,13 +1616,6 @@ export default function ChatRoomScreen() {
                     </Pressable>
                   </>
                 )}
-                <Pressable
-                  onPress={() => setEncryptionOpen(true)}
-                  className="p-1 active:opacity-75"
-                  accessibilityLabel="Encryption status"
-                >
-                  <Lock size={15} color={lockColor} />
-                </Pressable>
               </View>
 
               <Pressable
@@ -1767,6 +1800,53 @@ export default function ChatRoomScreen() {
         onClose={() => setStickerOpen(false)}
       />
 
+      <StickerHoldModal
+        visible={Boolean(stickerHold)}
+        sticker={stickerHold?.sticker ?? null}
+        message={stickerHold?.message ?? null}
+        canPin={isGroup}
+        isStarred={Boolean(stickerHold?.message && starredIds.has(stickerHold.message.id))}
+        onReply={(msg) => setReplyTo(msg)}
+        onForward={(msg) => setForwardMsg(msg)}
+        onToggleReaction={(msg, emoji) => {
+          void handleToggleReaction(msg, emoji);
+        }}
+        onToggleStar={(msg) => {
+          if (!conversationId) return;
+          const isSt = starredIds.has(msg.id);
+          const fn = isSt ? chatApi.unstarMessage : chatApi.starMessage;
+          fn(conversationId, msg.id)
+            .then(() => {
+              queryClient.invalidateQueries({ queryKey: ['chat-starred'] });
+              showToast(isSt ? 'Unstarred' : 'Message starred');
+            })
+            .catch((e: Error) => showToast('Star failed', e.message, 'error'));
+        }}
+        onTogglePin={(msg) => {
+          if (!conversationId) return;
+          const fn = msg.pinnedAt ? chatApi.unpinMessage : chatApi.pinMessage;
+          fn(conversationId, msg.id)
+            .then(() => {
+              queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+              queryClient.invalidateQueries({ queryKey: ['chat-pinned', conversationId] });
+              showToast(msg.pinnedAt ? 'Message unpinned' : 'Message pinned');
+            })
+            .catch((e: Error) => showToast('Pin failed', e.message, 'error'));
+        }}
+        onDeleteMessage={(msg) => {
+          if (!conversationId) return;
+          chatApi
+            .deleteMessage(conversationId, msg.id)
+            .then(() => queryClient.invalidateQueries({ queryKey: ['messages', conversationId] }))
+            .catch((e: Error) => showToast('Delete failed', e.message, 'error'));
+        }}
+        onReportMessage={(msg) => setReportTarget({ type: 'message', id: msg.id })}
+        onSendSticker={handleSendStickerById}
+        onReactWithSticker={handleReactWithSticker}
+        onSharePack={handleShareStickerPack}
+        onClose={() => setStickerHold(null)}
+      />
+
       <EmojiPickerModal
         visible={emojiPickerOpen}
         onSelect={(emoji) => {
@@ -1809,22 +1889,6 @@ export default function ChatRoomScreen() {
       />
 
       <ConfirmModal
-        visible={encryptionOpen}
-        title="Encryption Details"
-        message={
-          keySummary?.mode === 'encrypted'
-            ? `${title} has published Signal E2E encryption keys (${keySummary.withKeys.length}/${keySummary.total} keyed). Web clients encrypt & decrypt via Signal WASM (X3DH + Double Ratchet + Kyber1024); mobile currently warns before sending unencrypted to keyed peers.`
-            : `Not end-to-end encrypted yet — ${
-                keySummary?.withoutKeys.length ?? 1
-              } participant(s) have not published Signal keys.`
-        }
-        confirmLabel="Got it"
-        cancelLabel="Close"
-        onConfirm={() => undefined}
-        onClose={() => setEncryptionOpen(false)}
-      />
-
-      <ConfirmModal
         visible={blockConfirmOpen}
         title={`Block ${title}?`}
         message="They will no longer be able to send you messages or start calls with you."
@@ -1841,25 +1905,6 @@ export default function ChatRoomScreen() {
             .catch((e: Error) => showToast('Block failed', e.message, 'error'));
         }}
         onClose={() => setBlockConfirmOpen(false)}
-      />
-
-      <ConfirmModal
-        visible={Boolean(encryptFallbackBody)}
-        title="Encrypted Conversation"
-        message="This recipient has Signal E2E encryption keys enabled on Web, and Signal WASM keys are not initialized on this device yet. Send unencrypted instead?"
-        confirmLabel="Send unencrypted"
-        cancelLabel="Cancel"
-        onConfirm={() => {
-          if (encryptFallbackBody) {
-            sendMutation.mutate({
-              textOverride: encryptFallbackBody,
-              encryptionFallback: 'encrypt_error',
-            });
-            setBody('');
-            if (conversationId) clearDraft(conversationId);
-          }
-        }}
-        onClose={() => setEncryptFallbackBody(null)}
       />
 
       <ShareSheetModal target={shareTarget} onClose={() => setShareTarget(null)} />

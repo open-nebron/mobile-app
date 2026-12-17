@@ -688,6 +688,12 @@ export const spacesApi = {
     token: string;
     livekitUrl: string;
     canPublish?: boolean;
+    canPublishVideo?: boolean;
+    videoLimitReached?: boolean;
+    videoLimit?: number;
+    serverMuted?: boolean;
+    serverDeafened?: boolean;
+    isAfkChannel?: boolean;
     participants?: Array<{
       userId: string;
       username?: string;

@@ -160,13 +160,6 @@ export default function SpacesTabScreen() {
             {item.visibility && item.visibility !== 'public' ? (
               <Lock size={13} color={palette.onSurfaceVariant} />
             ) : null}
-            {item.encryptionEnabled ? (
-              <View className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container">
-                <Text className="font-mono text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  E2E
-                </Text>
-              </View>
-            ) : null}
           </View>
           {item.description ? (
             <Text

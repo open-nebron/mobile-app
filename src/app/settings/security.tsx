@@ -58,7 +58,7 @@ export default function SecuritySettingsScreen() {
           <ArrowLeft size={18} color={palette.onSurface} />
         </Pressable>
         <Text className="text-lg font-bold text-light-on-surface dark:text-dark-on-surface">
-          Security & E2EE
+          Security &amp; Apps
         </Text>
       </View>
 
@@ -80,7 +80,7 @@ export default function SecuritySettingsScreen() {
                   : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
               }`}
             >
-              Encryption & E2EE
+              Account &amp; Sessions
             </Text>
           </Pressable>
           <Pressable
@@ -110,7 +110,7 @@ export default function SecuritySettingsScreen() {
             <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-3.5 flex-row items-start gap-2.5">
               <ShieldAlert size={18} color={palette.secondary} />
               <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex-1 leading-5">
-                Delegated User Apps can post and read public spaces on your behalf, but are strictly blocked from E2E encrypted chats.
+                Delegated User Apps can post and read spaces on your behalf according to the permissions you grant.
               </Text>
             </View>
 
@@ -182,27 +182,6 @@ export default function SecuritySettingsScreen() {
           </View>
         ) : (
           <>
-            {/* Device Identity Key Card */}
-            <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 gap-3">
-              <View className="flex-row items-center justify-between">
-                <Text className="text-[11px] font-bold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Device Identity Key
-                </Text>
-                <View className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container flex-row items-center gap-1">
-                  <ShieldCheck size={12} color={shared.storyUnviewed} />
-                  <Text
-                    style={{ color: shared.storyUnviewed }}
-                    className="text-[11px] font-mono font-medium"
-                  >
-                    Active
-                  </Text>
-                </View>
-              </View>
-              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-5">
-                Signed in as {user?.email || 'Nebron user'}. Private DMs and encrypted Space channels use per-device keys stored in hardware-backed SecureStore. Nebron servers never have access to plaintext.
-              </Text>
-            </View>
-
             {/* Quick Links Card */}
             <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden">
               <Pressable

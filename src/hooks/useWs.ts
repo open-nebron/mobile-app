@@ -183,6 +183,7 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
         peerId: st.kind === 'outgoing' ? st.calleeId : undefined,
         mode: payload.mode === 'video' ? 'video' : st.kind !== 'idle' ? st.mode : 'audio',
         isGroup: typeof payload.isGroup === 'boolean' ? payload.isGroup : false,
+        isCaller: true,
         conversationId: payload.conversationId,
         startedAt: st.kind !== 'idle' ? st.startedAt : new Date().toISOString(),
       });
@@ -222,7 +223,15 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
 
     const offSpaceVoiceState = client.on(
       'space.voice_state',
-      (payload: { spaceId?: string; channelId?: string; afkChannelId?: string }) => {
+      (payload: {
+        spaceId?: string;
+        channelId?: string;
+        action?: string;
+        userId?: string;
+        afkChannelId?: string;
+        serverMuted?: boolean;
+        serverDeafened?: boolean;
+      }) => {
         if (!payload?.spaceId || !payload?.channelId) return;
         queryClient.invalidateQueries({
           queryKey: ['space-voice-state', payload.spaceId, payload.channelId],
@@ -231,6 +240,35 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
           queryClient.invalidateQueries({
             queryKey: ['space-voice-state', payload.spaceId, payload.afkChannelId],
           });
+        }
+
+        const myId = useAuthStore.getState().user?.userId || currentUserId;
+        const activeVoice = useCallStore.getState().activeVoice;
+        if (!myId || payload.userId !== myId || !activeVoice || activeVoice.spaceId !== payload.spaceId) {
+          return;
+        }
+
+        if (
+          payload.action === 'updated' &&
+          (payload.serverMuted !== undefined || payload.serverDeafened !== undefined)
+        ) {
+          useCallStore.getState().updateActiveVoiceModeration({
+            serverMuted: payload.serverMuted,
+            serverDeafened: payload.serverDeafened,
+          });
+        } else if (payload.action === 'moved_afk' && payload.afkChannelId) {
+          void useCallStore
+            .getState()
+            .joinSpaceVoice({
+              spaceId: payload.spaceId,
+              spaceName: activeVoice.spaceName,
+              channelId: payload.afkChannelId,
+              channelName: 'AFK',
+            })
+            .catch(() => {
+              // Retry via reconnect handler rather than forcibly dropping on transient network glitch
+              void useCallStore.getState().reconnectSpaceVoice();
+            });
         }
       }
     );

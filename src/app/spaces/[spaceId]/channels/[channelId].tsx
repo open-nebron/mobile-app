@@ -28,6 +28,7 @@ import {
   Crown,
   FolderPlus,
   Hash,
+  HeadphoneOff,
   Heart,
   Image as ImageIcon,
   Info,
@@ -39,11 +40,13 @@ import {
   Menu,
   MessageSquare,
   MessageSquareText,
+  Mic,
   MicOff,
   MoreHorizontal,
   Navigation,
   Paperclip,
   Pencil,
+  PhoneOff,
   Pin,
   Plus,
   Reply,
@@ -74,7 +77,12 @@ import { useToast } from '@/components/ui/Toast';
 import { MessageRichBody } from '@/components/chat/MessageRichBody';
 import { SlashCommandBar } from '@/components/chat/SlashCommandBar';
 import { MentionSuggestionsBar } from '@/components/chat/MentionSuggestionsBar';
+import {
+  StickerHoldModal,
+  type ShareStickerPackPayload,
+} from '@/components/chat/StickerHoldModal';
 import { StickerPickerModal } from '@/components/chat/StickerPickerModal';
+import { ForwardMessageModal } from '@/components/chat/ForwardMessageModal';
 import { EmojiPickerModal } from '@/components/chat/EmojiPickerModal';
 import { LocationShareModal } from '@/components/chat/LocationShareModal';
 import { uploadMobileChatMedia } from '@/lib/chat-media';
@@ -110,6 +118,7 @@ import {
 } from '@/lib/permissions';
 import { groupChannelsByCategory, spacesApi } from '@/lib/spaces-api';
 import { useAppTheme } from '@/lib/theme';
+import { formatMessagePreview, parseStickerMessageBody } from '@/lib/chat-markdown';
 import { useProfile } from '@/hooks/useProfile';
 import { getWsClient } from '@/hooks/useWs';
 import { useCallStore } from '@/stores/call-store';
@@ -122,7 +131,7 @@ import type {
   SpaceMember,
   SpaceThread,
 } from '@/types';
-import type { StickerItem } from '@/types/chat';
+import type { StickerItem, StickerMessagePayload } from '@/types/chat';
 
 function isGroupedMessage(curr: ChatMessage, prev?: ChatMessage): boolean {
   if (!prev) return false;
@@ -152,6 +161,10 @@ function VoiceChannelMiniList({
   const isConnectedHere = useCallStore(
     (s) => s.activeVoice?.channelId === channelId
   );
+  const voiceMicMuted = useCallStore((s) => s.voiceMicMuted);
+  const voiceDeafened = useCallStore((s) => s.voiceDeafened);
+  const voiceScreenSharing = useCallStore((s) => s.voiceScreenSharing);
+  const voiceConnectionState = useCallStore((s) => s.voiceConnectionState);
 
   const voiceQuery = useQuery({
     queryKey: ['space-voice-state', spaceId, channelId],
@@ -169,16 +182,19 @@ function VoiceChannelMiniList({
         name: string;
         avatarUrl?: string | null;
         muted?: boolean;
+        deafened?: boolean;
       }
     >();
 
     for (const p of voiceQuery.data?.participants || []) {
       const m = memberById.get(p.userId);
+      const isSelfHere = isConnectedHere && p.userId === currentUserId;
       map.set(p.userId, {
         userId: p.userId,
         name: p.name || m?.nickname || m?.name || p.username || m?.username || 'Member',
         avatarUrl: p.avatarUrl ?? m?.avatarUrl,
-        muted: Boolean(p.muted || p.serverMuted),
+        muted: isSelfHere ? voiceMicMuted || Boolean(p.serverMuted) : Boolean(p.muted || p.serverMuted),
+        deafened: isSelfHere ? voiceDeafened || Boolean(p.serverDeafened) : Boolean(p.deafened || p.serverDeafened),
       });
     }
 
@@ -188,11 +204,13 @@ function VoiceChannelMiniList({
         userId: currentUserId,
         name: m?.nickname || m?.name || currentUserName || 'You',
         avatarUrl: m?.avatarUrl ?? currentUserAvatar,
+        muted: voiceMicMuted,
+        deafened: voiceDeafened,
       });
     }
 
     return Array.from(map.values());
-  }, [voiceQuery.data, memberById, isConnectedHere, currentUserId, currentUserName, currentUserAvatar]);
+  }, [voiceQuery.data, memberById, isConnectedHere, currentUserId, currentUserName, currentUserAvatar, voiceMicMuted, voiceDeafened]);
 
   if (participants.length === 0) return null;
 
@@ -204,7 +222,8 @@ function VoiceChannelMiniList({
           <Text className="text-xs text-zinc-300 flex-1" numberOfLines={1}>
             {p.name}
           </Text>
-          {p.muted ? <MicOff size={11} color="#71717a" /> : null}
+          {p.deafened ? <HeadphoneOff size={11} color="#ef4444" /> : null}
+          {p.muted ? <MicOff size={11} color="#ef4444" /> : null}
         </View>
       ))}
     </View>
@@ -419,8 +438,18 @@ export default function SpaceChannelScreen() {
   const { showToast } = useToast();
   const { data: profile } = useProfile();
   const { palette, shared } = useAppTheme();
-  const activeVoiceChannelId = useCallStore((s) => s.activeVoice?.channelId);
+  const activeVoice = useCallStore((s) => s.activeVoice);
+  const activeVoiceChannelId = activeVoice?.channelId;
+  const voiceMicMuted = useCallStore((s) => s.voiceMicMuted);
+  const voiceDeafened = useCallStore((s) => s.voiceDeafened);
+  const voiceScreenSharing = useCallStore((s) => s.voiceScreenSharing);
+  const voiceConnectionState = useCallStore((s) => s.voiceConnectionState);
   const serverConfig = useServerStore((s) => s.config);
+
+  React.useEffect(() => {
+    if (!spaceId) return;
+    void queryClient.invalidateQueries({ queryKey: ['space-voice-state', spaceId] });
+  }, [spaceId, activeVoiceChannelId, queryClient]);
 
   const [body, setBody] = React.useState('');
   const [replyTo, setReplyTo] = React.useState<ChatMessage | null>(null);
@@ -429,6 +458,11 @@ export default function SpaceChannelScreen() {
   const [stickerOpen, setStickerOpen] = React.useState(false);
   const [pendingSticker, setPendingSticker] = React.useState<StickerItem | null>(null);
   const [sendingSticker, setSendingSticker] = React.useState(false);
+  const [stickerHold, setStickerHold] = React.useState<{
+    sticker: StickerMessagePayload;
+    message: ChatMessage;
+  } | null>(null);
+  const [forwardMsg, setForwardMsg] = React.useState<ChatMessage | null>(null);
   const [emojiPickerOpen, setEmojiPickerOpen] = React.useState(false);
   const [locationModalOpen, setLocationModalOpen] = React.useState(false);
   const [locationMode, setLocationMode] = React.useState<'static' | 'live'>('static');
@@ -583,7 +617,7 @@ export default function SpaceChannelScreen() {
   const conversationId = channel?.conversationId || null;
   const isForumChannel = channel?.kind === 'forum';
 
-  const isSpaceEncrypted = Boolean(detailQuery.data?.space.encryptionEnabled);
+  const isSpaceEncrypted = false;
   const channelCommandsQuery = useQuery({
     queryKey: ['channel-commands', conversationId],
     queryFn: () => listChannelCommands(conversationId!),
@@ -693,10 +727,11 @@ export default function SpaceChannelScreen() {
       if (editingMsg) {
         await chatApi.editMessage(conversationId, editingMsg.id, trimmed);
       } else {
-        await chatApi.sendMessageHttp(conversationId, trimmed, {
+        const opts = {
           clientId: `mob-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           replyToId: replyTo?.id,
-        });
+        };
+        await chatApi.sendMessageHttp(conversationId, trimmed, opts);
       }
     },
     onSuccess: () => {
@@ -815,17 +850,20 @@ export default function SpaceChannelScreen() {
     setShowChannelsDrawer(false);
     if (ch.kind === 'voice') {
       const spaceName = detailQuery.data?.space?.name || 'Space';
-      void useCallStore
-        .getState()
-        .joinSpaceVoice({
-          spaceId,
-          spaceName,
-          channelId: ch.id,
-          channelName: ch.name,
-        })
-        .catch((err: Error) => {
-          showToast('Voice Unavailable', err.message || 'Could not join voice channel.', 'error');
-        });
+      // Delay modal launch until SlideDrawer's Modal finishes dismissing on Android
+      setTimeout(() => {
+        void useCallStore
+          .getState()
+          .joinSpaceVoice({
+            spaceId,
+            spaceName,
+            channelId: ch.id,
+            channelName: ch.name,
+          })
+          .catch((err: Error) => {
+            showToast('Voice Unavailable', err.message || 'Could not join voice channel.', 'error');
+          });
+      }, 150);
       return;
     }
     if (ch.id !== channelId) {
@@ -1334,7 +1372,18 @@ export default function SpaceChannelScreen() {
 
     return (
       <Pressable
-        onLongPress={() => !item.deleted && setActiveActionMsg(item)}
+        onLongPress={() => {
+          if (item.deleted) return;
+          const parsedSticker =
+            item.kind === 'sticker' || item.body?.includes('"stickerId"')
+              ? parseStickerMessageBody(item.body)
+              : null;
+          if (parsedSticker) {
+            setStickerHold({ sticker: parsedSticker, message: item });
+          } else {
+            setActiveActionMsg(item);
+          }
+        }}
         className={`mx-4 rounded-lg ${
           grouped
             ? 'mt-0.5 px-3 py-1.5 active:bg-light-surface-container-low/80 dark:active:bg-dark-surface-container-low/80'
@@ -1347,7 +1396,7 @@ export default function SpaceChannelScreen() {
               className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant"
               numberOfLines={1}
             >
-              {item.replyTo.deleted ? 'Message deleted' : item.replyTo.body}
+              {item.replyTo.deleted ? 'Message deleted' : formatMessagePreview(item.replyTo.body)}
             </Text>
           </View>
         ) : null}
@@ -1358,7 +1407,13 @@ export default function SpaceChannelScreen() {
               {format(new Date(item.createdAt), 'HH:mm')}
             </Text>
             <View className="flex-1 min-w-0">
-              <MessageRichBody message={item} isSelf={false} showBotHeader={false} />
+              <MessageRichBody
+                message={item}
+                isSelf={false}
+                showBotHeader={false}
+                onStickerPress={(st) => setStickerHold({ sticker: st, message: item })}
+                onStickerLongPress={(st) => setStickerHold({ sticker: st, message: item })}
+              />
               {item.editedAt && !item.deleted ? (
                 <Text className="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
                   (edited)
@@ -1404,7 +1459,13 @@ export default function SpaceChannelScreen() {
                 {item.pinnedAt ? <Pin size={11} color={shared.warning} /> : null}
               </View>
               <View className="mt-1">
-                <MessageRichBody message={item} isSelf={false} showBotHeader={false} />
+                <MessageRichBody
+                  message={item}
+                  isSelf={false}
+                  showBotHeader={false}
+                  onStickerPress={(st) => setStickerHold({ sticker: st, message: item })}
+                  onStickerLongPress={(st) => setStickerHold({ sticker: st, message: item })}
+                />
                 {item.editedAt && !item.deleted ? (
                   <Text className="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
                     (edited)
@@ -1430,7 +1491,19 @@ export default function SpaceChannelScreen() {
                 }
                 className="flex-row items-center gap-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container px-2.5 py-0.5"
               >
-                <Text className="text-xs">{rx.emoji}</Text>
+                {rx.stickerUrl ? (
+                  <Image
+                    source={{ uri: normalizeMediaUrl(rx.stickerUrl, serverConfig) }}
+                    className="w-4 h-4 rounded"
+                    resizeMode="contain"
+                  />
+                ) : (
+                  <Text className="text-xs">
+                    {rx.emoji.startsWith('sticker:')
+                      ? `:${rx.stickerName || 'sticker'}:`
+                      : rx.emoji}
+                  </Text>
+                )}
                 <Text className="font-mono text-[11px] font-medium text-light-on-surface dark:text-dark-on-surface">
                   {rx.count}
                 </Text>
@@ -1465,13 +1538,6 @@ export default function SpaceChannelScreen() {
           <Text className="text-base font-bold text-light-on-surface dark:text-dark-on-surface">
             Welcome to #{channel?.name || 'channel'}
           </Text>
-          {detailQuery.data?.space.encryptionEnabled ? (
-            <View className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container">
-              <Text className="font-mono text-[10px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                E2E
-              </Text>
-            </View>
-          ) : null}
         </View>
         <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
           {channel?.topic || `This is the start of #${channel?.name || 'channel'}. Hold any message to reply, react, or pin.`}
@@ -1674,11 +1740,58 @@ export default function SpaceChannelScreen() {
               <ActivityIndicator />
             </View>
           ) : !conversationId ? (
-            <View className="flex-1 items-center justify-center px-6">
-              <Text className="text-sm font-medium text-zinc-500 text-center">
-                This channel does not support text messages.
-              </Text>
-            </View>
+            channel?.kind === 'voice' ? (
+              <View className="flex-1 items-center justify-center px-6 gap-4">
+                <View className="w-16 h-16 rounded-2xl bg-emerald-500/15 items-center justify-center">
+                  <Volume2 size={30} color={shared.storyUnviewed} />
+                </View>
+                <View className="items-center gap-1">
+                  <Text className="text-lg font-bold text-light-on-surface dark:text-dark-on-surface">
+                    {channel.name}
+                  </Text>
+                  <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
+                    {channel.topic || 'Join this voice room to talk, listen, or share video.'}
+                  </Text>
+                </View>
+                <View className="flex-row items-center gap-2.5">
+                  <Button
+                    title={activeVoiceChannelId === channel.id ? 'Open Voice Room' : 'Join Voice'}
+                    onPress={() => {
+                      void useCallStore
+                        .getState()
+                        .joinSpaceVoice({
+                          spaceId: spaceId!,
+                          spaceName: detailQuery.data?.space.name || 'Space',
+                          channelId: channel.id,
+                          channelName: channel.name,
+                        })
+                        .catch((err: Error) => {
+                          showToast(
+                            'Voice Unavailable',
+                            err.message || 'Could not join voice channel.',
+                            'error'
+                          );
+                        });
+                    }}
+                  />
+                  {activeVoiceChannelId === channel.id ? (
+                    <Button
+                      title="Leave"
+                      variant="destructive"
+                      onPress={() => {
+                        void useCallStore.getState().leaveSpaceVoice();
+                      }}
+                    />
+                  ) : null}
+                </View>
+              </View>
+            ) : (
+              <View className="flex-1 items-center justify-center px-6">
+                <Text className="text-sm font-medium text-zinc-500 text-center">
+                  This channel does not support text messages.
+                </Text>
+              </View>
+            )
           ) : (
             <FlatList
               ref={messagesListRef}
@@ -1710,7 +1823,7 @@ export default function SpaceChannelScreen() {
                 userPermissions={detailQuery.data?.myPermissions}
                 isSpaceOwner={detailQuery.data?.isOwner}
                 body={body}
-                isEncrypted={detailQuery.data?.space.encryptionEnabled}
+                isEncrypted={false}
                 onClearText={() => setBody('')}
               />
             )}
@@ -1777,7 +1890,9 @@ export default function SpaceChannelScreen() {
                   className="text-xs font-medium text-light-secondary dark:text-dark-secondary flex-1"
                   numberOfLines={1}
                 >
-                  {editingMsg ? `Editing: ${editingMsg.body}` : `Replying to: ${replyTo?.body}`}
+                  {editingMsg
+                    ? `Editing: ${editingMsg.body}`
+                    : `Replying to: ${formatMessagePreview(replyTo?.body)}`}
                 </Text>
                 <Pressable
                   onPress={() => {
@@ -1833,20 +1948,6 @@ export default function SpaceChannelScreen() {
                       </Pressable>
                     </>
                   ) : null}
-                  <Pressable
-                    onPress={() => setShowEncryptionInfo(true)}
-                    className="p-1 active:opacity-75"
-                    accessibilityLabel="Encryption status"
-                  >
-                    <Lock
-                      size={15}
-                      color={
-                        detailQuery.data?.space.encryptionEnabled
-                          ? shared.storyUnviewed
-                          : palette.onSurfaceVariant
-                      }
-                    />
-                  </Pressable>
                 </View>
 
                 <Pressable
@@ -2429,7 +2530,64 @@ export default function SpaceChannelScreen() {
                 )}
               </ScrollView>
 
-              {/* 7. FIXED BOTTOM JUMP / SEARCH BAR */}
+              {/* 7. CONNECTED VOICE BAR + FIXED BOTTOM JUMP / SEARCH BAR */}
+              {activeVoice ? (
+                <View
+                  className={`absolute bottom-20 left-3.5 right-3.5 rounded-2xl px-3.5 py-2.5 flex-row items-center justify-between gap-2 shadow-lg ${
+                    voiceConnectionState === 'reconnecting'
+                      ? 'bg-amber-600/95'
+                      : 'bg-emerald-600/95'
+                  }`}
+                >
+                  <Pressable
+                    onPress={() => {
+                      setShowChannelsDrawer(false);
+                      setTimeout(() => {
+                        useCallStore.getState().setMinimized(false);
+                      }, 150);
+                    }}
+                    className="flex-1 min-w-0"
+                  >
+                    <Text className="text-xs font-bold text-white" numberOfLines={1}>
+                      {voiceConnectionState === 'reconnecting'
+                        ? `Reconnecting · #${activeVoice.channelName}`
+                        : `Voice Connected · #${activeVoice.channelName}`}
+                    </Text>
+                    <Text className="text-[11px] text-white/90" numberOfLines={1}>
+                      {voiceConnectionState === 'reconnecting'
+                        ? 'Restoring connection · Tap to open'
+                        : voiceScreenSharing
+                          ? 'Sharing Screen · Tap to open'
+                          : voiceDeafened
+                            ? 'Deafened · Tap to open'
+                            : voiceMicMuted
+                              ? 'Mic muted · Tap to open'
+                              : 'Live audio · Tap to open'}
+                    </Text>
+                  </Pressable>
+                  <View className="flex-row items-center gap-1.5">
+                    {voiceMicMuted ? (
+                      <View className="w-7 h-7 rounded-full bg-black/25 items-center justify-center">
+                        <MicOff size={14} color="#fecaca" />
+                      </View>
+                    ) : (
+                      <View className="w-7 h-7 rounded-full bg-black/20 items-center justify-center">
+                        <Mic size={14} color="#ffffff" />
+                      </View>
+                    )}
+                    <Pressable
+                      onPress={() => {
+                        void useCallStore.getState().leaveSpaceVoice();
+                      }}
+                      className="w-8 h-8 rounded-full bg-red-600/90 items-center justify-center"
+                      accessibilityLabel="Disconnect from voice"
+                    >
+                      <PhoneOff size={14} color="#ffffff" />
+                    </Pressable>
+                  </View>
+                </View>
+              ) : null}
+
               <View className="absolute bottom-5 left-3.5 right-3.5 bg-light-surface-container-high/95 dark:bg-dark-surface-container-high/95 rounded-full px-3.5 py-2 flex-row items-center gap-2 border border-light-outline-variant/40 dark:border-dark-outline-variant/40">
                 <Search size={15} color={palette.onSurfaceVariant} />
                 <TextInput
@@ -3646,6 +3804,89 @@ export default function SpaceChannelScreen() {
         onSelectSticker={(s) => setPendingSticker(s)}
         onClose={() => setStickerOpen(false)}
       />
+
+      <StickerHoldModal
+        visible={Boolean(stickerHold)}
+        sticker={stickerHold?.sticker ?? null}
+        message={stickerHold?.message ?? null}
+        canPin={allowManageMessages}
+        canDelete={allowManageMessages}
+        onReply={(msg) => setReplyTo(msg)}
+        onForward={(msg) => setForwardMsg(msg)}
+        onToggleReaction={(msg, emoji) => {
+          if (!conversationId) return;
+          const existing = msg.reactions?.find((r) => r.emoji === emoji);
+          const hasReacted = Boolean(existing?.userIds?.includes(profile?.userId || ''));
+          const fn = hasReacted ? chatApi.removeReaction : chatApi.addReaction;
+          void fn(conversationId, msg.id, emoji)
+            .then(() => queryClient.invalidateQueries({ queryKey: ['messages', conversationId] }))
+            .catch((e: Error) => showToast('Reaction failed', e.message, 'error'));
+        }}
+        onTogglePin={(msg) => {
+          if (!conversationId) return;
+          const pinned = Boolean(msg.pinnedAt);
+          const fn = pinned
+            ? chatApi.unpinMessage(conversationId, msg.id)
+            : chatApi.pinMessage(conversationId, msg.id);
+          void fn
+            .then(() => {
+              queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+              showToast(pinned ? 'Message unpinned' : 'Message pinned', undefined, 'success');
+            })
+            .catch((e: Error) => showToast('Pin failed', e.message, 'error'));
+        }}
+        onDeleteMessage={(msg) => {
+          if (!conversationId) return;
+          void chatApi
+            .deleteMessage(conversationId, msg.id)
+            .then(() => queryClient.invalidateQueries({ queryKey: ['messages', conversationId] }))
+            .catch((e: Error) => showToast('Delete failed', e.message, 'error'));
+        }}
+        onSendSticker={async (stickerId) => {
+          if (!conversationId || sendingSticker) return;
+          setSendingSticker(true);
+          try {
+            await chatApi.sendStickerMessage(conversationId, stickerId, replyTo?.id);
+            setPendingSticker(null);
+            setReplyTo(null);
+            queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+          } catch (err: unknown) {
+            showToast(
+              'Sticker failed',
+              err instanceof Error ? err.message : 'Could not send sticker',
+              'error'
+            );
+          } finally {
+            setSendingSticker(false);
+          }
+        }}
+        onReactWithSticker={async (msg, stickerId) => {
+          if (!conversationId) return;
+          try {
+            await chatApi.addReaction(conversationId, msg.id, `sticker:${stickerId}`);
+            queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+          } catch (err: unknown) {
+            showToast(
+              'Reaction failed',
+              err instanceof Error ? err.message : 'Could not react with sticker',
+              'error'
+            );
+          }
+        }}
+        onSharePack={(payload: ShareStickerPackPayload) => {
+          setShareTarget({
+            kind: 'sticker_pack',
+            packId: payload.packId,
+            packName: payload.packName,
+            shareCode: payload.shareCode,
+            stickerCount: payload.stickerCount,
+            coverUrl: payload.coverUrl,
+          });
+        }}
+        onClose={() => setStickerHold(null)}
+      />
+
+      <ForwardMessageModal message={forwardMsg} onClose={() => setForwardMsg(null)} />
 
       <EmojiPickerModal
         visible={emojiPickerOpen}

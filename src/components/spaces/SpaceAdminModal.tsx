@@ -689,27 +689,9 @@ export function SpaceAdminModal({
                 </View>
               </View>
 
-              {/* Security & AFK */}
+              {/* AFK Settings */}
               <View className="gap-3">
-                <SectionLabel title="Privacy & AFK" />
-                <View className="flex-row items-center justify-between rounded-xl bg-zinc-100 dark:bg-zinc-900/70 px-4 py-3.5">
-                  <View className="flex-row items-center gap-3 flex-1 mr-3">
-                    <Lock size={17} color="#a1a1aa" />
-                    <View className="flex-1">
-                      <Text className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                        E2E Channel Encryption
-                      </Text>
-                      <Text className="text-xs text-zinc-500 mt-0.5">
-                        Encrypt text channel messages end-to-end
-                      </Text>
-                    </View>
-                  </View>
-                  <ToggleSwitch
-                    value={encrypted}
-                    disabled={encryptionMutation.isPending}
-                    onValueChange={(next) => encryptionMutation.mutate(next)}
-                  />
-                </View>
+                <SectionLabel title="Voice & AFK" />
 
                 {voiceChannels.length > 0 ? (
                   <View className="rounded-xl bg-zinc-100 dark:bg-zinc-900/70 p-4 gap-3">

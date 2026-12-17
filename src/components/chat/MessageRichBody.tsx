@@ -19,6 +19,7 @@ import {
   Pin,
   Radio,
   Shield,
+  Sticker,
   User,
   UserMinus,
   UserPlus,
@@ -62,13 +63,14 @@ import {
   parseStickerMessageBody,
   replaceEmojiShortcodes,
 } from '@/lib/chat-markdown';
-import type { ChatMessage } from '@/types/chat';
+import type { ChatMessage, StickerMessagePayload } from '@/types/chat';
 
 interface Props {
   message: ChatMessage;
   isSelf: boolean;
   highlightQuery?: string;
-  onStickerPress?: (stickerId: string) => void;
+  onStickerPress?: (sticker: StickerMessagePayload) => void;
+  onStickerLongPress?: (sticker: StickerMessagePayload) => void;
   showBotHeader?: boolean;
 }
 
@@ -288,6 +290,7 @@ export function MessageRichBody({
   isSelf,
   highlightQuery,
   onStickerPress,
+  onStickerLongPress,
   showBotHeader = true,
 }: Props) {
   const router = useRouter();
@@ -419,12 +422,13 @@ export function MessageRichBody({
     const uri = normalizeMediaUrl(sticker.fileUrl, serverConfig);
     return (
       <Pressable
-        onPress={() => onStickerPress?.(sticker.stickerId)}
+        onPress={() => onStickerPress?.(sticker)}
+        onLongPress={() => onStickerLongPress?.(sticker)}
         className="items-center justify-center py-1"
       >
         <Image
           source={{ uri }}
-          className="w-32 h-32 rounded-xl"
+          className="w-36 h-36 rounded-xl"
           resizeMode="contain"
         />
       </Pressable>
@@ -901,7 +905,9 @@ export function MessageRichBody({
                 ? User
                 : link.kind === 'live'
                   ? Radio
-                  : FileText;
+                  : link.kind === 'sticker_pack'
+                    ? Sticker
+                    : FileText;
         const iconColor =
           link.kind === 'space_invite'
             ? '#10b981'

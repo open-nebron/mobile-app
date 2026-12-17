@@ -3,7 +3,7 @@ import { View, type ViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/lib/theme';
 import { useCallStore } from '@/stores/call-store';
-import { KeyboardShiftView } from './KeyboardShiftView';
+import { KeyboardShiftView, ScreenBottomInsetContext } from './KeyboardShiftView';
 
 export interface ScreenProps extends ViewProps {
   children: React.ReactNode;
@@ -46,11 +46,13 @@ export function Screen({
       style={{ flex: 1, backgroundColor: bg }}
       className="flex-1 bg-light-surface dark:bg-dark-surface"
     >
-      {keyboardAvoiding ? (
-        <KeyboardShiftView mode="screen">{content}</KeyboardShiftView>
-      ) : (
-        content
-      )}
+      <ScreenBottomInsetContext.Provider value={resolvedEdges.includes('bottom')}>
+        {keyboardAvoiding ? (
+          <KeyboardShiftView mode="screen">{content}</KeyboardShiftView>
+        ) : (
+          content
+        )}
+      </ScreenBottomInsetContext.Provider>
     </SafeAreaView>
   );
 }

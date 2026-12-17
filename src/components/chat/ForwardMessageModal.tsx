@@ -17,6 +17,7 @@ import { KeyboardShiftView } from '@/components/ui/KeyboardShiftView';
 import { useToast } from '@/components/ui/Toast';
 import { chatApi } from '@/lib/chat-api';
 import { ApiError } from '@/lib/api-client';
+import { formatMessagePreview, parseStickerMessageBody } from '@/lib/chat-markdown';
 import { useConversationDisplay } from '@/hooks/useUser';
 import type { ChatMessage, Conversation } from '@/types/chat';
 
@@ -67,7 +68,6 @@ export function ForwardMessageModal({ message, onClose }: ForwardMessageModalPro
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [comment, setComment] = React.useState('');
   const [sending, setSending] = React.useState(false);
-  const [encryptConfirmVisible, setEncryptConfirmVisible] = React.useState(false);
 
   const conversationsQuery = useQuery({
     queryKey: ['conversations', 'all'],
@@ -86,21 +86,31 @@ export function ForwardMessageModal({ message, onClose }: ForwardMessageModalPro
     });
   }, [conversationsQuery.data, search]);
 
-  const performForward = async (encryptionFallback?: 'encrypt_error') => {
+  const performForward = async () => {
     if (!selectedId || !message || sending) return;
     setSending(true);
     try {
-      const finalBody = comment.trim()
-        ? `${comment.trim()}\n\n${message.body || ''}`
-        : message.body || '';
-      await chatApi.sendMessageHttp(selectedId, finalBody, {
-        forwardOf: {
-          messageId: message.id,
-          conversationId: message.conversationId,
-          senderId: message.senderId,
-        },
-        ...(encryptionFallback ? { encryptionFallback } : {}),
-      });
+      const sticker =
+        message.kind === 'sticker' || message.body?.includes('"stickerId"')
+          ? parseStickerMessageBody(message.body)
+          : null;
+      if (sticker) {
+        await chatApi.sendStickerMessage(selectedId, sticker.stickerId);
+        if (comment.trim()) {
+          await chatApi.sendMessageHttp(selectedId, comment.trim());
+        }
+      } else {
+        const finalBody = comment.trim()
+          ? `${comment.trim()}\n\n${message.body || ''}`
+          : message.body || '';
+        await chatApi.sendMessageHttp(selectedId, finalBody, {
+          forwardOf: {
+            messageId: message.id,
+            conversationId: message.conversationId,
+            senderId: message.senderId,
+          },
+        });
+      }
       queryClient.invalidateQueries({ queryKey: ['messages', selectedId] });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
       showToast('Message forwarded', undefined, 'success');
@@ -109,16 +119,11 @@ export function ForwardMessageModal({ message, onClose }: ForwardMessageModalPro
       setSearch('');
       onClose();
     } catch (err: unknown) {
-      const apiErr = err as ApiError;
-      if (apiErr?.status === 403 && apiErr?.code === 'encryption_required') {
-        setEncryptConfirmVisible(true);
-      } else {
-        showToast(
-          'Forward failed',
-          err instanceof Error ? err.message : 'Could not forward message',
-          'error'
-        );
-      }
+      showToast(
+        'Forward failed',
+        err instanceof Error ? err.message : 'Could not forward message',
+        'error'
+      );
     } finally {
       setSending(false);
     }
@@ -140,7 +145,7 @@ export function ForwardMessageModal({ message, onClose }: ForwardMessageModalPro
           {message && (
             <View className="rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-3 py-2">
               <Text className="text-xs text-zinc-500 italic" numberOfLines={2}>
-                "{message.body || '(message)'}"
+                "{formatMessagePreview(message.body) || '(message)'}"
               </Text>
             </View>
           )}
@@ -193,16 +198,6 @@ export function ForwardMessageModal({ message, onClose }: ForwardMessageModalPro
           />
         </View>
       </KeyboardShiftView>
-
-      <ConfirmModal
-        visible={encryptConfirmVisible}
-        title="Encrypted Conversation"
-        message="This recipient has End-to-End Encryption enabled on Web, and Signal keys are not initialized on this device yet. Forward unencrypted?"
-        confirmLabel="Forward unencrypted"
-        cancelLabel="Cancel"
-        onConfirm={() => void performForward('encrypt_error')}
-        onClose={() => setEncryptConfirmVisible(false)}
-      />
     </Modal>
   );
 }

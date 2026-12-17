@@ -131,7 +131,7 @@ export default function PrivacySettingsScreen() {
   const blocked = blockedQuery.data || [];
 
   return (
-    <Screen edges={['top', 'bottom']} className="bg-light-surface dark:bg-dark-surface">
+    <Screen keyboardAvoiding edges={['top', 'bottom']} className="bg-light-surface dark:bg-dark-surface">
       {/* TOP BAR */}
       <View className="flex-row items-center gap-2.5 px-4 py-2.5 bg-light-surface dark:bg-dark-surface">
         <Pressable

@@ -33,6 +33,7 @@ import {
   Send,
   Share2,
   Sparkles,
+  Sticker,
   User,
   Users,
   X,
@@ -73,8 +74,14 @@ function TargetPreviewHeader({
   target: ShareTarget;
   canonicalUrl: string;
 }) {
-  const thumb =
-    target.kind === 'post' || target.kind === 'reel' ? target.thumbnailUrl : undefined;
+  const serverConfig = useServerStore((s) => s.config);
+  const rawThumb =
+    target.kind === 'post' || target.kind === 'reel'
+      ? target.thumbnailUrl
+      : target.kind === 'sticker_pack'
+        ? target.coverUrl
+        : undefined;
+  const thumb = rawThumb ? normalizeShareUrl(rawThumb, rawThumb, serverConfig) : undefined;
   const avatar = target.kind === 'profile' ? target.avatarUrl : undefined;
 
   const meta = (() => {
@@ -134,6 +141,13 @@ function TargetPreviewHeader({
           title: target.title,
           subtitle: target.hostUsername ? `@${target.hostUsername} · ${canonicalUrl}` : canonicalUrl,
           icon: <Radio size={18} color="#ef4444" />,
+        };
+      case 'sticker_pack':
+        return {
+          badge: `Sticker Pack${target.stickerCount !== undefined ? ` · ${target.stickerCount} stickers` : ''}`,
+          title: target.packName,
+          subtitle: canonicalUrl,
+          icon: <Sticker size={18} color="#3b82f6" />,
         };
       case 'message':
         return {

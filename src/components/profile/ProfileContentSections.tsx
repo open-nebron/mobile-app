@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Film, MapPin, Play } from 'lucide-react-native';
 import { Button } from '@/components/ui/Button';
+import { ReelThumbnailPreview } from '@/components/reels/ReelThumbnailPreview';
 import { locationApi } from '@/lib/location-api';
 import type { ReelItem, UserProfile } from '@/types';
 
@@ -36,13 +37,7 @@ export function ProfileReelsGrid({
           onPress={() => onPressReel(item)}
           className="w-[48.5%] aspect-[9/14] rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-900 relative"
         >
-          {item.thumbnailUrl ? (
-            <Image source={{ uri: item.thumbnailUrl }} className="w-full h-full" resizeMode="cover" />
-          ) : (
-            <View className="flex-1 items-center justify-center bg-zinc-800">
-              <Film size={26} color="#a1a1aa" />
-            </View>
-          )}
+          <ReelThumbnailPreview thumbnailUrl={item.thumbnailUrl} videoUrl={item.videoUrl} />
           <View className="absolute bottom-0 left-0 right-0 bg-black/65 px-2.5 py-2 gap-1">
             <Text className="text-xs font-medium text-white" numberOfLines={2}>
               {item.caption || 'Untitled Reel'}

@@ -32,6 +32,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { FeedSkeletonList } from '@/components/ui/Skeleton';
 import { PostCard } from '@/components/feed/PostCard';
+import { ReelThumbnailPreview } from '@/components/reels/ReelThumbnailPreview';
 import { CommentsModal } from '@/components/feed/CommentsModal';
 import { useToast } from '@/components/ui/Toast';
 import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
@@ -67,13 +68,7 @@ function ExploreReelTile({
       onPress={onPress}
       className="w-40 h-56 rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-900 justify-between p-2.5"
     >
-      {reel.thumbnailUrl ? (
-        <Image
-          source={{ uri: reel.thumbnailUrl }}
-          className="absolute inset-0 w-full h-full opacity-85"
-          resizeMode="cover"
-        />
-      ) : null}
+      <ReelThumbnailPreview thumbnailUrl={reel.thumbnailUrl} videoUrl={reel.videoUrl} />
       <View className="flex-row items-center justify-between">
         <View className="flex-row items-center gap-1 rounded-full bg-black/60 px-2 py-0.5">
           <Film size={11} color="#ffffff" />
@@ -369,6 +364,7 @@ export default function ExploreTabScreen() {
 
       return (
         <FlatList
+          key="explore-search-list"
           data={searchPosts}
           keyExtractor={(item) => item.id}
           keyboardShouldPersistTaps="handled"
@@ -461,6 +457,7 @@ export default function ExploreTabScreen() {
       const suggestions = peopleQuery.data || [];
       return (
         <FlatList
+          key="explore-people-list"
           data={suggestions}
           keyExtractor={(item) => item.userId}
           keyboardShouldPersistTaps="handled"
@@ -537,6 +534,7 @@ export default function ExploreTabScreen() {
       const tags = hashtagsQuery.data || [];
       return (
         <FlatList
+          key="explore-hashtags-list"
           data={tags}
           keyExtractor={(item) => item.tag}
           keyboardShouldPersistTaps="handled"
@@ -599,6 +597,7 @@ export default function ExploreTabScreen() {
       const list = spacesQuery.data?.data || [];
       return (
         <FlatList
+          key="explore-spaces-list"
           data={list}
           keyExtractor={(item) => item.id}
           keyboardShouldPersistTaps="handled"
@@ -690,6 +689,7 @@ export default function ExploreTabScreen() {
           <View className="flex-1">
             {filterHeader}
             <FlatList
+              key="explore-trending-reels-list"
               data={reels}
               keyExtractor={(r) => r.id}
               numColumns={2}
@@ -737,6 +737,7 @@ export default function ExploreTabScreen() {
         <View className="flex-1">
           {filterHeader}
           <FlatList
+            key="explore-trending-posts-list"
             data={posts}
             keyExtractor={(item) => item.id}
             keyboardShouldPersistTaps="handled"
@@ -775,6 +776,7 @@ export default function ExploreTabScreen() {
 
     return (
       <FlatList
+        key="explore-for-you-list"
         data={forYouPosts}
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
