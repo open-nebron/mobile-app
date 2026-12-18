@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "718486247515",
+    "project_id": "e-commerce-32567",
+    "storage_bucket": "e-commerce-32567.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:718486247515:android:b6916653c3a82c9767477e",
+        "android_client_info": {
+          "package_name": "com.nebron.mobile"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "718486247515-g67in4sqinjs63aqisrlp0bchc2q58v0.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCXMqf5iOQCDImZ1fZyJFfAuMCKdjeERJE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "718486247515-g67in4sqinjs63aqisrlp0bchc2q58v0.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

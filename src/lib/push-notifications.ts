@@ -1,5 +1,4 @@
 import { Platform } from 'react-native';
-import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { notificationsApi } from './notifications-api';
@@ -26,11 +25,6 @@ export function configureForegroundNotifications(): void {
 }
 
 configureForegroundNotifications();
-
-function getExpoProjectId(): string | undefined {
-  const extra = Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined;
-  return extra?.eas?.projectId ?? Constants.easConfig?.projectId ?? undefined;
-}
 
 export async function registerForPushNotificationsAsync(): Promise<string | null> {
   if (Platform.OS !== 'ios' && Platform.OS !== 'android') {
@@ -59,11 +53,8 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
       return null;
     }
 
-    const projectId = getExpoProjectId();
-    const tokenResponse = await Notifications.getExpoPushTokenAsync(
-      projectId ? { projectId } : undefined
-    );
-    const token = tokenResponse.data;
+    const tokenResponse = await Notifications.getDevicePushTokenAsync();
+    const token = typeof tokenResponse.data === 'string' ? tokenResponse.data : null;
     if (!token) return null;
 
     await notificationsApi.subscribeMobile({
