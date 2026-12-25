@@ -9,7 +9,6 @@ import {
   Calendar,
   Flag,
   Globe,
-  HardDrive,
   Link2,
   MapPin,
   MessageSquare,
@@ -327,28 +326,8 @@ export function ProfileHeaderCard({
             {profile.name || profile.username}
           </Text>
           {profile.verified ? <BadgeCheck size={16} color={shared.infoBlue} /> : null}
-          <CrystalBadge plan={planTier} size={18} />
+          <CrystalBadge plan={planTier} size={20} />
           <PresenceStatusIcon state={effectivePresence} size={14} />
-          {(profile.driveBoostGb ?? 0) > 0 ? (
-            <View
-              style={{
-                backgroundColor: 'rgba(56,189,248,0.12)',
-                borderColor: 'rgba(56,189,248,0.3)',
-                borderWidth: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 3,
-                borderRadius: 99,
-                paddingHorizontal: 6,
-                paddingVertical: 1.5,
-              }}
-            >
-              <HardDrive size={10} color="#38bdf8" />
-              <Text style={{ color: '#7dd3fc', fontSize: 10, fontWeight: '700' }}>
-                +{profile.driveBoostGb}G
-              </Text>
-            </View>
-          ) : null}
         </View>
         <Text className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
           @{profile.username}
