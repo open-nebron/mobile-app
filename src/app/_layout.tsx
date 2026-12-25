@@ -8,6 +8,7 @@ import { registerGlobals } from '@livekit/react-native';
 import { ActiveCallBanner, CallOverlayModal } from '@/components/call/CallOverlayModal';
 import { BotModalOverlay } from '@/components/chat/BotModalOverlay';
 import { InAppMessageBanner } from '@/components/chat/InAppMessageBanner';
+import { AppUpdateGate } from '@/components/layout/AppUpdateGate';
 import { useWsConnection } from '@/hooks/useWs';
 import { AppProviders } from '@/providers/AppProviders';
 import {
@@ -102,6 +103,7 @@ export default function RootLayout() {
         />
         <CallOverlayModal />
         <BotModalOverlay />
+        <AppUpdateGate />
       </AuthNavigationGate>
     </AppProviders>
   );
