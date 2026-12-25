@@ -8,7 +8,6 @@ import {
   BarChart3,
   Calendar,
   Flag,
-  Gem,
   Globe,
   HardDrive,
   Link2,
@@ -27,6 +26,7 @@ import { StoryComposerModal } from '@/components/feed/StoryComposerModal';
 import { StoryViewerModal } from '@/components/feed/StoryViewerModal';
 import { FollowListModal } from '@/components/profile/FollowListModal';
 import { CrystelModal } from '@/components/profile/CrystelModal';
+import { CrystalBadge } from '@/components/profile/CrystalBadge';
 import { exploreApi } from '@/lib/explore-api';
 import { locationApi } from '@/lib/location-api';
 import { storiesApi } from '@/lib/stories-api';
@@ -137,15 +137,37 @@ export function ProfileHeaderCard({
   const isLongBio = Boolean(
     profile.bio && (profile.bio.length > 110 || profile.bio.split('\n').length > 2)
   );
+  const planTier: 'free' | 'crystel_lite' | 'crystel' =
+    profile.premiumPlan === 'crystel' || profile.premiumPlan === 'crystel_lite'
+      ? profile.premiumPlan
+      : 'free';
+  const isCrystel = planTier === 'crystel';
+  const isLite = planTier === 'crystel_lite';
 
   return (
-    <View className="bg-light-surface dark:bg-dark-surface">
+    <View
+      style={
+        isCrystel
+          ? { backgroundColor: '#10091c', borderBottomWidth: 2, borderBottomColor: '#a855f7' }
+          : isLite
+          ? { backgroundColor: '#091420', borderBottomWidth: 2, borderBottomColor: '#38bdf8' }
+          : undefined
+      }
+      className={isCrystel || isLite ? '' : 'bg-light-surface dark:bg-dark-surface'}
+    >
       {/* Banner */}
       <Pressable
         disabled={!profile.bannerUrl}
         onPress={() => {
           if (profile.bannerUrl) setLightboxUri(profile.bannerUrl);
         }}
+        style={
+          !profile.bannerUrl && isCrystel
+            ? { backgroundColor: '#241042' }
+            : !profile.bannerUrl && isLite
+            ? { backgroundColor: '#0c2d48' }
+            : undefined
+        }
         className="h-32 bg-light-surface-container dark:bg-dark-surface-container relative overflow-hidden"
       >
         {profile.bannerUrl ? (
@@ -154,7 +176,16 @@ export function ProfileHeaderCard({
       </Pressable>
 
       {/* Avatar Row + Action Controls */}
-      <View className="px-4 pb-2 bg-light-surface dark:bg-dark-surface">
+      <View
+        style={
+          isCrystel
+            ? { backgroundColor: '#10091c' }
+            : isLite
+            ? { backgroundColor: '#091420' }
+            : undefined
+        }
+        className="px-4 pb-2 bg-light-surface dark:bg-dark-surface"
+      >
         <View className="flex-row items-end justify-between -mt-10 mb-3">
           <Pressable
             onPress={() => {
@@ -172,6 +203,10 @@ export function ProfileHeaderCard({
                       ? shared.storyUnviewed
                       : shared.storyViewed,
                   }
+                : isCrystel
+                ? { borderWidth: 3, borderColor: '#c084fc' }
+                : isLite
+                ? { borderWidth: 3, borderColor: '#38bdf8' }
                 : undefined
             }
             className="rounded-full p-0.5 bg-light-surface dark:bg-dark-surface relative"
@@ -198,14 +233,29 @@ export function ProfileHeaderCard({
               </Pressable>
               <Pressable
                 onPress={() => setCrystelOpen(true)}
-                style={{ borderColor: 'rgba(168,85,247,0.45)', borderWidth: 1, backgroundColor: 'rgba(168,85,247,0.12)' }}
-                className="px-3 py-1.5 rounded-full flex-row items-center gap-1 active:opacity-85"
+                style={{
+                  borderColor: isCrystel
+                    ? 'rgba(192,132,252,0.55)'
+                    : isLite
+                    ? 'rgba(56,189,248,0.5)'
+                    : 'rgba(113,113,122,0.45)',
+                  borderWidth: 1,
+                  backgroundColor: isCrystel
+                    ? 'rgba(168,85,247,0.2)'
+                    : isLite
+                    ? 'rgba(56,189,248,0.16)'
+                    : 'rgba(39,39,42,0.5)',
+                }}
+                className="px-3 py-1.5 rounded-full flex-row items-center gap-1.5 active:opacity-85"
               >
-                <Gem size={13} color="#c084fc" />
-                <Text style={{ color: '#c084fc' }} className="text-xs font-semibold">
-                  {profile.premiumPlan && profile.premiumPlan !== 'free'
-                    ? profile.premiumBadgeLabel || 'Crystel'
-                    : 'Boost'}
+                <CrystalBadge plan={planTier} size={14} showEmpty />
+                <Text
+                  style={{
+                    color: isCrystel ? '#e9d5ff' : isLite ? '#bae6fd' : '#e4e4e7',
+                  }}
+                  className="text-xs font-semibold"
+                >
+                  {isCrystel ? 'Crystel' : isLite ? 'Lite' : 'Crystel'}
                 </Text>
               </Pressable>
               {creatorEligible ? (
@@ -277,50 +327,25 @@ export function ProfileHeaderCard({
             {profile.name || profile.username}
           </Text>
           {profile.verified ? <BadgeCheck size={16} color={shared.infoBlue} /> : null}
+          <CrystalBadge plan={planTier} size={18} />
           <PresenceStatusIcon state={effectivePresence} size={14} />
-          {profile.premiumPlan && profile.premiumPlan !== 'free' ? (
-            <View
-              style={{
-                backgroundColor: `${profile.premiumBadgeColor || '#a855f7'}22`,
-                borderColor: `${profile.premiumBadgeColor || '#a855f7'}55`,
-                borderWidth: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 3,
-                borderRadius: 99,
-                paddingHorizontal: 7,
-                paddingVertical: 2,
-              }}
-            >
-              <Gem size={11} color={profile.premiumBadgeColor || '#a855f7'} />
-              <Text
-                style={{
-                  color: profile.premiumBadgeColor || '#a855f7',
-                  fontSize: 10,
-                  fontWeight: '700',
-                }}
-              >
-                {profile.premiumBadgeLabel || (profile.premiumPlan === 'crystel' ? 'CRYSTEL' : 'LITE')}
-              </Text>
-            </View>
-          ) : null}
           {(profile.driveBoostGb ?? 0) > 0 ? (
             <View
               style={{
                 backgroundColor: 'rgba(56,189,248,0.12)',
-                borderColor: 'rgba(56,189,248,0.35)',
+                borderColor: 'rgba(56,189,248,0.3)',
                 borderWidth: 1,
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 3,
                 borderRadius: 99,
-                paddingHorizontal: 7,
-                paddingVertical: 2,
+                paddingHorizontal: 6,
+                paddingVertical: 1.5,
               }}
             >
-              <HardDrive size={11} color="#38bdf8" />
-              <Text style={{ color: '#38bdf8', fontSize: 10, fontWeight: '700' }}>
-                +{profile.driveBoostGb} GB Drive
+              <HardDrive size={10} color="#38bdf8" />
+              <Text style={{ color: '#7dd3fc', fontSize: 10, fontWeight: '700' }}>
+                +{profile.driveBoostGb}G
               </Text>
             </View>
           ) : null}
