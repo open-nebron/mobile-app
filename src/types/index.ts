@@ -61,6 +61,12 @@ export interface UserProfile {
   focus_auto_reply_enabled?: boolean;
   hasPendingRequest?: boolean;
   pendingRequestId?: string | null;
+  premiumPlan?: 'free' | 'crystel_lite' | 'crystel';
+  premiumUntil?: string | null;
+  premiumBadgeLabel?: string | null;
+  premiumBadgeColor?: string | null;
+  driveBoostGb?: number;
+  includedBoosts?: number;
   createdAt: string;
   updatedAt: string | null;
 }

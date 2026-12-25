@@ -8,7 +8,9 @@ import {
   BarChart3,
   Calendar,
   Flag,
+  Gem,
   Globe,
+  HardDrive,
   Link2,
   MapPin,
   MessageSquare,
@@ -24,6 +26,7 @@ import { ReportPostModal } from '@/components/feed/ReportPostModal';
 import { StoryComposerModal } from '@/components/feed/StoryComposerModal';
 import { StoryViewerModal } from '@/components/feed/StoryViewerModal';
 import { FollowListModal } from '@/components/profile/FollowListModal';
+import { CrystelModal } from '@/components/profile/CrystelModal';
 import { exploreApi } from '@/lib/explore-api';
 import { locationApi } from '@/lib/location-api';
 import { storiesApi } from '@/lib/stories-api';
@@ -75,6 +78,7 @@ export function ProfileHeaderCard({
     : (peerPresenceState ?? profile.presence ?? 'offline');
   const [storyViewerOpen, setStoryViewerOpen] = React.useState(false);
   const [storyComposerOpen, setStoryComposerOpen] = React.useState(false);
+  const [crystelOpen, setCrystelOpen] = React.useState(false);
   const [reportUserOpen, setReportUserOpen] = React.useState(false);
 
   const statsQuery = useQuery({
@@ -192,6 +196,18 @@ export function ProfileHeaderCard({
                   Story
                 </Text>
               </Pressable>
+              <Pressable
+                onPress={() => setCrystelOpen(true)}
+                style={{ borderColor: 'rgba(168,85,247,0.45)', borderWidth: 1, backgroundColor: 'rgba(168,85,247,0.12)' }}
+                className="px-3 py-1.5 rounded-full flex-row items-center gap-1 active:opacity-85"
+              >
+                <Gem size={13} color="#c084fc" />
+                <Text style={{ color: '#c084fc' }} className="text-xs font-semibold">
+                  {profile.premiumPlan && profile.premiumPlan !== 'free'
+                    ? profile.premiumBadgeLabel || 'Crystel'
+                    : 'Boost'}
+                </Text>
+              </Pressable>
               {creatorEligible ? (
                 <Pressable
                   onPress={() => router.push('/analytics' as never)}
@@ -256,12 +272,58 @@ export function ProfileHeaderCard({
         </View>
 
         {/* Display Name & @username */}
-        <View className="flex-row items-center gap-1.5">
+        <View className="flex-row flex-wrap items-center gap-1.5">
           <Text className="text-xl font-bold text-light-on-surface dark:text-dark-on-surface">
             {profile.name || profile.username}
           </Text>
           {profile.verified ? <BadgeCheck size={16} color={shared.infoBlue} /> : null}
           <PresenceStatusIcon state={effectivePresence} size={14} />
+          {profile.premiumPlan && profile.premiumPlan !== 'free' ? (
+            <View
+              style={{
+                backgroundColor: `${profile.premiumBadgeColor || '#a855f7'}22`,
+                borderColor: `${profile.premiumBadgeColor || '#a855f7'}55`,
+                borderWidth: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 3,
+                borderRadius: 99,
+                paddingHorizontal: 7,
+                paddingVertical: 2,
+              }}
+            >
+              <Gem size={11} color={profile.premiumBadgeColor || '#a855f7'} />
+              <Text
+                style={{
+                  color: profile.premiumBadgeColor || '#a855f7',
+                  fontSize: 10,
+                  fontWeight: '700',
+                }}
+              >
+                {profile.premiumBadgeLabel || (profile.premiumPlan === 'crystel' ? 'CRYSTEL' : 'LITE')}
+              </Text>
+            </View>
+          ) : null}
+          {(profile.driveBoostGb ?? 0) > 0 ? (
+            <View
+              style={{
+                backgroundColor: 'rgba(56,189,248,0.12)',
+                borderColor: 'rgba(56,189,248,0.35)',
+                borderWidth: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 3,
+                borderRadius: 99,
+                paddingHorizontal: 7,
+                paddingVertical: 2,
+              }}
+            >
+              <HardDrive size={11} color="#38bdf8" />
+              <Text style={{ color: '#38bdf8', fontSize: 10, fontWeight: '700' }}>
+                +{profile.driveBoostGb} GB Drive
+              </Text>
+            </View>
+          ) : null}
         </View>
         <Text className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
           @{profile.username}
@@ -422,6 +484,8 @@ export function ProfileHeaderCard({
         title={`Report @${profile.username}`}
         onClose={() => setReportUserOpen(false)}
       />
+
+      <CrystelModal visible={crystelOpen} onClose={() => setCrystelOpen(false)} />
     </View>
   );
 }
