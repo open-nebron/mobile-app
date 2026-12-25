@@ -72,6 +72,7 @@ import { useToast } from '@/components/ui/Toast';
 import { MessageRichBody } from '@/components/chat/MessageRichBody';
 import { SlashCommandBar } from '@/components/chat/SlashCommandBar';
 import { MentionSuggestionsBar } from '@/components/chat/MentionSuggestionsBar';
+import { VoiceNoteRecorder } from '@/components/chat/VoiceNoteRecorder';
 import {
   StickerHoldModal,
   type ShareStickerPackPayload,
@@ -100,6 +101,7 @@ import { getWsClient } from '@/hooks/useWs';
 import { useAppTheme } from '@/lib/theme';
 import { useChatPrefsStore } from '@/stores/chat-store';
 import { useCallStore } from '@/stores/call-store';
+import { voiceApi } from '@/lib/voice-api';
 import { useServerStore } from '@/stores/server-store';
 import type { ChatMessage, StickerItem, StickerMessagePayload } from '@/types/chat';
 
@@ -136,6 +138,7 @@ export default function ChatRoomScreen() {
 
   const listRef = React.useRef<FlatList<ChatMessage>>(null);
   const initialScrolledRef = React.useRef<string | null>(null);
+  const pinToBottomRef = React.useRef<boolean>(true);
   const unreadBoundaryIdRef = React.useRef<string | null>(null);
   const [body, setBody] = React.useState('');
   const [replyTo, setReplyTo] = React.useState<ChatMessage | null>(null);
@@ -171,6 +174,13 @@ export default function ChatRoomScreen() {
   const [sendingSticker, setSendingSticker] = React.useState(false);
   const [emojiPickerOpen, setEmojiPickerOpen] = React.useState(false);
   const [attachSheetOpen, setAttachSheetOpen] = React.useState(false);
+  const [isRecordingVoice, setIsRecordingVoice] = React.useState(false);
+  const [uploadProgress, setUploadProgress] = React.useState<{
+    label: string;
+    sent: number;
+    total: number;
+    percent: number;
+  } | null>(null);
   const [locationModalOpen, setLocationModalOpen] = React.useState(false);
   const [locationMode, setLocationMode] = React.useState<'static' | 'live'>('static');
   const [encryptionOpen, setEncryptionOpen] = React.useState(false);
@@ -200,6 +210,7 @@ export default function ChatRoomScreen() {
     if (!conversationId) return;
     clearLocallyUnreadConversation(conversationId);
     initialScrolledRef.current = null;
+    pinToBottomRef.current = !targetMessageIdParam;
     unreadBoundaryIdRef.current = null;
     setOlderMessages([]);
     setNoMoreOlder(false);
@@ -285,10 +296,81 @@ export default function ChatRoomScreen() {
     enabled: Boolean(isDirect && peerUserId),
   });
 
+  const activeCallQuery = useQuery({
+    queryKey: ['active-call'],
+    queryFn: () => voiceApi.getActiveCall(),
+    enabled: Boolean(conversationId),
+    refetchInterval: 8_000,
+    staleTime: 4_000,
+  });
+
+  const chatActiveCall = React.useMemo(() => {
+    const c = activeCallQuery.data?.call;
+    if (!c) return null;
+    if (isGroup && c.conversationId === conversationId) return c;
+    if (isDirect && peerUserId && (c.callerId === peerUserId || c.calleeId === peerUserId)) {
+      return c;
+    }
+    return null;
+  }, [activeCallQuery.data?.call, isGroup, isDirect, conversationId, peerUserId]);
+
+  const handleJoinChatActiveCall = React.useCallback(async () => {
+    if (!chatActiveCall) return;
+    const myId = profile?.userId || '';
+    const store = useCallStore.getState();
+    const isOutgoing = chatActiveCall.callerId === myId;
+    try {
+      if (chatActiveCall.state === 'ringing') {
+        if (chatActiveCall.calleeId === myId) {
+          store.setCallState({
+            kind: 'incoming',
+            callId: chatActiveCall.id,
+            callerId: chatActiveCall.callerId,
+            roomName: chatActiveCall.roomName,
+            mode: chatActiveCall.mode || 'audio',
+            isGroup: Boolean(chatActiveCall.conversationId),
+            conversationId: chatActiveCall.conversationId || undefined,
+            startedAt: chatActiveCall.startedAt,
+          });
+        } else {
+          store.setCallState({
+            kind: 'outgoing',
+            callId: chatActiveCall.id,
+            calleeId: chatActiveCall.calleeId,
+            roomName: chatActiveCall.roomName,
+            mode: chatActiveCall.mode || 'audio',
+            isGroup: Boolean(chatActiveCall.conversationId),
+            conversationId: chatActiveCall.conversationId || undefined,
+            startedAt: chatActiveCall.startedAt,
+          });
+        }
+        return;
+      }
+      const tokens = await voiceApi.refreshTokens(chatActiveCall.id);
+      store.setCallState({
+        kind: 'active',
+        callId: chatActiveCall.id,
+        roomName: chatActiveCall.roomName,
+        livekitUrl: tokens.livekitUrl,
+        token: tokens.token,
+        peerId: peerUserId,
+        mode: chatActiveCall.mode || 'audio',
+        isGroup: Boolean(chatActiveCall.conversationId),
+        isCaller: isOutgoing,
+        conversationId: chatActiveCall.conversationId || undefined,
+        startedAt: chatActiveCall.startedAt,
+      });
+    } catch {
+      void activeCallQuery.refetch();
+    }
+  }, [chatActiveCall, profile?.userId, peerUserId, activeCallQuery]);
+
   const messagesQuery = useQuery({
     queryKey: ['messages', conversationId],
     queryFn: () => chatApi.listMessages(conversationId!, { limit: 50 }),
     enabled: Boolean(conversationId),
+    staleTime: 30_000,
+    gcTime: 1000 * 60 * 60 * 24,
   });
 
   const starredQuery = useQuery({
@@ -341,22 +423,25 @@ export default function ChatRoomScreen() {
     }
   }
 
-  // Track which own messages are read by peer
+  const reversedMessages = React.useMemo(() => [...messages].reverse(), [messages]);
+
+  // Track which own messages are read by peer (index in inverted list: higher index = older/read)
   const peerReadMsgId = conversationId ? peerReadMessageIds[conversationId] : undefined;
   const peerReadIndex = React.useMemo(() => {
     if (!peerReadMsgId) return -1;
-    return messages.findIndex((m) => m.id === peerReadMsgId);
-  }, [messages, peerReadMsgId]);
+    return reversedMessages.findIndex((m) => m.id === peerReadMsgId);
+  }, [reversedMessages, peerReadMsgId]);
 
   const mentionFragment = React.useMemo(() => {
-    const m = body.match(/(?:^|\s)@([a-zA-Z0-9_]{1,20})$/);
+    const m = body.match(/(?:^|\s)@([a-zA-Z0-9_]{0,20})$/);
     return m ? m[1] : null;
   }, [body]);
 
   const mentionSearchQuery = useQuery({
     queryKey: ['mention-users', mentionFragment],
-    queryFn: () => socialApi.searchUsers(mentionFragment!, 5),
-    enabled: Boolean(mentionFragment && mentionFragment.length > 0),
+    queryFn: () => socialApi.searchUsers(mentionFragment || 'a', 8),
+    enabled: mentionFragment !== null,
+    staleTime: 15_000,
   });
 
   React.useEffect(() => {
@@ -364,25 +449,75 @@ export default function ChatRoomScreen() {
     const ws = getWsClient();
     ws.subscribeChannel(conversationId);
 
-    const lastPeerMsg = [...messages]
+    const lastRealMsg = [...messages]
       .reverse()
-      .find((m) => m.id && m.senderId !== profile?.userId);
-    if (lastPeerMsg?.id) {
-      chatApi.markRead(conversationId, lastPeerMsg.id).catch(() => undefined);
+      .find((m) => m.id && !m.id.startsWith('temp-'));
+    if (lastRealMsg?.id && lastRealMsg.id !== lastMarkedReadRef.current) {
+      const targetId = lastRealMsg.id;
+      lastMarkedReadRef.current = targetId;
+      // Clear unread badge across ALL ['conversations', *] cache keys immediately
+      queryClient.setQueriesData<Conversation[] | undefined>({ queryKey: ['conversations'] }, (old) =>
+        Array.isArray(old)
+          ? old.map((c) => (c.id === conversationId ? { ...c, unreadCount: 0 } : c))
+          : old
+      );
+      chatApi
+        .markRead(conversationId, targetId)
+        .then(() => {
+          void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+        })
+        .catch(() => {
+          if (lastMarkedReadRef.current === targetId) {
+            lastMarkedReadRef.current = null;
+          }
+        });
     }
 
+    let typingClearTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearTypingSoon = () => {
+      if (typingClearTimer) clearTimeout(typingClearTimer);
+      typingClearTimer = setTimeout(() => {
+        setTypingUser(null);
+        typingClearTimer = null;
+      }, 6000);
+    };
+
+    const offTypingUpdate = ws.on(
+      'typing.update',
+      (p: { conversationId?: string; userId?: string; typing?: boolean }) => {
+        if (p?.conversationId === conversationId && p.userId && p.userId !== profile?.userId) {
+          if (p.typing) {
+            setTypingUser('typing...');
+            clearTypingSoon();
+          } else {
+            if (typingClearTimer) {
+              clearTimeout(typingClearTimer);
+              typingClearTimer = null;
+            }
+            setTypingUser(null);
+          }
+        }
+      }
+    );
     const offTypingStart = ws.on('typing.start', (p: { conversationId?: string; userId?: string }) => {
       if (p?.conversationId === conversationId && p.userId && p.userId !== profile?.userId) {
         setTypingUser('typing...');
+        clearTypingSoon();
       }
     });
     const offTypingStop = ws.on('typing.stop', (p: { conversationId?: string }) => {
       if (p?.conversationId === conversationId) {
+        if (typingClearTimer) {
+          clearTimeout(typingClearTimer);
+          typingClearTimer = null;
+        }
         setTypingUser(null);
       }
     });
 
     return () => {
+      if (typingClearTimer) clearTimeout(typingClearTimer);
+      offTypingUpdate();
       offTypingStart();
       offTypingStop();
     };
@@ -391,7 +526,7 @@ export default function ChatRoomScreen() {
   const jumpedRef = React.useRef<string | null>(null);
   const jumpToMessage = React.useCallback(
     (msgId: string) => {
-      const idx = messages.findIndex((m) => m.id === msgId);
+      const idx = reversedMessages.findIndex((m) => m.id === msgId);
       if (idx >= 0) {
         setFlashMessageId(msgId);
         setTimeout(() => {
@@ -400,7 +535,7 @@ export default function ChatRoomScreen() {
         setTimeout(() => setFlashMessageId(null), 1600);
       }
     },
-    [messages]
+    [reversedMessages]
   );
 
   React.useEffect(() => {
@@ -457,31 +592,164 @@ export default function ChatRoomScreen() {
     }
   };
 
+  const lastMarkedReadRef = React.useRef<string | null>(null);
   const sendMutation = useMutation({
-    mutationFn: async (opts?: { textOverride?: string }) => {
-      const trimmed = (opts?.textOverride ?? body).trim();
-      if (!trimmed || !conversationId) return;
-      if (editingMsg && !opts?.textOverride) {
-        await chatApi.editMessage(conversationId, editingMsg.id, trimmed);
-      } else {
-        await chatApi.sendMessageHttp(conversationId, trimmed, {
-          replyToId: replyTo?.id,
-        });
+    mutationFn: async (opts: {
+      text: string;
+      textOverride?: string;
+      replyToId?: string | null;
+      editingId?: string | null;
+      tempId?: string;
+      clientId?: string;
+    }) => {
+      const trimmed = (opts.textOverride ?? opts.text).trim();
+      if (!trimmed || !conversationId) return null;
+      if (opts.editingId && !opts.textOverride) {
+        await chatApi.editMessage(conversationId, opts.editingId, trimmed);
+        return { edited: true, id: opts.editingId, body: trimmed };
       }
+      const clientId =
+        opts.clientId || `mob-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const res = await chatApi.sendMessageHttp(conversationId, trimmed, {
+        clientId,
+        replyToId: opts.replyToId || undefined,
+      });
+      return { edited: false, tempId: opts.tempId, message: res?.message };
     },
-    onSuccess: (_, vars) => {
-      if (!vars?.textOverride) {
+    onMutate: async (vars) => {
+      const trimmed = (vars.textOverride ?? vars.text).trim();
+      if (!trimmed || !conversationId || (vars.editingId && !vars.textOverride)) return undefined;
+      const clientId =
+        vars.clientId || `mob-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const tempId = vars.tempId || `temp-${clientId}`;
+      const prevBody = body;
+      const prevReply = replyTo;
+      const nowIso = new Date().toISOString();
+      const optimistic: ChatMessage = {
+        id: tempId,
+        conversationId,
+        senderId: profile?.userId || 'me',
+        body: trimmed,
+        type: 'text',
+        clientId,
+        replyToId: vars.replyToId || null,
+        createdAt: nowIso,
+      } as ChatMessage;
+
+      if (!vars.textOverride) {
         setBody('');
-        if (conversationId) clearDraft(conversationId);
+        clearDraft(conversationId);
         setReplyTo(null);
-        setEditingMsg(null);
       }
-      if (conversationId) getWsClient().sendTyping(conversationId, false);
-      queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
-      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 120);
+      getWsClient().sendTyping(conversationId, false);
+
+      queryClient.setQueryData<{ data: ChatMessage[]; nextCursor?: string | null } | undefined>(
+        ['messages', conversationId],
+        (old) => ({
+          ...(old || {}),
+          data: [...(old?.data || []), optimistic],
+        })
+      );
+      queryClient.setQueriesData<Conversation[] | undefined>({ queryKey: ['conversations'] }, (old) =>
+        Array.isArray(old)
+          ? old.map((c) =>
+              c.id === conversationId
+                ? {
+                    ...c,
+                    lastMessageAt: nowIso,
+                    lastMessage: {
+                      id: tempId,
+                      body: trimmed,
+                      senderId: profile?.userId || 'me',
+                      createdAt: nowIso,
+                    },
+                  }
+                : c
+            )
+          : old
+      );
+      setTimeout(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }), 40);
+      return { tempId, clientId, prevBody, prevReply };
     },
-    onError: (err: unknown) => {
+    onSuccess: (res, vars, ctx) => {
+      if (!conversationId) return;
+      if (res?.edited) {
+        setBody('');
+        clearDraft(conversationId);
+        setEditingMsg(null);
+        queryClient.setQueryData<{ data: ChatMessage[]; nextCursor?: string | null } | undefined>(
+          ['messages', conversationId],
+          (old) =>
+            old
+              ? {
+                  ...old,
+                  data: old.data.map((m) =>
+                    m.id === res.id ? { ...m, body: res.body, editedAt: new Date().toISOString() } : m
+                  ),
+                }
+              : old
+        );
+        return;
+      }
+      const serverMsg = res?.message;
+      const tempId = ctx?.tempId;
+      if (serverMsg && tempId) {
+        queryClient.setQueryData<{ data: ChatMessage[]; nextCursor?: string | null } | undefined>(
+          ['messages', conversationId],
+          (old) => {
+            if (!old) return { data: [serverMsg] };
+            const hasTemp = old.data.some((m) => m.id === tempId);
+            const hasReal = old.data.some((m) => m.id === serverMsg.id);
+            if (hasReal && hasTemp) {
+              return { ...old, data: old.data.filter((m) => m.id !== tempId) };
+            }
+            if (hasTemp) {
+              return { ...old, data: old.data.map((m) => (m.id === tempId ? serverMsg : m)) };
+            }
+            if (!hasReal) {
+              return { ...old, data: [...old.data, serverMsg] };
+            }
+            return old;
+          }
+        );
+        queryClient.setQueriesData<Conversation[] | undefined>(
+          { queryKey: ['conversations'] },
+          (old) =>
+            Array.isArray(old)
+              ? old.map((c) =>
+                  c.id === conversationId
+                    ? {
+                        ...c,
+                        lastMessageAt: serverMsg.createdAt || c.lastMessageAt,
+                        lastMessage: {
+                          id: serverMsg.id,
+                          body: serverMsg.body ?? '',
+                          senderId: serverMsg.senderId || profile?.userId || 'me',
+                          createdAt: serverMsg.createdAt || new Date().toISOString(),
+                          ...(serverMsg.encrypted ? { encrypted: true } : {}),
+                        },
+                      }
+                    : c
+                )
+              : old
+        );
+      }
+      if (vars?.textOverride) {
+        setTimeout(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }), 60);
+      }
+    },
+    onError: (err: unknown, vars, ctx) => {
+      if (conversationId && ctx?.tempId) {
+        queryClient.setQueryData<{ data: ChatMessage[]; nextCursor?: string | null } | undefined>(
+          ['messages', conversationId],
+          (old) => (old ? { ...old, data: old.data.filter((m) => m.id !== ctx.tempId) } : old)
+        );
+        queryClient.invalidateQueries({ queryKey: ['conversations'] });
+        if (!vars?.textOverride && ctx.prevBody) {
+          setBody(ctx.prevBody);
+        }
+        if (ctx.prevReply) setReplyTo(ctx.prevReply);
+      }
       showToast(
         'Could not send message',
         err instanceof Error ? err.message : 'Please try again.',
@@ -499,7 +767,7 @@ export default function ChatRoomScreen() {
       setReplyTo(null);
       queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
-      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 120);
+      setTimeout(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }), 120);
     } catch (err: unknown) {
       showToast(
         'Sticker failed',
@@ -878,7 +1146,7 @@ export default function ChatRoomScreen() {
     <Screen edges={['top', 'bottom', 'left', 'right']} className="bg-light-surface dark:bg-dark-surface">
       <KeyboardShiftView
         mode="screen"
-        onKeyboardShow={() => listRef.current?.scrollToEnd({ animated: true })}
+        onKeyboardShow={() => listRef.current?.scrollToOffset({ offset: 0, animated: true })}
       >
         {/* 1. FLOATING SPLIT-ISLAND HEADER */}
         <View className="px-3 pt-2 pb-2 bg-light-surface dark:bg-dark-surface gap-2">
@@ -1138,6 +1406,38 @@ export default function ChatRoomScreen() {
           </View>
         )}
 
+        {chatActiveCall && (
+          <Pressable
+            onPress={() => void handleJoinChatActiveCall()}
+            className="mx-3 mt-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 flex-row items-center justify-between gap-3 active:opacity-85"
+          >
+            <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+              <View className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+              <View className="flex-1 min-w-0">
+                <Text className="text-xs font-semibold text-emerald-600 dark:text-emerald-400" numberOfLines={1}>
+                  {chatActiveCall.state === 'ringing'
+                    ? chatActiveCall.calleeId === profile?.userId
+                      ? 'Incoming call'
+                      : 'Ringing…'
+                    : `${chatActiveCall.mode === 'video' ? 'Video' : 'Voice'} call in progress`}
+                </Text>
+                <Text className="text-[11px] text-zinc-500 dark:text-zinc-400" numberOfLines={1}>
+                  {chatActiveCall.state === 'ringing' && chatActiveCall.calleeId === profile?.userId
+                    ? 'Tap to answer or decline'
+                    : 'Tap to rejoin call'}
+                </Text>
+              </View>
+            </View>
+            <View className="rounded-full bg-emerald-600 px-3 py-1">
+              <Text className="text-[11px] font-semibold text-white">
+                {chatActiveCall.state === 'ringing' && chatActiveCall.calleeId === profile?.userId
+                  ? 'Answer'
+                  : 'Rejoin'}
+              </Text>
+            </View>
+          </Pressable>
+        )}
+
         {/* Messages Area + Floating Latest Button */}
         <View className="flex-1 relative">
           {messagesQuery.isLoading ? (
@@ -1147,33 +1447,25 @@ export default function ChatRoomScreen() {
           ) : (
             <FlatList
               ref={listRef}
-              data={messages}
+              data={reversedMessages}
+              inverted
               keyExtractor={(m) => m.id || m.clientId || String(Math.random())}
               keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
+              keyboardDismissMode="none"
               contentContainerClassName="px-3 py-3"
               onScrollToIndexFailed={() => undefined}
-              onScroll={(e) => {
-                const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-                const distFromBottom =
-                  contentSize.height - (contentOffset.y + layoutMeasurement.height);
-                setShowScrollBottom(distFromBottom > 240);
+              onScrollBeginDrag={() => {
+                pinToBottomRef.current = false;
               }}
-              scrollEventThrottle={120}
-              onContentSizeChange={() => {
-                if (
-                  conversationId &&
-                  !targetMessageIdParam &&
-                  messages.length > 0 &&
-                  initialScrolledRef.current !== conversationId
-                ) {
-                  initialScrolledRef.current = conversationId;
-                  setTimeout(() => {
-                    listRef.current?.scrollToEnd({ animated: false });
-                  }, 40);
+              onScroll={(e) => {
+                const distFromBottom = e.nativeEvent.contentOffset.y;
+                setShowScrollBottom(distFromBottom > 240);
+                if (distFromBottom < 48) {
+                  pinToBottomRef.current = true;
                 }
               }}
-              ListHeaderComponent={
+              scrollEventThrottle={120}
+              ListFooterComponent={
                 !noMoreOlder && messages.length >= 40 ? (
                   <View className="items-center pb-2">
                     <Pressable
@@ -1191,8 +1483,8 @@ export default function ChatRoomScreen() {
               renderItem={({ item, index }) => {
                 const isSelf = item.senderId === profile?.userId;
                 const time = item.createdAt ? format(new Date(item.createdAt), 'h:mm a') : '';
-                const prev = index > 0 ? messages[index - 1] : null;
-                const next = index < messages.length - 1 ? messages[index + 1] : null;
+                const prev = index < reversedMessages.length - 1 ? reversedMessages[index + 1] : null;
+                const next = index > 0 ? reversedMessages[index - 1] : null;
 
                 const currentDay = item.createdAt ? item.createdAt.slice(0, 10) : '';
                 const prevDay = prev?.createdAt ? prev.createdAt.slice(0, 10) : '';
@@ -1241,7 +1533,7 @@ export default function ChatRoomScreen() {
                   profile?.userId && item.mentions?.includes(profile.userId)
                 );
                 const isReadByPeer = Boolean(
-                  isSelf && peerReadIndex >= 0 && index <= peerReadIndex
+                  isSelf && peerReadIndex >= 0 && index >= peerReadIndex
                 );
 
                 if (item.kind === 'system') {
@@ -1433,7 +1725,7 @@ export default function ChatRoomScreen() {
 
           {showScrollBottom && (
             <Pressable
-              onPress={() => listRef.current?.scrollToEnd({ animated: true })}
+              onPress={() => listRef.current?.scrollToOffset({ offset: 0, animated: true })}
               className="absolute bottom-3 right-4 flex-row items-center gap-1.5 rounded-full bg-light-surface-container-high/95 dark:bg-dark-surface-container-high/95 px-3 py-1.5 shadow-lg"
             >
               <ArrowDown size={14} color={palette.onSurface} />
@@ -1552,6 +1844,31 @@ export default function ChatRoomScreen() {
             </View>
           )}
 
+          {uploadProgress && (
+            <View className="mx-3 mb-2 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/50 dark:border-dark-outline-variant/50 px-3 py-2.5 gap-1.5">
+              <View className="flex-row items-center justify-between">
+                <Text
+                  numberOfLines={1}
+                  className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface flex-1 mr-2"
+                >
+                  {uploadProgress.label}
+                </Text>
+                <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {uploadProgress.percent}%
+                  {uploadProgress.total > 0
+                    ? ` · ${(uploadProgress.sent / (1024 * 1024)).toFixed(1)} / ${(uploadProgress.total / (1024 * 1024)).toFixed(1)} MB`
+                    : ''}
+                </Text>
+              </View>
+              <View className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                <View
+                  className="h-full rounded-full bg-indigo-500"
+                  style={{ width: `${Math.max(3, Math.min(100, uploadProgress.percent))}%` }}
+                />
+              </View>
+            </View>
+          )}
+
           {!editingMsg && !isBlocked && (
             <MentionSuggestionsBar
               text={body}
@@ -1564,30 +1881,33 @@ export default function ChatRoomScreen() {
 
           {/* Full-Width Borderless Typing Surface */}
           <View className="rounded-t-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40 px-4 pt-3 pb-3 gap-2">
-            {/* Tier 1: 100% Full-Width Typing Field */}
-            <TextInput
-              editable={!isBlocked}
-              value={body}
-              onChangeText={(val) => {
-                setBody(val);
-                if (conversationId) {
-                  if (!editingMsg) setDraft(conversationId, val);
-                  getWsClient().sendTyping(conversationId, val.trim().length > 0);
+            {/* Tier 1: 100% Full-Width Typing Field (hidden while recording a voice note) */}
+            {!isRecordingVoice && (
+              <TextInput
+                editable={!isBlocked}
+                value={body}
+                onChangeText={(val) => {
+                  setBody(val);
+                  if (conversationId) {
+                    if (!editingMsg) setDraft(conversationId, val);
+                    getWsClient().sendTyping(conversationId, val.trim().length > 0);
+                  }
+                }}
+                placeholder={
+                  isBlocked
+                    ? 'Unblock contact to send messages'
+                    : `Message ${title} or /commands...`
                 }
-              }}
-              placeholder={
-                isBlocked
-                  ? 'Unblock contact to send messages'
-                  : `Message ${title} or /commands...`
-              }
-              placeholderTextColor={palette.onSurfaceVariant}
-              multiline
-              textAlignVertical="top"
-              className="min-h-[56px] max-h-36 text-[15px] text-light-on-surface dark:text-dark-on-surface py-1"
-            />
+                placeholderTextColor={palette.onSurfaceVariant}
+                multiline
+                textAlignVertical="top"
+                className="min-h-[56px] max-h-36 text-[15px] text-light-on-surface dark:text-dark-on-surface py-1"
+              />
+            )}
 
             {/* Tier 2: Utility & Send Row */}
-            <View className="flex-row items-center justify-between">
+            <View className="flex-row items-center justify-between gap-2">
+              {!isRecordingVoice && (
               <View className="flex-row items-center gap-3">
                 {!editingMsg && !isBlocked && (
                   <>
@@ -1618,10 +1938,61 @@ export default function ChatRoomScreen() {
                   </>
                 )}
               </View>
+              )}
 
-              <Pressable
-                disabled={isBlocked || !body.trim() || sendMutation.isPending}
-                onPress={() => sendMutation.mutate(undefined)}
+              <View className={isRecordingVoice ? 'flex-1 flex-row items-center' : 'flex-row items-center gap-2'}>
+                {!isBlocked && !editingMsg && !body.trim() && (
+                  <VoiceNoteRecorder
+                    disabled={isBlocked}
+                    onRecordingChange={setIsRecordingVoice}
+                    onSend={async ({ uri, fileSize, mimeType }) => {
+                      setUploadProgress({
+                        label: 'Uploading voice note…',
+                        sent: 0,
+                        total: fileSize,
+                        percent: 0,
+                      });
+                      try {
+                        await uploadMobileChatMedia({
+                          uri,
+                          fileSize,
+                          mimeType,
+                          isEncrypted: false,
+                          conversationId: conversationId || '',
+                          replyToId: replyTo?.id,
+                          onProgress: (p) => {
+                            setUploadProgress({
+                              label: p.percent >= 100 ? 'Finishing…' : 'Uploading voice note…',
+                              sent: p.sent,
+                              total: p.total || fileSize,
+                              percent: p.percent,
+                            });
+                          },
+                        });
+                        setReplyTo(null);
+                        void queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+                        void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+                      } finally {
+                        setUploadProgress(null);
+                      }
+                    }}
+                  />
+                )}
+                {!isRecordingVoice && (
+                <Pressable
+                  disabled={isBlocked || !body.trim() || sendMutation.isPending}
+                onPress={() => {
+                  const text = body.trim();
+                  if (!text) return;
+                  const clientId = `mob-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+                  sendMutation.mutate({
+                    text,
+                    replyToId: replyTo?.id ?? null,
+                    editingId: editingMsg?.id ?? null,
+                    clientId,
+                    tempId: `temp-${clientId}`,
+                  });
+                }}
                 className={`px-4 py-1.5 rounded-full flex-row items-center gap-1 ${
                   !isBlocked && body.trim()
                     ? 'bg-light-primary dark:bg-dark-primary'
@@ -1642,6 +2013,8 @@ export default function ChatRoomScreen() {
                   color={!isBlocked && body.trim() ? palette.onPrimary : palette.onSurfaceVariant}
                 />
               </Pressable>
+                )}
+              </View>
             </View>
           </View>
         </View>
@@ -1692,6 +2065,14 @@ export default function ChatRoomScreen() {
               });
               if (picked.canceled || !picked.assets?.[0]) return;
               const asset = picked.assets[0];
+              const isVideoAsset = asset.type === 'video' || Boolean(asset.mimeType?.startsWith('video/'));
+              const totalSize = asset.fileSize || 0;
+              setUploadProgress({
+                label: isVideoAsset ? 'Uploading video…' : 'Uploading photo…',
+                sent: 0,
+                total: totalSize,
+                percent: 0,
+              });
               try {
                 await uploadMobileChatMedia({
                   uri: asset.uri,
@@ -1700,11 +2081,26 @@ export default function ChatRoomScreen() {
                   isEncrypted: false,
                   conversationId: conversationId || '',
                   replyToId: replyTo?.id,
+                  onProgress: (p) => {
+                    setUploadProgress({
+                      label:
+                        p.percent >= 100
+                          ? 'Finishing…'
+                          : isVideoAsset
+                            ? 'Uploading video…'
+                            : 'Uploading photo…',
+                      sent: p.sent,
+                      total: p.total || totalSize,
+                      percent: p.percent,
+                    });
+                  },
                 });
                 queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
                 queryClient.invalidateQueries({ queryKey: ['conversations'] });
               } catch (err: any) {
                 showToast('Upload failed', err?.message || 'Could not upload media', 'error');
+              } finally {
+                setUploadProgress(null);
               }
             },
           },
@@ -1766,7 +2162,7 @@ export default function ChatRoomScreen() {
               data={pinnedQuery.data?.data || []}
               keyExtractor={(m) => m.id}
               keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
+              keyboardDismissMode="none"
               ListEmptyComponent={
                 <View className="py-16 items-center px-6">
                   <Text className="text-xs text-zinc-500">

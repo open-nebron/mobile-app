@@ -12,10 +12,12 @@ export function configureForegroundNotifications(): void {
   try {
     Notifications.setNotificationHandler({
       handleNotification: async () => ({
-        shouldShowAlert: true,
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
+        // App is open in foreground: suppress external OS banner/sound;
+        // real-time in-app WS events already update UI and show in-app feedback.
+        shouldShowAlert: false,
+        shouldShowBanner: false,
+        shouldShowList: false,
+        shouldPlaySound: false,
         shouldSetBadge: true,
       }),
     });

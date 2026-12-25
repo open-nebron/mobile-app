@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { MobileWsClient, type WsStatus } from '@/lib/ws-client';
 import { chatApi } from '@/lib/chat-api';
 import { deleteLocalCachedMedia, getRegisteredMobileMediaKey } from '@/lib/chat-media';
+import { voiceApi } from '@/lib/voice-api';
 import { resolveLivekitWsUrl } from '@/lib/server-config';
 import { useAuthStore } from '@/stores/auth-store';
 import { useCallStore } from '@/stores/call-store';
@@ -65,14 +66,39 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
           return;
         }
         if (convId && payload?.message?.id) {
+          let merged = false;
           queryClient.setQueryData(
             ['messages', convId],
             (old: { data?: any[]; hasMore?: boolean } | undefined) => {
               if (!old?.data) return old;
+              merged = true;
               if (old.data.some((m) => m.id === payload.message.id)) return old;
               return { ...old, data: [...old.data, payload.message] };
             }
           );
+          queryClient.setQueriesData(
+            { queryKey: ['conversations'] },
+            (old: any) =>
+              Array.isArray(old)
+                ? old.map((c: any) =>
+                    c.id === convId
+                      ? {
+                          ...c,
+                          lastMessageAt: payload.message.createdAt || c.lastMessageAt,
+                          lastMessage: {
+                            id: payload.message.id,
+                            body: payload.message.body ?? '',
+                            senderId: payload.message.senderId,
+                            createdAt: payload.message.createdAt,
+                            ...(payload.message.encrypted ? { encrypted: true } : {}),
+                          },
+                        }
+                      : c
+                  )
+                : old
+          );
+          queryClient.invalidateQueries({ queryKey: ['conversations'] });
+          if (merged) return;
         }
         invalidateChat(payload);
       }
@@ -113,6 +139,14 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
             .setPeerReadMessage(payload.conversationId, payload.messageId);
         }
         invalidateChat(payload);
+      }
+    );
+    const offTypingUpdate = client.on(
+      'typing.update',
+      (p?: { conversationId?: string; userId?: string; typing?: boolean }) => {
+        if (p?.conversationId && p.userId && p.userId !== currentUserId) {
+          useChatPrefsStore.getState().setTyping(p.conversationId, p.userId, Boolean(p.typing));
+        }
       }
     );
     const offTypingStart = client.on(
@@ -279,6 +313,7 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
       offEdited();
       offDeleted();
       offRead();
+      offTypingUpdate();
       offTypingStart();
       offTypingStop();
       offReactionAdd();
@@ -367,8 +402,71 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
       })
       .catch(() => undefined);
 
+    const recoverActiveCall = () => {
+      if (!currentUserId) return;
+      void voiceApi
+        .getActiveCall()
+        .then(async (res) => {
+          if (cancelled || !res?.call) return;
+          const active = res.call;
+          const store = useCallStore.getState();
+          if (store.callState.kind !== 'idle') return;
+          if (active.state === 'ringing') {
+            if (active.calleeId === currentUserId) {
+              store.setCallState({
+                kind: 'incoming',
+                callId: active.id,
+                callerId: active.callerId,
+                roomName: active.roomName,
+                mode: active.mode || 'audio',
+                isGroup: Boolean(active.conversationId),
+                conversationId: active.conversationId || undefined,
+                startedAt: active.startedAt,
+              });
+            } else if (active.callerId === currentUserId) {
+              store.setCallState({
+                kind: 'outgoing',
+                callId: active.id,
+                calleeId: active.calleeId,
+                roomName: active.roomName,
+                mode: active.mode || 'audio',
+                isGroup: Boolean(active.conversationId),
+                conversationId: active.conversationId || undefined,
+                startedAt: active.startedAt,
+              });
+            }
+          } else if (active.state === 'accepted') {
+            const isGroup = Boolean(active.conversationId);
+            const isCaller = active.callerId === currentUserId;
+            const peerId = isCaller ? active.calleeId : active.callerId;
+            const tokens = await voiceApi.refreshTokens(active.id).catch(() => null);
+            if (cancelled || !tokens) return;
+            store.setCallState({
+              kind: 'active',
+              callId: active.id,
+              roomName: active.roomName,
+              livekitUrl: resolveLivekitWsUrl(useServerStore.getState().config, tokens.livekitUrl),
+              token: tokens.token,
+              peerId: peerId || undefined,
+              mode: active.mode || 'audio',
+              isGroup,
+              isCaller,
+              conversationId: active.conversationId || undefined,
+              startedAt: active.startedAt,
+            });
+          }
+          queryClient.invalidateQueries({ queryKey: ['active-call'] });
+        })
+        .catch(() => undefined);
+    };
+
+    recoverActiveCall();
+
     const sub = AppState.addEventListener('change', (nextAppState) => {
       syncAppState(nextAppState);
+      if (nextAppState === 'active') {
+        recoverActiveCall();
+      }
     });
 
     const heartbeatTimer = setInterval(() => {

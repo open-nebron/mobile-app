@@ -15,10 +15,13 @@ import {
 } from '@/lib/in-app-notifications';
 import { useAuthStore } from '@/stores/auth-store';
 import { useChatPrefsStore } from '@/stores/chat-store';
+import { soundEffects } from '@/lib/sound-effects';
 
 interface ToastState {
   id: string;
   conversationId: string;
+  spaceId?: string | null;
+  channelId?: string | null;
   senderId: string;
   senderName: string;
   avatarUrl: string | null;
@@ -84,10 +87,31 @@ export function InAppMessageBanner() {
     const client = getWsClient();
     const offNew = client.on(
       'message.new',
-      async (payload?: { conversationId?: string; senderId?: string; message?: any }) => {
+      async (payload?: {
+        conversationId?: string;
+        spaceId?: string;
+        channelId?: string;
+        senderId?: string;
+        message?: any;
+      }) => {
         const msg = payload?.message;
         const convId = payload?.conversationId || msg?.conversationId;
+        const spaceId = payload?.spaceId || msg?.spaceId || null;
+        const channelId = payload?.channelId || msg?.channelId || null;
         const senderId = payload?.senderId || msg?.senderId;
+        const isSpaceMessage = Boolean(spaceId || channelId || msg?.spaceId || msg?.channelId);
+
+        // In Spaces, only show top message banner if pinged (@you), @everyone, or @here
+        if (isSpaceMessage) {
+          const myId = currentUserIdRef.current;
+          const bodyText = typeof msg?.body === 'string' ? msg.body : '';
+          const mentionsList: string[] = Array.isArray(msg?.mentions) ? msg.mentions : [];
+          const hasDirectPing = Boolean(myId && mentionsList.includes(myId));
+          const hasBroadcastPing = /@(?:everyone|here)\b/i.test(bodyText);
+          if (!hasDirectPing && !hasBroadcastPing) {
+            return;
+          }
+        }
 
         if (useChatPrefsStore.getState().myPresenceState === 'focus') {
           return;
@@ -136,9 +160,12 @@ export function InAppMessageBanner() {
           clearTimeout(timerRef.current);
         }
 
+        soundEffects.play('message_receive', 350);
         setBanner({
           id: msg?.id || `${convId}-${Date.now()}`,
           conversationId: convId,
+          spaceId,
+          channelId,
           senderId,
           senderName,
           avatarUrl,
@@ -172,8 +199,33 @@ export function InAppMessageBanner() {
       <Pressable
         onPress={() => {
           const target = banner.conversationId;
+          let targetSpaceId = banner.spaceId || null;
+          let targetChannelId = banner.channelId || null;
+
+          // Resolve Space channel from React Query cache if not present on WS payload
+          if (!targetSpaceId || !targetChannelId) {
+            const cachedSpaces = queryClient.getQueriesData<any>({ queryKey: ['space'] });
+            for (const [, detail] of cachedSpaces) {
+              const channels: any[] = detail?.channels || [];
+              const match = channels.find((ch) => ch?.conversationId === target);
+              if (match && detail?.space?.id && match?.id) {
+                targetSpaceId = detail.space.id;
+                targetChannelId = match.id;
+                break;
+              }
+            }
+          }
+
           dismiss();
-          router.push(`/chat/${encodeURIComponent(target)}` as never);
+          if (targetSpaceId && targetChannelId) {
+            router.push(
+              `/spaces/${encodeURIComponent(targetSpaceId)}/channels/${encodeURIComponent(
+                targetChannelId
+              )}` as never
+            );
+          } else {
+            router.push(`/chat/${encodeURIComponent(target)}` as never);
+          }
         }}
         className="rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3.5 py-3 flex-row items-center gap-3 shadow-lg"
       >

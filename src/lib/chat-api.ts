@@ -357,6 +357,20 @@ export const chatApi = {
     return apiRequest<MentionsResponse>('chat', `/users/me/mentions${q}`);
   },
 
+  async markMentionsRead(params?: {
+    conversationId?: string;
+    messageId?: string;
+  }): Promise<{ ok: boolean; markedCount: number }> {
+    return apiRequest<{ ok: boolean; markedCount: number }>(
+      'chat',
+      '/users/me/mentions/read',
+      {
+        method: 'POST',
+        body: JSON.stringify(params ?? {}),
+      }
+    );
+  },
+
   async listPinnedMessages(conversationId: string): Promise<{ data: ChatMessage[] }> {
     return apiRequest<{ data: ChatMessage[] }>(
       'chat',

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { ApiError } from '@/lib/api-client';
 import { resolveLivekitWsUrl } from '@/lib/server-config';
+import { soundEffects } from '@/lib/sound-effects';
 import { spacesApi } from '@/lib/spaces-api';
 import { voiceApi, type CallMode } from '@/lib/voice-api';
 import { useServerStore } from '@/stores/server-store';
@@ -265,10 +266,30 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
     if (get().activeVoice) {
       await get().leaveSpaceVoice();
     }
-    set({ busy: true });
+    // Optimistically transition to active connecting screen immediately for snappy UX
+    set({
+      busy: true,
+      voiceConnectionState: 'connecting',
+      minimized: false,
+      callState: {
+        kind: 'active',
+        callId: st.callId,
+        roomName: st.roomName,
+        livekitUrl: '',
+        token: '',
+        peerId: st.callerId,
+        mode: st.mode,
+        isGroup: st.isGroup,
+        isCaller: false,
+        conversationId: st.conversationId,
+        startedAt: st.startedAt,
+      },
+    });
     try {
       if (st.isGroup) {
         const joined = await voiceApi.joinGroupCall(st.callId);
+        const cur = get().callState;
+        if (cur.kind !== 'active' || cur.callId !== st.callId) return;
         set({
           callState: {
             kind: 'active',
@@ -286,6 +307,8 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
         });
       } else {
         const accepted = await voiceApi.acceptCall(st.callId);
+        const cur = get().callState;
+        if (cur.kind !== 'active' || cur.callId !== st.callId) return;
         set({
           callState: {
             kind: 'active',
@@ -302,6 +325,12 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
           minimized: false,
         });
       }
+    } catch (err) {
+      const cur = get().callState;
+      if (cur.kind === 'active' && cur.callId === st.callId && !cur.token) {
+        set({ callState: { kind: 'idle' }, minimized: false });
+      }
+      throw err;
     } finally {
       set({ busy: false });
     }
@@ -316,6 +345,10 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
 
   async hangUpCall() {
     const st = get().callState;
+    soundEffects.stopRingback();
+    if (st.kind !== 'idle') {
+      soundEffects.play('call_end');
+    }
     set({
       callState: { kind: 'idle' },
       minimized: false,
@@ -480,6 +513,9 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
 
   async leaveSpaceVoice() {
     const currentVoice = get().activeVoice;
+    if (currentVoice) {
+      soundEffects.play('vc_leave');
+    }
     set({
       activeVoice: null,
       minimized: false,

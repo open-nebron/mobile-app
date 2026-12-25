@@ -181,6 +181,77 @@ export default function CallsScreen() {
     queryFn: () => voiceApi.getCallHistory({ limit: 30 }),
   });
 
+  const activeCallQuery = useQuery({
+    queryKey: ['active-call'],
+    queryFn: () => voiceApi.getActiveCall(),
+    refetchInterval: 8_000,
+    staleTime: 4_000,
+  });
+
+  const activeCall = activeCallQuery.data?.call || null;
+  const activeIsOutgoing = activeCall ? activeCall.callerId === currentUserId : false;
+  const activePeerId = activeCall
+    ? (activeIsOutgoing ? activeCall.calleeId : activeCall.callerId)
+    : '';
+  const activePeerQuery = useQuery({
+    queryKey: ['user', activePeerId],
+    queryFn: () => profileApi.getUserById(activePeerId),
+    enabled: Boolean(activePeerId),
+    staleTime: 120_000,
+  });
+  const activePeerName = activePeerQuery.data?.name || activePeerQuery.data?.username || 'Nebron User';
+
+  const handleJoinActiveCall = async () => {
+    if (!activeCall) return;
+    try {
+      const store = useCallStore.getState();
+      if (activeCall.state === 'ringing') {
+        if (activeCall.calleeId === currentUserId) {
+          store.setCallState({
+            kind: 'incoming',
+            callId: activeCall.id,
+            callerId: activeCall.callerId,
+            roomName: activeCall.roomName,
+            mode: activeCall.mode || 'audio',
+            isGroup: Boolean(activeCall.conversationId),
+            conversationId: activeCall.conversationId || undefined,
+            startedAt: activeCall.startedAt,
+          });
+        } else {
+          store.setCallState({
+            kind: 'outgoing',
+            callId: activeCall.id,
+            calleeId: activeCall.calleeId,
+            roomName: activeCall.roomName,
+            mode: activeCall.mode || 'audio',
+            isGroup: Boolean(activeCall.conversationId),
+            conversationId: activeCall.conversationId || undefined,
+            startedAt: activeCall.startedAt,
+          });
+        }
+        return;
+      }
+      const tokens = await voiceApi.refreshTokens(activeCall.id);
+      store.setCallState({
+        kind: 'active',
+        callId: activeCall.id,
+        roomName: activeCall.roomName,
+        livekitUrl: tokens.livekitUrl,
+        token: tokens.token,
+        peerId: activePeerId || undefined,
+        mode: activeCall.mode || 'audio',
+        isGroup: Boolean(activeCall.conversationId),
+        isCaller: activeIsOutgoing,
+        conversationId: activeCall.conversationId || undefined,
+        startedAt: activeCall.startedAt,
+      });
+    } catch {
+      // Refresh active call state if it already ended
+      void activeCallQuery.refetch();
+      void callsQuery.refetch();
+    }
+  };
+
   const rows = React.useMemo<CallListItem[]>(() => {
     const calls = callsQuery.data?.data ?? [];
     const groups = new Map<string, CallRecord[]>();
@@ -260,9 +331,48 @@ export default function CallsScreen() {
           refreshControl={
             <RefreshControl
               refreshing={callsQuery.isRefetching}
-              onRefresh={() => void callsQuery.refetch()}
+              onRefresh={() => {
+                void activeCallQuery.refetch();
+                void callsQuery.refetch();
+              }}
               tintColor={palette.onSurfaceVariant}
             />
+          }
+          ListHeaderComponent={
+            activeCall ? (
+              <Pressable
+                onPress={() => void handleJoinActiveCall()}
+                style={{ borderColor: shared.storyUnviewed }}
+                className="mb-2 rounded-xl border bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-center justify-between gap-3 active:opacity-85"
+              >
+                <View className="flex-row items-center gap-3 flex-1 min-w-0">
+                  <Avatar uri={activePeerQuery.data?.avatarUrl} name={activePeerName} size="md" />
+                  <View className="flex-1 min-w-0">
+                    <Text
+                      className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface"
+                      numberOfLines={1}
+                    >
+                      {activePeerName}
+                    </Text>
+                    <Text className="text-xs font-medium mt-0.5" style={{ color: shared.storyUnviewed }}>
+                      {activeCall.state === 'ringing'
+                        ? activeIsOutgoing
+                          ? 'Outgoing call · Ringing…'
+                          : 'Incoming call · Tap to answer'
+                        : 'Active call · Tap to rejoin'}
+                    </Text>
+                  </View>
+                </View>
+                <View
+                  style={{ backgroundColor: shared.storyUnviewed }}
+                  className="rounded-full px-3.5 py-1.5"
+                >
+                  <Text className="text-xs font-semibold text-white">
+                    {activeCall.state === 'ringing' && !activeIsOutgoing ? 'Answer' : 'Rejoin'}
+                  </Text>
+                </View>
+              </Pressable>
+            ) : null
           }
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 40, gap: 10 }}
           ListEmptyComponent={

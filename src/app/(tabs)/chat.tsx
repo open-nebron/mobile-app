@@ -5,6 +5,7 @@ import {
   Modal,
   Pressable,
   RefreshControl,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -25,6 +26,7 @@ import {
   Plus,
   Search,
   Users,
+  Volume2,
   X,
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
@@ -43,10 +45,12 @@ import {
   stripChatMarkdown,
 } from '@/lib/chat-markdown';
 import { socialApi } from '@/lib/social-api';
+import { spacesApi } from '@/lib/spaces-api';
 import { ApiError } from '@/lib/api-client';
 import { useProfile } from '@/hooks/useProfile';
 import { useConversationDisplay } from '@/hooks/useUser';
 import { useAppTheme } from '@/lib/theme';
+import { useCallStore } from '@/stores/call-store';
 import { useChatPrefsStore } from '@/stores/chat-store';
 import type { Conversation, SearchMessageResult, UserFollowItem, UserProfile } from '@/types';
 
@@ -229,6 +233,52 @@ export default function ChatTabScreen() {
     queryKey: ['conversations', 'all'],
     queryFn: () => chatApi.listConversations({ kind: 'all', limit: 50 }),
   });
+
+  const followingQuery = useQuery({
+    queryKey: ['following', profile?.userId],
+    queryFn: () => socialApi.getFollowing(profile!.userId, 100),
+    enabled: Boolean(profile?.userId),
+    staleTime: 120_000,
+  });
+
+  const friendMeta = React.useMemo(() => {
+    const map = new Map<string, { name: string; avatarUrl: string | null }>();
+    const convs = conversationsQuery.data || [];
+    for (const c of convs) {
+      if (c.kind === 'direct') {
+        const uid = c.peerProfile?.userId || c.peerUserId;
+        if (uid) {
+          map.set(uid, {
+            name: c.peerProfile?.name || c.peerProfile?.username || c.name || 'Friend',
+            avatarUrl: c.peerProfile?.avatarUrl ?? null,
+          });
+        }
+      }
+    }
+    const following = followingQuery.data || [];
+    for (const f of following) {
+      const uid = f.userId;
+      if (uid && !map.has(uid)) {
+        map.set(uid, {
+          name: f.name || f.username || 'Friend',
+          avatarUrl: f.avatarUrl ?? null,
+        });
+      }
+    }
+    return map;
+  }, [conversationsQuery.data, followingQuery.data]);
+
+  const friendUserIds = React.useMemo(() => Array.from(friendMeta.keys()), [friendMeta]);
+
+  const activeFriendsVcQuery = useQuery({
+    queryKey: ['active-friends-vc', friendUserIds.join(',')],
+    queryFn: () => spacesApi.getActiveFriendsInVoice(friendUserIds),
+    enabled: friendUserIds.length > 0,
+    refetchInterval: 15_000,
+    staleTime: 8_000,
+  });
+
+  const activeInVc = activeFriendsVcQuery.data?.active || [];
 
   const requestsQuery = useQuery({
     queryKey: ['conversations', 'requests'],
@@ -543,8 +593,82 @@ export default function ChatTabScreen() {
             onRefresh={() => {
               conversationsQuery.refetch();
               requestsQuery.refetch();
+              void activeFriendsVcQuery.refetch();
             }}
           />
+        }
+        ListHeaderComponent={
+          activeInVc.length > 0 && !search.trim() ? (
+            <View className="pt-1 pb-3">
+              <View className="flex-row items-center gap-1.5 px-4 mb-2">
+                <View className="w-2 h-2 rounded-full bg-emerald-500" />
+                <Text className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                  Active in VC · {activeInVc.length}
+                </Text>
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}
+              >
+                {activeInVc.map((entry) => {
+                  const meta = friendMeta.get(entry.userId);
+                  const displayName = meta?.name || 'Friend';
+                  const locationText = entry.canJoin
+                    ? `${entry.spaceName || 'Space'} · #${entry.channelName || 'Voice'}`
+                    : 'In a voice channel';
+                  return (
+                    <View
+                      key={entry.userId}
+                      className="rounded-2xl bg-[#1a1a1c] border border-emerald-500/25 px-3 py-2.5 flex-row items-center gap-2.5"
+                      style={{ minWidth: 196, maxWidth: 260 }}
+                    >
+                      <Pressable
+                        onPress={() => router.push(`/users/${entry.userId}` as never)}
+                        className="relative"
+                      >
+                        <View className="rounded-full p-0.5 border-2 border-emerald-500">
+                          <Avatar uri={meta?.avatarUrl} name={displayName} size="sm" />
+                        </View>
+                        <View className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-500 items-center justify-center border border-[#1a1a1c]">
+                          <Volume2 size={9} color="#09090b" />
+                        </View>
+                      </Pressable>
+                      <View className="flex-1 min-w-0">
+                        <Text
+                          numberOfLines={1}
+                          className="text-xs font-semibold text-white"
+                        >
+                          {displayName}
+                        </Text>
+                        <Text
+                          numberOfLines={1}
+                          className="text-[11px] text-zinc-400 mt-0.5"
+                        >
+                          {locationText}
+                        </Text>
+                      </View>
+                      {entry.canJoin && entry.spaceId && entry.channelId ? (
+                        <Pressable
+                          onPress={() => {
+                            void useCallStore.getState().joinSpaceVoice({
+                              spaceId: entry.spaceId!,
+                              spaceName: entry.spaceName || 'Space',
+                              channelId: entry.channelId!,
+                              channelName: entry.channelName || 'Voice',
+                            });
+                          }}
+                          className="rounded-full bg-emerald-500 px-3 py-1 active:opacity-80"
+                        >
+                          <Text className="text-[11px] font-bold text-zinc-950">Join</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          ) : undefined
         }
         ListEmptyComponent={
           conversationsQuery.isLoading ? (

@@ -765,4 +765,26 @@ export const spacesApi = {
       body: JSON.stringify(patch),
     });
   },
+
+  async getActiveFriendsInVoice(userIds: string[]): Promise<{
+    active: Array<{
+      userId: string;
+      isCommonSpace: boolean;
+      canJoin: boolean;
+      spaceId: string | null;
+      spaceName: string | null;
+      spaceIconUrl: string | null;
+      channelId: string | null;
+      channelName: string | null;
+      muted: boolean;
+      deafened: boolean;
+      joinedAt?: string;
+    }>;
+  }> {
+    if (!userIds.length) return { active: [] };
+    return apiRequest('spaces', '/voice/active-friends', {
+      method: 'POST',
+      body: JSON.stringify({ userIds }),
+    });
+  },
 };

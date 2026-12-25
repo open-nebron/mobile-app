@@ -3,8 +3,10 @@ import {
   ActivityIndicator,
   Image,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
+  StatusBar,
   Text,
   TextInput,
   View,
@@ -454,9 +456,17 @@ export function SpaceAdminModal({
       presentationStyle="fullScreen"
       onRequestClose={onClose}
     >
-      <Screen keyboardAvoiding edges={['top', 'bottom', 'left', 'right']}>
+      <SafeAreaProvider>
+      <Screen keyboardAvoiding edges={Platform.OS === 'android' ? ['bottom', 'left', 'right'] : ['top', 'bottom', 'left', 'right']}>
         {/* Header */}
-        <View className="flex-row items-center justify-between px-4 py-3 border-b border-zinc-200/70 dark:border-zinc-900">
+        <View
+          style={
+            Platform.OS === 'android'
+              ? { paddingTop: Math.max(StatusBar.currentHeight ?? 28, 28) + 10 }
+              : undefined
+          }
+          className="flex-row items-center justify-between px-4 py-3 border-b border-zinc-200/70 dark:border-zinc-900"
+        >
           <View className="flex-row items-center gap-3 flex-1 mr-2">
             <Pressable
               onPress={onClose}
@@ -1446,6 +1456,7 @@ export function SpaceAdminModal({
           ) : null}
         </ScrollView>
       </Screen>
+      </SafeAreaProvider>
 
       <ConfirmModal
         visible={confirmDeleteOpen}

@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { QueryClient } from '@tanstack/react-query';
 
-export const QUERY_CACHE_KEY = 'nebron:rq-cache:v1';
-const PERSIST_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
-const MAX_PERSISTED_QUERIES = 35;
+export const QUERY_CACHE_KEY = 'nebron:rq-cache:v2';
+const PERSIST_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+const MAX_PERSISTED_QUERIES = 150;
 
 interface PersistedEntry {
   queryKey: readonly unknown[];
@@ -18,12 +18,27 @@ const PERSISTABLE_ROOT_KEYS = new Set([
   'explore',
   'chat',
   'conversations',
+  'messages',
+  'chat-members',
+  'chat-starred',
+  'spaces',
+  'space',
+  'space-members',
+  'space-unread',
+  'space-mutes',
+  'space-bots',
+  'forum-threads',
+  'channel-threads',
   'notifications',
   'incoming-follow-requests',
   'blocked-users',
   'saved',
   'call-history',
   'live-streams',
+  'user-by-id',
+  'relationship',
+  'public-profile',
+  'bot-profile',
 ]);
 
 export function isPersistableQueryKey(queryKey: readonly unknown[]): boolean {
@@ -68,7 +83,9 @@ export async function hydrateQueryClientFromStorage(queryClient: QueryClient): P
     const entries = parseQueryCache(raw);
     for (const entry of entries) {
       if (queryClient.getQueryData(entry.queryKey) === undefined) {
-        queryClient.setQueryData(entry.queryKey, entry.data);
+        queryClient.setQueryData(entry.queryKey, entry.data, {
+          updatedAt: entry.dataUpdatedAt,
+        });
       }
     }
   } catch {

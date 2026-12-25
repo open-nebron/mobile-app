@@ -77,6 +77,7 @@ import { useToast } from '@/components/ui/Toast';
 import { MessageRichBody } from '@/components/chat/MessageRichBody';
 import { SlashCommandBar } from '@/components/chat/SlashCommandBar';
 import { MentionSuggestionsBar } from '@/components/chat/MentionSuggestionsBar';
+import { VoiceNoteRecorder } from '@/components/chat/VoiceNoteRecorder';
 import {
   StickerHoldModal,
   type ShareStickerPackPayload,
@@ -454,7 +455,26 @@ export default function SpaceChannelScreen() {
   const [body, setBody] = React.useState('');
   const [replyTo, setReplyTo] = React.useState<ChatMessage | null>(null);
   const [editingMsg, setEditingMsg] = React.useState<ChatMessage | null>(null);
+function safeRoleColor(color?: string | null, fallback?: string): string | undefined {
+  if (!color) return fallback;
+  const hex = color.trim().replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(hex)) return color;
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  // Prevent dark/black role colors from becoming invisible on dark backgrounds.
+  return luminance < 0.22 ? fallback : color;
+}
+
   const [attachSheetOpen, setAttachSheetOpen] = React.useState(false);
+  const [isRecordingVoice, setIsRecordingVoice] = React.useState(false);
+  const [uploadProgress, setUploadProgress] = React.useState<{
+    label: string;
+    sent: number;
+    total: number;
+    percent: number;
+  } | null>(null);
   const [stickerOpen, setStickerOpen] = React.useState(false);
   const [pendingSticker, setPendingSticker] = React.useState<StickerItem | null>(null);
   const [sendingSticker, setSendingSticker] = React.useState(false);
@@ -657,6 +677,8 @@ export default function SpaceChannelScreen() {
     queryKey: ['messages', conversationId],
     queryFn: () => chatApi.listMessages(conversationId!, { limit: 60 }),
     enabled: Boolean(conversationId && !isForumChannel),
+    staleTime: 30_000,
+    gcTime: 1000 * 60 * 60 * 24,
   });
 
   const forumQuery = useQuery({
@@ -710,39 +732,140 @@ export default function SpaceChannelScreen() {
     );
   }, [messagesQuery.data, ephemeralList]);
 
+  const lastMarkedReadRef = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (!conversationId) return;
     getWsClient().subscribeChannel(conversationId);
-    const lastId = messages[messages.length - 1]?.id;
-    if (lastId) {
-      chatApi.markRead(conversationId, lastId).catch(() => undefined);
+    const lastId = [...messages].reverse().find((m) => m.id && !m.id.startsWith('temp-'))?.id;
+    if (lastId && lastId !== lastMarkedReadRef.current) {
+      lastMarkedReadRef.current = lastId;
+      // Update unread cache locally first across all matching keys before notifying server
+      queryClient.setQueriesData<any>({ queryKey: ['space-unread', spaceId] }, (old: any) => {
+        if (!old || typeof old !== 'object') return old;
+        if (old.unreadByChannel && typeof old.unreadByChannel === 'object') {
+          return {
+            ...old,
+            unreadByChannel: { ...old.unreadByChannel, [conversationId]: 0 },
+          };
+        }
+        return old;
+      });
+      chatApi
+        .markRead(conversationId, lastId)
+        .then(() => {
+          void queryClient.invalidateQueries({ queryKey: ['chat-mentions'] });
+        })
+        .catch(() => {
+          if (lastMarkedReadRef.current === lastId) {
+            lastMarkedReadRef.current = null;
+          }
+        });
     }
-  }, [conversationId, messages]);
+  }, [conversationId, messages, queryClient, spaceId]);
 
   const sendMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (opts: {
+      text: string;
+      replyToId?: string | null;
+      editingId?: string | null;
+      clientId?: string;
+      tempId?: string;
+    }) => {
       if (!conversationId) throw new Error('Channel has no conversation attached.');
-      const trimmed = body.trim();
-      if (!trimmed) return;
-      if (editingMsg) {
-        await chatApi.editMessage(conversationId, editingMsg.id, trimmed);
-      } else {
-        const opts = {
-          clientId: `mob-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          replyToId: replyTo?.id,
-        };
-        await chatApi.sendMessageHttp(conversationId, trimmed, opts);
+      const trimmed = opts.text.trim();
+      if (!trimmed) return null;
+      if (opts.editingId) {
+        await chatApi.editMessage(conversationId, opts.editingId, trimmed);
+        return { edited: true, id: opts.editingId, body: trimmed };
       }
+      const clientId =
+        opts.clientId || `mob-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const res = await chatApi.sendMessageHttp(conversationId, trimmed, {
+        clientId,
+        replyToId: opts.replyToId || undefined,
+      });
+      return { edited: false, clientId, tempId: opts.tempId, message: res?.message };
     },
-    onSuccess: () => {
+    onMutate: async (vars) => {
+      const trimmed = vars.text.trim();
+      if (!trimmed || !conversationId || vars.editingId) return undefined;
+      const clientId =
+        vars.clientId || `mob-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const tempId = vars.tempId || `temp-${clientId}`;
+      const prevBody = body;
+      const prevReply = replyTo;
+      const optimistic: ChatMessage = {
+        id: tempId,
+        conversationId,
+        senderId: profile?.userId || 'me',
+        body: trimmed,
+        type: 'text',
+        clientId,
+        replyToId: vars.replyToId || null,
+        createdAt: new Date().toISOString(),
+      } as ChatMessage;
       setBody('');
       setReplyTo(null);
-      setEditingMsg(null);
-      if (conversationId) {
-        queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+      queryClient.setQueryData<{ data: ChatMessage[]; nextCursor?: string | null } | undefined>(
+        ['messages', conversationId],
+        (old) => ({
+          ...(old || {}),
+          data: [...(old?.data || []), optimistic],
+        })
+      );
+      return { tempId, prevBody, prevReply };
+    },
+    onSuccess: (res, _vars, ctx) => {
+      if (!conversationId) return;
+      if (res?.edited) {
+        setBody('');
+        setEditingMsg(null);
+        queryClient.setQueryData<{ data: ChatMessage[]; nextCursor?: string | null } | undefined>(
+          ['messages', conversationId],
+          (old) =>
+            old
+              ? {
+                  ...old,
+                  data: old.data.map((m) =>
+                    m.id === res.id ? { ...m, body: res.body, editedAt: new Date().toISOString() } : m
+                  ),
+                }
+              : old
+        );
+        return;
+      }
+      const serverMsg = res?.message;
+      const tempId = ctx?.tempId;
+      if (serverMsg && tempId) {
+        queryClient.setQueryData<{ data: ChatMessage[]; nextCursor?: string | null } | undefined>(
+          ['messages', conversationId],
+          (old) => {
+            if (!old) return { data: [serverMsg] };
+            const hasTemp = old.data.some((m) => m.id === tempId);
+            const hasReal = old.data.some((m) => m.id === serverMsg.id);
+            if (hasReal && hasTemp) {
+              return { ...old, data: old.data.filter((m) => m.id !== tempId) };
+            }
+            if (hasTemp) {
+              return { ...old, data: old.data.map((m) => (m.id === tempId ? serverMsg : m)) };
+            }
+            if (!hasReal) {
+              return { ...old, data: [...old.data, serverMsg] };
+            }
+            return old;
+          }
+        );
       }
     },
-    onError: (err: Error) => {
+    onError: (err: Error, _vars, ctx) => {
+      if (conversationId && ctx?.tempId) {
+        queryClient.setQueryData<{ data: ChatMessage[]; nextCursor?: string | null } | undefined>(
+          ['messages', conversationId],
+          (old) => (old ? { ...old, data: old.data.filter((m) => m.id !== ctx.tempId) } : old)
+        );
+        if (ctx.prevBody) setBody(ctx.prevBody);
+        if (ctx.prevReply) setReplyTo(ctx.prevReply);
+      }
       showToast('Message failed', err.message || 'Could not send message.', 'error');
     },
   });
@@ -1228,7 +1351,7 @@ export default function SpaceChannelScreen() {
   ) => {
     const displayName = member.nickname || member.name || member.username || 'Member';
     const handle = member.username ? `@${member.username}` : undefined;
-    const roleColor = member.topRole?.color || undefined;
+    const roleColor = safeRoleColor(member.topRole?.color, palette.onSurface);
     const isOnlineDot = member.online === true || (!hasPresence && !offline);
 
     const openProfile = () => {
@@ -1340,8 +1463,10 @@ export default function SpaceChannelScreen() {
     );
   };
 
+  const reversedMessages = React.useMemo(() => [...messages].reverse(), [messages]);
+
   const renderMessage = ({ item, index }: { item: ChatMessage; index: number }) => {
-    const prev = index > 0 ? messages[index - 1] : undefined;
+    const prev = index < reversedMessages.length - 1 ? reversedMessages[index + 1] : undefined;
     const isSystem = item.kind === 'system' || item.kind?.startsWith('system');
 
     if (isSystem) {
@@ -1368,7 +1493,7 @@ export default function SpaceChannelScreen() {
       member?.username ||
       'Member';
     const avatarUri = item.senderProfile?.avatarUrl ?? item.botAvatarUrl ?? member?.avatarUrl ?? null;
-    const roleColor = member?.topRole?.color || undefined;
+    const roleColor = safeRoleColor(member?.topRole?.color, palette.onSurface);
 
     return (
       <Pressable
@@ -1733,7 +1858,7 @@ export default function SpaceChannelScreen() {
         <KeyboardShiftView
           mode="screen"
           className="bg-light-surface dark:bg-dark-surface"
-          onKeyboardShow={() => messagesListRef.current?.scrollToEnd({ animated: true })}
+          onKeyboardShow={() => messagesListRef.current?.scrollToOffset({ offset: 0, animated: true })}
         >
           {detailQuery.isLoading || messagesQuery.isLoading ? (
             <View className="flex-1 items-center justify-center">
@@ -1795,12 +1920,13 @@ export default function SpaceChannelScreen() {
           ) : (
             <FlatList
               ref={messagesListRef}
-              data={messages}
+              data={reversedMessages}
+              inverted
               keyExtractor={(item) => item.id}
               renderItem={renderMessage}
               keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
-              ListHeaderComponent={welcomeHeader}
+              keyboardDismissMode="none"
+              ListFooterComponent={welcomeHeader}
               contentContainerStyle={{ paddingBottom: 16 }}
               onRefresh={async () => {
                 setManualRefreshing(true);
@@ -1827,6 +1953,31 @@ export default function SpaceChannelScreen() {
                 onClearText={() => setBody('')}
               />
             )}
+            {uploadProgress && (
+              <View className="mx-3 mb-2 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/50 dark:border-dark-outline-variant/50 px-3 py-2.5 gap-1.5">
+                <View className="flex-row items-center justify-between">
+                  <Text
+                    numberOfLines={1}
+                    className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface flex-1 mr-2"
+                  >
+                    {uploadProgress.label}
+                  </Text>
+                  <Text className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {uploadProgress.percent}%
+                    {uploadProgress.total > 0
+                      ? ` · ${(uploadProgress.sent / (1024 * 1024)).toFixed(1)} / ${(uploadProgress.total / (1024 * 1024)).toFixed(1)} MB`
+                      : ''}
+                  </Text>
+                </View>
+                <View className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                  <View
+                    className="h-full rounded-full bg-indigo-500"
+                    style={{ width: `${Math.max(3, Math.min(100, uploadProgress.percent))}%` }}
+                  />
+                </View>
+              </View>
+            )}
+
             {!editingMsg && (
               <MentionSuggestionsBar
                 text={body}
@@ -1866,7 +2017,7 @@ export default function SpaceChannelScreen() {
                       setPendingSticker(null);
                       setReplyTo(null);
                       void queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
-                      setTimeout(() => messagesListRef.current?.scrollToEnd({ animated: true }), 120);
+                      setTimeout(() => messagesListRef.current?.scrollToOffset({ offset: 0, animated: true }), 120);
                     } catch (err: unknown) {
                       showToast(
                         'Sticker failed',
@@ -1908,17 +2059,20 @@ export default function SpaceChannelScreen() {
             ) : null}
 
             <View className="rounded-t-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40 px-4 pt-3 pb-3 gap-2">
-              <TextInput
-                value={body}
-                onChangeText={setBody}
-                placeholder={`Message #${channel?.name || 'channel'} or /commands...`}
-                placeholderTextColor={palette.onSurfaceVariant}
-                multiline
-                textAlignVertical="top"
-                className="min-h-[56px] max-h-36 text-[15px] text-light-on-surface dark:text-dark-on-surface py-1"
-              />
+              {!isRecordingVoice && (
+                <TextInput
+                  value={body}
+                  onChangeText={setBody}
+                  placeholder={`Message #${channel?.name || 'channel'} or /commands...`}
+                  placeholderTextColor={palette.onSurfaceVariant}
+                  multiline
+                  textAlignVertical="top"
+                  className="min-h-[56px] max-h-36 text-[15px] text-light-on-surface dark:text-dark-on-surface py-1"
+                />
+              )}
 
-              <View className="flex-row items-center justify-between">
+              <View className="flex-row items-center justify-between gap-2">
+                {!isRecordingVoice && (
                 <View className="flex-row items-center gap-3">
                   {!editingMsg && conversationId ? (
                     <>
@@ -1949,10 +2103,60 @@ export default function SpaceChannelScreen() {
                     </>
                   ) : null}
                 </View>
+                )}
 
-                <Pressable
-                  disabled={!body.trim() || sendMutation.isPending || !conversationId}
-                  onPress={() => sendMutation.mutate()}
+                <View className={isRecordingVoice ? 'flex-1 flex-row items-center' : 'flex-row items-center gap-2'}>
+                  {!editingMsg && !body.trim() && conversationId ? (
+                    <VoiceNoteRecorder
+                      disabled={!conversationId}
+                      onRecordingChange={setIsRecordingVoice}
+                      onSend={async ({ uri, fileSize, mimeType }) => {
+                        setUploadProgress({
+                          label: 'Uploading voice note…',
+                          sent: 0,
+                          total: fileSize,
+                          percent: 0,
+                        });
+                        try {
+                          await uploadMobileChatMedia({
+                            uri,
+                            fileSize,
+                            mimeType,
+                            isEncrypted: false,
+                            conversationId: conversationId || '',
+                            replyToId: replyTo?.id,
+                            onProgress: (p) => {
+                              setUploadProgress({
+                                label: p.percent >= 100 ? 'Finishing…' : 'Uploading voice note…',
+                                sent: p.sent,
+                                total: p.total || fileSize,
+                                percent: p.percent,
+                              });
+                            },
+                          });
+                          setReplyTo(null);
+                          void queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+                        } finally {
+                          setUploadProgress(null);
+                        }
+                      }}
+                    />
+                  ) : null}
+                  {!isRecordingVoice && (
+                  <Pressable
+                    disabled={!body.trim() || sendMutation.isPending || !conversationId}
+                  onPress={() => {
+                    const text = body.trim();
+                    if (!text) return;
+                    const clientId = `mob-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+                    sendMutation.mutate({
+                      text,
+                      replyToId: replyTo?.id ?? null,
+                      editingId: editingMsg?.id ?? null,
+                      clientId,
+                      tempId: `temp-${clientId}`,
+                    });
+                  }}
                   className={`px-4 py-1.5 rounded-full flex-row items-center gap-1 ${
                     body.trim()
                       ? 'bg-light-primary dark:bg-dark-primary'
@@ -1973,6 +2177,8 @@ export default function SpaceChannelScreen() {
                     color={body.trim() ? palette.onPrimary : palette.onSurfaceVariant}
                   />
                 </Pressable>
+                  )}
+                </View>
               </View>
             </View>
           </View>
@@ -3760,6 +3966,14 @@ export default function SpaceChannelScreen() {
               });
               if (picked.canceled || !picked.assets?.[0]) return;
               const asset = picked.assets[0];
+              const isVideoAsset = asset.type === 'video' || Boolean(asset.mimeType?.startsWith('video/'));
+              const totalSize = asset.fileSize || 0;
+              setUploadProgress({
+                label: isVideoAsset ? 'Uploading video…' : 'Uploading photo…',
+                sent: 0,
+                total: totalSize,
+                percent: 0,
+              });
               try {
                 await uploadMobileChatMedia({
                   uri: asset.uri,
@@ -3768,6 +3982,19 @@ export default function SpaceChannelScreen() {
                   isEncrypted: false,
                   conversationId: conversationId || '',
                   replyToId: replyTo?.id,
+                  onProgress: (p) => {
+                    setUploadProgress({
+                      label:
+                        p.percent >= 100
+                          ? 'Finishing…'
+                          : isVideoAsset
+                            ? 'Uploading video…'
+                            : 'Uploading photo…',
+                      sent: p.sent,
+                      total: p.total || totalSize,
+                      percent: p.percent,
+                    });
+                  },
                 });
                 void queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
               } catch (err: unknown) {
@@ -3776,6 +4003,8 @@ export default function SpaceChannelScreen() {
                   err instanceof Error ? err.message : 'Could not upload media',
                   'error'
                 );
+              } finally {
+                setUploadProgress(null);
               }
             },
           },

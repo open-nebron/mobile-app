@@ -4,6 +4,13 @@ import type { ChatMessage } from '@/types/chat';
 
 const MEDIA_DIR = `${FileSystem.documentDirectory ?? ''}nebron-media/`;
 const messageFileKeyIndex = new Map<string, string>();
+const presignedUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
+export interface MobileUploadProgress {
+  sent: number;
+  total: number;
+  percent: number;
+}
 
 export function registerMobileMediaKey(messageId: string, fileKey?: string | null): void {
   if (messageId && fileKey) {
@@ -31,6 +38,35 @@ async function ensureMediaDir(): Promise<void> {
   }
 }
 
+export async function getLocalCachedMediaUriIfExists(fileKey: string): Promise<string | null> {
+  if (!fileKey || !FileSystem.documentDirectory) return null;
+  try {
+    const localPath = getLocalMediaPath(fileKey);
+    const info = await FileSystem.getInfoAsync(localPath);
+    return info.exists ? localPath : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getMediaDownloadUrl(fileKey: string): Promise<string> {
+  const cached = presignedUrlCache.get(fileKey);
+  const now = Date.now();
+  if (cached && cached.expiresAt > now) {
+    return cached.url;
+  }
+  const { downloadUrl } = await apiRequest<{ downloadUrl: string }>(
+    'chat',
+    `/media/url?fileKey=${encodeURIComponent(fileKey)}`
+  );
+  // Presigned URLs last ~5 minutes; cache for 3.5 minutes to avoid redundant requests.
+  presignedUrlCache.set(fileKey, {
+    url: downloadUrl,
+    expiresAt: now + 210_000,
+  });
+  return downloadUrl;
+}
+
 export async function uploadMobileChatMedia(params: {
   uri: string;
   fileSize: number;
@@ -38,8 +74,9 @@ export async function uploadMobileChatMedia(params: {
   isEncrypted: boolean;
   conversationId: string;
   replyToId?: string;
+  onProgress?: (progress: MobileUploadProgress) => void;
 }): Promise<ChatMessage> {
-  const { uri, fileSize, mimeType, isEncrypted, conversationId, replyToId } = params;
+  const { uri, fileSize, mimeType, isEncrypted, conversationId, replyToId, onProgress } = params;
 
   const { uploadUrl, fileKey } = await apiRequest<{
     uploadUrl: string;
@@ -54,17 +91,31 @@ export async function uploadMobileChatMedia(params: {
     }),
   });
 
+  onProgress?.({ sent: 0, total: fileSize || 0, percent: 0 });
+
   try {
-    const uploadRes = await FileSystem.uploadAsync(uploadUrl, uri, {
-      httpMethod: 'PUT',
-      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-      headers: {
-        'Content-Type': mimeType || 'application/octet-stream',
+    const task = FileSystem.createUploadTask(
+      uploadUrl,
+      uri,
+      {
+        httpMethod: 'PUT',
+        uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+        headers: {
+          'Content-Type': mimeType || 'application/octet-stream',
+        },
       },
-    });
-    if (uploadRes.status < 200 || uploadRes.status >= 300) {
-      throw new Error(`Direct upload failed (${uploadRes.status})`);
+      (data) => {
+        const sent = data.totalBytesSent || 0;
+        const total = data.totalBytesExpectedToSend > 0 ? data.totalBytesExpectedToSend : fileSize || 0;
+        const percent = total > 0 ? Math.min(100, Math.round((sent / total) * 100)) : 0;
+        onProgress?.({ sent, total, percent });
+      }
+    );
+    const uploadRes = await task.uploadAsync();
+    if (!uploadRes || uploadRes.status < 200 || uploadRes.status >= 300) {
+      throw new Error(`Direct upload failed (${uploadRes?.status ?? 'cancelled'})`);
     }
+    onProgress?.({ sent: fileSize || 0, total: fileSize || 0, percent: 100 });
   } catch (err) {
     await apiRequest('chat', '/media/refund', {
       method: 'POST',

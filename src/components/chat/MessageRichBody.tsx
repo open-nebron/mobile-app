@@ -2,7 +2,12 @@ import * as React from 'react';
 import { Image, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { getLocalCachedMediaUri, registerMobileMediaKey } from '@/lib/chat-media';
+import {
+  getLocalCachedMediaUri,
+  getLocalCachedMediaUriIfExists,
+  getMediaDownloadUrl,
+  registerMobileMediaKey,
+} from '@/lib/chat-media';
 import {
   Bot,
   ChevronDown,
@@ -153,18 +158,28 @@ function HighlightedText({
 }
 
 function MobileCachedMediaAttachment({ message }: { message: ChatMessage }) {
-  const [localUri, setLocalUri] = React.useState<string | null>(null);
-  const [loading, setLoading] = React.useState(true);
+  const [mediaUri, setMediaUri] = React.useState<string | null>(null);
+  const [loading, setLoading] = React.useState(false);
+  const [openingVideo, setOpeningVideo] = React.useState(false);
   const [viewerOpen, setViewerOpen] = React.useState(false);
+
+  const isImage = Boolean(message.mimeType?.startsWith('image/'));
+  const isVideo = Boolean(message.mimeType?.startsWith('video/'));
+  const isAudio = Boolean(message.mimeType?.startsWith('audio/'));
 
   React.useEffect(() => {
     if (!message.fileKey) return;
     registerMobileMediaKey(message.id, message.fileKey);
+    // Videos and documents are lazy: never download the full file just to render the message list.
+    if (isVideo || (!isImage && !isAudio)) {
+      return;
+    }
     let active = true;
     setLoading(true);
-    getLocalCachedMediaUri(message.fileKey)
+    getLocalCachedMediaUriIfExists(message.fileKey)
+      .then((local) => local ?? getMediaDownloadUrl(message.fileKey!))
       .then((uri) => {
-        if (active) setLocalUri(uri);
+        if (active) setMediaUri(uri);
       })
       .catch(() => undefined)
       .finally(() => {
@@ -173,35 +188,88 @@ function MobileCachedMediaAttachment({ message }: { message: ChatMessage }) {
     return () => {
       active = false;
     };
-  }, [message.id, message.fileKey]);
+  }, [message.id, message.fileKey, isImage, isVideo, isAudio]);
 
   if (!message.fileKey) return null;
 
-  if (loading) {
+  const sizeLabel = formatMobileFileSize(message.fileSize);
+
+  if (isVideo) {
+    const handleOpenVideo = async () => {
+      if (openingVideo || !message.fileKey) return;
+      if (mediaUri) {
+        setViewerOpen(true);
+        return;
+      }
+      setOpeningVideo(true);
+      try {
+        const local = await getLocalCachedMediaUriIfExists(message.fileKey);
+        const streamUri = local ?? (await getMediaDownloadUrl(message.fileKey));
+        setMediaUri(streamUri);
+        setViewerOpen(true);
+      } catch {
+        // Ignore; user can tap again to retry.
+      } finally {
+        setOpeningVideo(false);
+      }
+    };
+
     return (
-      <Text className="text-xs text-zinc-500 py-1">Loading media...</Text>
+      <>
+        <Pressable
+          onPress={() => void handleOpenVideo()}
+          className="w-64 h-40 rounded-xl overflow-hidden bg-zinc-900 mb-1 active:opacity-90 border border-white/10"
+        >
+          <View className="flex-1 items-center justify-center bg-zinc-900">
+            <View className="w-12 h-12 rounded-full bg-white/15 border border-white/25 items-center justify-center">
+              <Play size={22} color="#ffffff" fill="#ffffff" />
+            </View>
+            <Text className="text-[11px] font-medium text-white/75 mt-2">
+              {openingVideo ? 'Opening stream…' : 'Tap to stream'}
+            </Text>
+          </View>
+          <View className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full bg-black/75 flex-row items-center gap-1">
+            <Video size={11} color="#e4e4e7" />
+            <Text className="font-mono text-[10px] text-zinc-100">
+              {sizeLabel ? `Video · ${sizeLabel}` : 'Video'}
+            </Text>
+          </View>
+        </Pressable>
+        <MediaViewer
+          visible={viewerOpen}
+          uri={mediaUri}
+          mimeType={message.mimeType}
+          onClose={() => setViewerOpen(false)}
+        />
+      </>
     );
   }
 
-  if (!localUri) {
-    return (
-      <Text className="text-xs text-zinc-500 py-1">Media unavailable</Text>
-    );
-  }
-
-  if (message.mimeType?.startsWith('image/')) {
+  if (isImage) {
+    if (loading && !mediaUri) {
+      return (
+        <View className="w-56 h-56 rounded-xl mb-1 bg-zinc-200 dark:bg-zinc-800 items-center justify-center">
+          <Text className="text-xs text-zinc-500">Loading image…</Text>
+        </View>
+      );
+    }
+    if (!mediaUri) {
+      return (
+        <Text className="text-xs text-zinc-500 py-1">Image unavailable</Text>
+      );
+    }
     return (
       <>
         <Pressable onPress={() => setViewerOpen(true)}>
           <Image
-            source={{ uri: localUri }}
+            source={{ uri: mediaUri }}
             className="w-56 h-56 rounded-xl mb-1"
             resizeMode="cover"
           />
         </Pressable>
         <MediaViewer
           visible={viewerOpen}
-          uri={localUri}
+          uri={mediaUri}
           mimeType={message.mimeType}
           onClose={() => setViewerOpen(false)}
         />
@@ -209,44 +277,27 @@ function MobileCachedMediaAttachment({ message }: { message: ChatMessage }) {
     );
   }
 
-  if (message.mimeType?.startsWith('video/')) {
-    return (
-      <>
-        <Pressable
-          onPress={() => setViewerOpen(true)}
-          className="w-64 h-40 rounded-xl overflow-hidden bg-dark-surface-container-lowest mb-1 active:opacity-90"
-        >
-          <ReelThumbnailPreview videoUrl={localUri} iconSize={26} />
-          <View className="absolute inset-0 bg-black/30 items-center justify-center">
-            <View className="w-11 h-11 rounded-full bg-black/70 items-center justify-center">
-              <Play size={20} color="#ffffff" fill="#ffffff" />
-            </View>
-          </View>
-          <View className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/75">
-            <Text className="font-mono text-[11px] text-white">Video</Text>
-          </View>
-        </Pressable>
-        <MediaViewer
-          visible={viewerOpen}
-          uri={localUri}
-          mimeType={message.mimeType}
-          onClose={() => setViewerOpen(false)}
-        />
-      </>
-    );
-  }
-
-  if (message.mimeType?.startsWith('audio/')) {
-    return <AudioPlayer uri={localUri} />;
+  if (isAudio) {
+    if (loading && !mediaUri) {
+      return (
+        <Text className="text-xs text-zinc-500 py-1">Loading audio…</Text>
+      );
+    }
+    if (!mediaUri) {
+      return (
+        <Text className="text-xs text-zinc-500 py-1">Audio unavailable</Text>
+      );
+    }
+    return <AudioPlayer uri={mediaUri} />;
   }
 
   const filename = extractMobileFilename(message.fileKey);
-  const sizeLabel = formatMobileFileSize(message.fileSize);
   const isPdf =
     message.mimeType === 'application/pdf' ||
     filename.toLowerCase().endsWith('.pdf');
 
   const handleOpenDocument = async () => {
+    const localUri = await getLocalCachedMediaUri(message.fileKey!);
     const baseDir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
     if (!baseDir) {
       await Linking.openURL(localUri);

@@ -36,12 +36,7 @@ export function computeKeyboardLift(params: {
   if (forceModalLift) {
     return Math.max(0, keyboardHeight);
   }
-  if (platform === 'android') {
-    return hasBottomSafeArea
-      ? Math.max(0, keyboardHeight)
-      : Math.max(0, keyboardHeight + Math.max(0, bottomInset));
-  }
   return hasBottomSafeArea
-    ? Math.max(0, keyboardHeight - bottomInset)
+    ? Math.max(0, keyboardHeight - Math.max(0, bottomInset))
     : Math.max(0, keyboardHeight);
 }

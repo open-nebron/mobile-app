@@ -28,10 +28,17 @@ export const useServerStore = create<ServerState>((set, get) => ({
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<ServerConfig>;
         const defaults = getDefaultServerConfig(Platform.OS);
+        const rawGw = parsed.gatewayUrl ? trimTrailingSlash(parsed.gatewayUrl) : '';
+        const isStaleLocal =
+          /^https?:\/\/(127\.0\.0\.1|localhost|10\.0\.2\.2)(:\d+)?$/i.test(rawGw) ||
+          /trycloudflare\.com/i.test(rawGw);
+        const nextGatewayUrl = !rawGw || (isStaleLocal && !/^(127\.0\.0\.1|localhost|10\.0\.2\.2)/i.test(defaults.gatewayUrl.replace(/^https?:\/\//i, '')))
+          ? defaults.gatewayUrl
+          : rawGw;
         set({
           config: {
-            mode: parsed.mode === 'gateway' || parsed.mode === 'direct' ? parsed.mode : defaults.mode,
-            gatewayUrl: parsed.gatewayUrl ? trimTrailingSlash(parsed.gatewayUrl) : defaults.gatewayUrl,
+            mode: parsed.mode === 'gateway' || parsed.mode === 'direct' ? (isStaleLocal ? defaults.mode : parsed.mode) : defaults.mode,
+            gatewayUrl: nextGatewayUrl,
             directHost: parsed.directHost?.trim() || defaults.directHost,
           },
           hydrated: true,
