@@ -1,4 +1,4 @@
-export type SpaceVisibility = 'public' | 'unlisted' | 'private';
+export type SpaceVisibility = 'public' | 'unlisted' | 'private' | 'open';
 export type SpaceChannelKind = 'text' | 'voice' | 'announcement' | 'forum';
 export type SpaceTemplateId = 'gaming' | 'community' | 'study' | 'team';
 export type MuteDuration = 'hour' | '8hours' | 'week' | 'forever' | null;

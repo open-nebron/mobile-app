@@ -403,7 +403,7 @@ export default function SpacesTabScreen() {
                 Visibility
               </Text>
               <View className="flex-row gap-2 mb-5">
-                {(['public', 'unlisted', 'private'] as SpaceVisibility[]).map((vis) => {
+                {(['open', 'public', 'unlisted', 'private'] as SpaceVisibility[]).map((vis) => {
                   const selected = newVisibility === vis;
                   return (
                     <Pressable

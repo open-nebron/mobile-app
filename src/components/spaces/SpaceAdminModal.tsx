@@ -675,7 +675,7 @@ export function SpaceAdminModal({
                 <View>
                   <SectionLabel title="Visibility" />
                   <View className="flex-row rounded-xl bg-zinc-100 dark:bg-zinc-900/70 p-1 gap-1">
-                    {(['public', 'unlisted', 'private'] as SpaceVisibility[]).map((v) => {
+                    {(['open', 'public', 'unlisted', 'private'] as SpaceVisibility[]).map((v) => {
                       const selected = visibility === v;
                       return (
                         <Pressable
@@ -696,6 +696,11 @@ export function SpaceAdminModal({
                       );
                     })}
                   </View>
+                  {visibility === 'open' && (
+                    <Text className="mt-1.5 text-[11px] text-emerald-500">
+                      Anyone can read all channels without logging in or joining.
+                    </Text>
+                  )}
                 </View>
               </View>
 
