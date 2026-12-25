@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
+import { chatApi } from './chat-api';
 import { notificationsApi } from './notifications-api';
 import { resolveNotificationDeepLink } from './notification-routing';
 
@@ -39,9 +40,56 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
         name: 'Default',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#3b82f6',
+        lightColor: '#6366f1',
       }).catch(() => undefined);
     }
+
+    // Register interactive notification categories (Reply, Mute, Mark Read).
+    await Notifications.setNotificationCategoryAsync('chat_message', [
+      {
+        identifier: 'reply',
+        buttonTitle: 'Reply',
+        textInput: {
+          submitButtonTitle: 'Send',
+          placeholder: 'Type a reply...',
+        },
+        options: {
+          opensAppToForeground: false,
+        },
+      },
+      {
+        identifier: 'mark_read',
+        buttonTitle: 'Mark Read',
+        options: {
+          opensAppToForeground: false,
+        },
+      },
+      {
+        identifier: 'mute',
+        buttonTitle: 'Mute 8h',
+        options: {
+          opensAppToForeground: false,
+        },
+      },
+    ]).catch(() => undefined);
+
+    await Notifications.setNotificationCategoryAsync('incoming_call', [
+      {
+        identifier: 'accept_call',
+        buttonTitle: 'Accept',
+        options: {
+          opensAppToForeground: true,
+        },
+      },
+      {
+        identifier: 'decline_call',
+        buttonTitle: 'Decline',
+        options: {
+          opensAppToForeground: false,
+          isDestructive: true,
+        },
+      },
+    ]).catch(() => undefined);
 
     const existing = await Notifications.getPermissionsAsync();
     let finalStatus = existing.status;
@@ -95,9 +143,46 @@ export function subscribeNotificationTaps(onNavigate: (route: string) => void): 
     const reqId = response.notification.request.identifier;
     if (handledInitialId && reqId === handledInitialId) return;
     handledInitialId = reqId;
+    const actionId = response.actionIdentifier;
     const rawData = response.notification.request.content.data as
       | Record<string, unknown>
       | undefined;
+    const conversationId =
+      typeof rawData?.conversationId === 'string' ? rawData.conversationId : '';
+    const messageId =
+      typeof rawData?.messageId === 'string' ? rawData.messageId : '';
+    const senderId =
+      typeof rawData?.senderId === 'string' ? rawData.senderId : '';
+
+    if (actionId === 'reply' && conversationId) {
+      const replyText = (response.userText || '').trim();
+      if (replyText) {
+        void chatApi
+          .sendMessageHttp(conversationId, {
+            body: replyText,
+            clientId: `notif-${Date.now()}`,
+          })
+          .catch(() => undefined);
+        void Notifications.dismissNotificationAsync(reqId).catch(() => undefined);
+      }
+      return;
+    }
+
+    if (actionId === 'mark_read' && conversationId && messageId) {
+      void chatApi.markRead(conversationId, messageId).catch(() => undefined);
+      void Notifications.dismissNotificationAsync(reqId).catch(() => undefined);
+      return;
+    }
+
+    if (actionId === 'mute' && senderId) {
+      const until = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString();
+      void chatApi
+        .muteUser(senderId, { calls: false, messages: true, until })
+        .catch(() => undefined);
+      void Notifications.dismissNotificationAsync(reqId).catch(() => undefined);
+      return;
+    }
+
     const route = resolveNotificationDeepLink(rawData);
     if (route) {
       onNavigate(route);

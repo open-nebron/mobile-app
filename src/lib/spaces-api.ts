@@ -223,6 +223,8 @@ export const spacesApi = {
       kind: SpaceChannelKind;
       categoryId?: string | null;
       topic?: string | null;
+      icon?: string | null;
+      iconColor?: string | null;
     }
   ): Promise<SpaceChannel> {
     const res = await apiRequest<{ channel: SpaceChannel }>(
@@ -511,6 +513,8 @@ export const spacesApi = {
       categoryId?: string | null;
       position?: number;
       slowModeSeconds?: number;
+      icon?: string | null;
+      iconColor?: string | null;
       permissionOverrides?: Array<{
         targetType: 'role' | 'member';
         targetId: string;

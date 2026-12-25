@@ -131,6 +131,72 @@ function tokenizeInline(line: string): InlinePiece[] {
   return out;
 }
 
+function InlineMarkdownText({
+  text,
+  className,
+}: {
+  text: string;
+  className: string;
+}) {
+  const pieces = React.useMemo(() => tokenizeInline(text), [text]);
+  return (
+    <Text className={className}>
+      {pieces.map((p, idx) => {
+        if (p.type === 'bold') {
+          return (
+            <Text key={idx} className="font-bold">
+              {p.text}
+            </Text>
+          );
+        }
+        if (p.type === 'italic') {
+          return (
+            <Text key={idx} className="italic">
+              {p.text}
+            </Text>
+          );
+        }
+        if (p.type === 'strike') {
+          return (
+            <Text key={idx} className="line-through opacity-75">
+              {p.text}
+            </Text>
+          );
+        }
+        if (p.type === 'code') {
+          return (
+            <Text
+              key={idx}
+              className="font-mono text-[11px] bg-zinc-200/80 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 rounded px-1"
+            >
+              {p.text}
+            </Text>
+          );
+        }
+        if (p.type === 'url') {
+          return (
+            <Text
+              key={idx}
+              onPress={() => Linking.openURL(p.url).catch(() => undefined)}
+              className="text-blue-400 underline"
+            >
+              {p.url}
+            </Text>
+          );
+        }
+        if (p.type === 'mention' || p.type === 'hashtag') {
+          return (
+            <Text key={idx} className="text-blue-400 font-medium">
+              {p.raw}
+            </Text>
+          );
+        }
+        return <React.Fragment key={idx}>{p.text}</React.Fragment>;
+      })}
+    </Text>
+  );
+}
+
 function HighlightedText({
   text,
   query,
@@ -704,13 +770,12 @@ export function MessageRichBody({
         </View>
 
         {Boolean(botPayload.text) && (
-          <Text
+          <InlineMarkdownText
+            text={botPayload.text}
             className={`text-sm leading-5 ${
               isSelf ? 'text-white dark:text-zinc-950' : 'text-zinc-900 dark:text-zinc-100'
             }`}
-          >
-            {botPayload.text}
-          </Text>
+          />
         )}
 
         {botPayload.cards.map((embed: BotEmbed, idx: number) => {
@@ -736,9 +801,10 @@ export function MessageRichBody({
                 </Text>
               )}
               {Boolean(embed.description) && (
-                <Text className="text-xs text-zinc-600 dark:text-zinc-300 leading-4">
-                  {embed.description}
-                </Text>
+                <InlineMarkdownText
+                  text={embed.description || ''}
+                  className="text-xs text-zinc-600 dark:text-zinc-300 leading-4"
+                />
               )}
               {Array.isArray(embed.fields) && embed.fields.length > 0 && (
                 <View className="flex-row flex-wrap gap-2 pt-1">
@@ -747,9 +813,10 @@ export function MessageRichBody({
                       <Text className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100">
                         {field.name}
                       </Text>
-                      <Text className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                        {field.value}
-                      </Text>
+                      <InlineMarkdownText
+                        text={field.value}
+                        className="text-[11px] text-zinc-500 dark:text-zinc-400"
+                      />
                     </View>
                   ))}
                 </View>

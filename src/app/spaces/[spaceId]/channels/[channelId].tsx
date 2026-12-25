@@ -101,6 +101,7 @@ import {
 import { SpaceAdminModal } from '@/components/spaces/SpaceAdminModal';
 import type { ShareTarget } from '@/lib/share-utils';
 import { SpaceIconBadge } from '@/components/spaces/SpaceIconBadge';
+import { ChannelIcon, ChannelIconPicker } from '@/components/spaces/ChannelIcon';
 import { ThreadChatModal } from '@/components/spaces/ThreadChatModal';
 import { chatApi } from '@/lib/chat-api';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -536,6 +537,8 @@ function safeRoleColor(color?: string | null, fallback?: string): string | undef
   const [newChName, setNewChName] = React.useState('');
   const [newChKind, setNewChKind] = React.useState<SpaceChannelKind>('text');
   const [newChTopic, setNewChTopic] = React.useState('');
+  const [newChIcon, setNewChIcon] = React.useState<string | null>(null);
+  const [newChIconColor, setNewChIconColor] = React.useState<string | null>(null);
 
   const [showCreateCategory, setShowCreateCategory] = React.useState(false);
   const [newCatName, setNewCatName] = React.useState('');
@@ -549,6 +552,8 @@ function safeRoleColor(color?: string | null, fallback?: string): string | undef
   const [editChTopic, setEditChTopic] = React.useState('');
   const [editChCategoryId, setEditChCategoryId] = React.useState<string | null>(null);
   const [editChSlowMode, setEditChSlowMode] = React.useState<number>(0);
+  const [editChIcon, setEditChIcon] = React.useState<string | null>(null);
+  const [editChIconColor, setEditChIconColor] = React.useState<string | null>(null);
   const [editChOverrides, setEditChOverrides] = React.useState<ChannelPermissionOverride[]>([]);
   const [editChRoleId, setEditChRoleId] = React.useState<string>('');
   const [editingCategory, setEditingCategory] = React.useState<{ id: string; name: string } | null>(null);
@@ -561,6 +566,8 @@ function safeRoleColor(color?: string | null, fallback?: string): string | undef
     setEditChTopic(ch.topic || '');
     setEditChCategoryId(ch.categoryId ?? null);
     setEditChSlowMode(ch.slowModeSeconds || 0);
+    setEditChIcon(ch.icon ?? null);
+    setEditChIconColor(ch.iconColor ?? null);
     setEditChOverrides((ch.permissionOverrides || []) as ChannelPermissionOverride[]);
     const roles = detailQuery.data?.roles || [];
     const defaultRole = roles.find((r) => r.isDefault) || roles[0];
@@ -894,11 +901,15 @@ function safeRoleColor(color?: string | null, fallback?: string): string | undef
         name: newChName.trim().toLowerCase().replace(/\s+/g, '-'),
         kind: newChKind,
         topic: newChTopic.trim() || null,
+        icon: newChIcon,
+        iconColor: newChIconColor,
       }),
     onSuccess: (created) => {
       setShowCreateChannel(false);
       setNewChName('');
       setNewChTopic('');
+      setNewChIcon(null);
+      setNewChIconColor(null);
       queryClient.invalidateQueries({ queryKey: ['space', spaceId] });
       showToast('Channel created', `#${created.name}`, 'success');
       if (created.conversationId) {
@@ -1201,7 +1212,10 @@ function safeRoleColor(color?: string | null, fallback?: string): string | undef
         }`}
       >
         <View className="flex-row items-center justify-between gap-1">
-          <Icon
+          <ChannelIcon
+            icon={ch.icon}
+            iconColor={ch.iconColor}
+            kind={ch.kind}
             size={16}
             color={
               active
@@ -1492,7 +1506,9 @@ function safeRoleColor(color?: string | null, fallback?: string): string | undef
       item.botName ||
       member?.username ||
       'Member';
-    const avatarUri = item.senderProfile?.avatarUrl ?? item.botAvatarUrl ?? member?.avatarUrl ?? null;
+    const avatarUri = item.isBot
+      ? (item.botAvatarUrl ?? item.senderProfile?.avatarUrl ?? member?.avatarUrl ?? null)
+      : (item.senderProfile?.avatarUrl ?? item.botAvatarUrl ?? member?.avatarUrl ?? null);
     const roleColor = safeRoleColor(member?.topRole?.color, palette.onSurface);
 
     return (
@@ -1697,15 +1713,13 @@ function safeRoleColor(color?: string | null, fallback?: string): string | undef
           </Pressable>
           <View className="flex-1 min-w-0">
             <View className="flex-row items-center gap-1">
-              {channel?.kind === 'voice' ? (
-                <Volume2 size={15} color={palette.onSurfaceVariant} />
-              ) : channel?.kind === 'announcement' ? (
-                <Megaphone size={15} color={palette.onSurfaceVariant} />
-              ) : isForumChannel ? (
-                <MessageSquareText size={15} color={palette.onSurfaceVariant} />
-              ) : (
-                <Hash size={15} color={palette.onSurfaceVariant} />
-              )}
+              <ChannelIcon
+                icon={channel?.icon}
+                iconColor={channel?.iconColor}
+                kind={channel?.kind || 'text'}
+                size={15}
+                color={palette.onSurfaceVariant}
+              />
               <Text
                 className="text-[15px] font-bold text-light-on-surface dark:text-dark-on-surface shrink"
                 numberOfLines={1}
@@ -3274,7 +3288,16 @@ function safeRoleColor(color?: string | null, fallback?: string): string | undef
               onChangeText={setNewChTopic}
               placeholder="Topic (optional)"
               placeholderTextColor="#71717a"
-              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-4"
+              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 mb-3"
+            />
+            <ChannelIconPicker
+              icon={newChIcon}
+              iconColor={newChIconColor}
+              kind={newChKind}
+              onChange={({ icon, iconColor }) => {
+                setNewChIcon(icon);
+                setNewChIconColor(iconColor);
+              }}
             />
             <Button
               title={createChannelMutation.isPending ? 'Creating...' : 'Create Channel'}
@@ -3605,6 +3628,8 @@ function safeRoleColor(color?: string | null, fallback?: string): string | undef
                       name: editChName.trim(),
                       topic: editChTopic.trim() || null,
                       categoryId: editChCategoryId,
+                      icon: editChIcon,
+                      iconColor: editChIconColor,
                       ...(editingChannel.kind !== 'voice'
                         ? { slowModeSeconds: editChSlowMode }
                         : {}),
@@ -3653,6 +3678,21 @@ function safeRoleColor(color?: string | null, fallback?: string): string | undef
                   placeholder="Channel topic..."
                   placeholderTextColor="#71717a"
                   className="rounded-xl bg-zinc-100 dark:bg-zinc-900/70 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100"
+                />
+              </View>
+
+              <View>
+                <Text className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+                  Icon &amp; Color
+                </Text>
+                <ChannelIconPicker
+                  icon={editChIcon}
+                  iconColor={editChIconColor}
+                  kind={editingChannel?.kind || 'text'}
+                  onChange={({ icon, iconColor }) => {
+                    setEditChIcon(icon);
+                    setEditChIconColor(iconColor);
+                  }}
                 />
               </View>
 

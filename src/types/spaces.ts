@@ -82,6 +82,8 @@ export interface SpaceChannel {
   topic: string | null;
   position: number;
   slowModeSeconds?: number;
+  icon?: string | null;
+  iconColor?: string | null;
   conversationId: string | null;
   permissionOverrides: ChannelPermissionOverride[];
   createdAt: string;

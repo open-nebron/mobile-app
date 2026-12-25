@@ -1,195 +1,180 @@
 import * as React from 'react';
 import {
+  ActivityIndicator,
+  FlatList,
+  Linking,
   Pressable,
-  ScrollView,
+  RefreshControl,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatDistanceToNow } from 'date-fns';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import * as Contacts from 'expo-contacts';
+import { formatDistanceToNowStrict } from 'date-fns';
 import {
   ArrowLeft,
   BadgeCheck,
-  Clock,
-  HelpCircle,
-  Mail,
-  Send,
+  Check,
+  RefreshCw,
   ShieldCheck,
   UserPlus,
+  Users,
 } from 'lucide-react-native';
 import { Screen } from '@/components/ui/Screen';
 import { Avatar } from '@/components/ui/Avatar';
-import { CardListSkeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import {
   contactsApi,
   getSavedContactsLastSync,
-  parseContactsCsvPreview,
-  type ContactsUploadResponse,
+  type MatchedContactFriend,
 } from '@/lib/contacts-api';
-import { exploreApi } from '@/lib/explore-api';
 import { socialApi } from '@/lib/social-api';
 import { useAppTheme } from '@/lib/theme';
 
-const SAMPLE_CSV = `name,email,phone
-Alice Rivera,alice@example.com,+15550101
-Bob Chen,bob@example.com,+15550102`;
+function escapeCsvCell(value: string): string {
+  const cleaned = value.replace(/\r?\n/g, ' ').trim();
+  if (cleaned.includes(',') || cleaned.includes('"')) {
+    return `"${cleaned.replace(/"/g, '""')}"`;
+  }
+  return cleaned;
+}
 
 export default function FindFriendsScreen() {
   const router = useRouter();
-  const { palette, shared } = useAppTheme();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const { palette, shared } = useAppTheme();
 
-  const [csvText, setCsvText] = React.useState('');
-  const [showGoogleHelp, setShowGoogleHelp] = React.useState(false);
-  const [uploadResult, setUploadResult] = React.useState<ContactsUploadResponse | null>(null);
-  const [uploading, setUploading] = React.useState(false);
-  const [followedIds, setFollowedIds] = React.useState<Record<string, boolean>>({});
-  const [invitedEmails, setInvitedEmails] = React.useState<Record<string, boolean>>({});
+  const [permissionState, setPermissionState] = React.useState<
+    'checking' | 'granted' | 'denied' | 'blocked'
+  >('checking');
+  const [syncing, setSyncing] = React.useState(false);
+  const [scannedCount, setScannedCount] = React.useState(0);
+  const [matched, setMatched] = React.useState<MatchedContactFriend[]>([]);
   const [localLastSynced, setLocalLastSynced] = React.useState<string | null>(null);
+  const [followBusyIds, setFollowBusyIds] = React.useState<Record<string, boolean>>({});
+  const autoSyncedRef = React.useRef(false);
+
+  const latestSyncQuery = useQuery({
+    queryKey: ['contacts-latest-sync'],
+    queryFn: () => contactsApi.getLatestSync(),
+  });
 
   React.useEffect(() => {
     void getSavedContactsLastSync().then(setLocalLastSynced);
   }, []);
 
-  const suggestionsQuery = useQuery({
-    queryKey: ['find-friends', 'suggestions'],
-    queryFn: () => exploreApi.getSuggestions(12),
-    staleTime: 60_000,
-  });
+  const syncDeviceContacts = React.useCallback(
+    async (interactive = true) => {
+      if (syncing) return;
+      try {
+        const current = await Contacts.getPermissionsAsync();
+        let status = current.status;
+        let canAskAgain = current.canAskAgain;
 
-  const latestSyncQuery = useQuery({
-    queryKey: ['contacts-latest-sync'],
-    queryFn: () => contactsApi.getLatestSync(),
-    staleTime: 60_000,
-  });
+        if (status !== 'granted' && interactive) {
+          const req = await Contacts.requestPermissionsAsync();
+          status = req.status;
+          canAskAgain = req.canAskAgain;
+        }
 
-  const invitesQuery = useQuery({
-    queryKey: ['contacts-invites'],
-    queryFn: () => contactsApi.listInvites(),
-    staleTime: 30_000,
-  });
+        if (status !== 'granted') {
+          setPermissionState(canAskAgain ? 'denied' : 'blocked');
+          return;
+        }
 
-  const previewState = React.useMemo(() => {
-    if (!csvText.trim()) return { preview: null, error: null };
-    try {
-      return { preview: parseContactsCsvPreview(csvText), error: null };
-    } catch (err) {
-      return {
-        preview: null,
-        error: err instanceof Error ? err.message : 'Invalid CSV format.',
-      };
-    }
-  }, [csvText]);
+        setPermissionState('granted');
+        setSyncing(true);
 
-  const lastSyncedIso = React.useMemo(() => {
-    const dates = [
-      uploadResult?.uploadedAt,
-      latestSyncQuery.data?.lastUploadedAt,
-      localLastSynced,
-    ].filter((d): d is string => Boolean(d));
-    if (dates.length === 0) return null;
-    dates.sort((a, b) => new Date(b).getTime() - new Date(a).getTime());
-    return dates[0];
-  }, [latestSyncQuery.data?.lastUploadedAt, localLastSynced, uploadResult?.uploadedAt]);
+        const { data } = await Contacts.getContactsAsync({
+          fields: [Contacts.Fields.Name, Contacts.Fields.Emails, Contacts.Fields.PhoneNumbers],
+        });
 
-  const handleToggleFollow = async (userId: string, currentlyFollowing: boolean) => {
-    try {
-      if (currentlyFollowing) {
-        await socialApi.unfollowUser(userId);
-      } else {
-        await socialApi.followUser(userId, 'find_friends');
+        const rows: string[] = ['name,email,phone'];
+        let contactCount = 0;
+
+        for (const c of data || []) {
+          const name = (c.name || `${c.firstName || ''} ${c.lastName || ''}`).trim();
+          const email = c.emails?.[0]?.email?.trim() || '';
+          const phone = c.phoneNumbers?.[0]?.number?.replace(/[^+\d]/g, '') || '';
+          if (!email && !phone) continue;
+          contactCount += 1;
+          rows.push(`${escapeCsvCell(name)},${escapeCsvCell(email)},${escapeCsvCell(phone)}`);
+          if (contactCount >= 4999) break;
+        }
+
+        setScannedCount(contactCount);
+
+        if (contactCount === 0) {
+          setMatched([]);
+          showToast('No contacts found', 'No phone numbers or emails found on this device.');
+          return;
+        }
+
+        const res = await contactsApi.uploadCsvText(rows.join('\n'));
+        setMatched(res.matched || []);
+        setLocalLastSynced(res.uploadedAt);
+        void queryClient.invalidateQueries({ queryKey: ['contacts-latest-sync'] });
+        showToast(
+          'Contacts synced',
+          `Found ${res.matched?.length || 0} friend${res.matched?.length === 1 ? '' : 's'} on Nebron.`,
+          'success'
+        );
+      } catch (err) {
+        showToast(
+          'Sync failed',
+          err instanceof Error ? err.message : 'Could not sync device contacts.',
+          'error'
+        );
+      } finally {
+        setSyncing(false);
       }
-      setFollowedIds((prev) => ({ ...prev, [userId]: !currentlyFollowing }));
-      void queryClient.invalidateQueries({ queryKey: ['profile'] });
-    } catch (err) {
-      showToast('Action Failed', err instanceof Error ? err.message : 'Please try again.', 'error');
-    }
-  };
+    },
+    [syncing, queryClient, showToast]
+  );
 
-  const handleMatchContacts = async () => {
-    if (!csvText.trim() || previewState.error || uploading) return;
-    setUploading(true);
+  // Automatically request permission and match contacts on open.
+  React.useEffect(() => {
+    if (autoSyncedRef.current) return;
+    autoSyncedRef.current = true;
+    void syncDeviceContacts(true);
+  }, [syncDeviceContacts]);
+
+  const handleToggleFollow = async (friend: MatchedContactFriend) => {
+    if (followBusyIds[friend.userId]) return;
+    setFollowBusyIds((prev) => ({ ...prev, [friend.userId]: true }));
     try {
-      const res = await contactsApi.uploadCsvText(csvText);
-      setUploadResult(res);
-      setLocalLastSynced(res.uploadedAt);
-      void queryClient.invalidateQueries({ queryKey: ['contacts-latest-sync'] });
-      showToast(
-        'Contacts Matched',
-        `Found ${res.matched.length} ${res.matched.length === 1 ? 'friend' : 'friends'} on Nebron.`,
-        'success'
+      if (friend.isFollowing) {
+        await socialApi.unfollowUser(friend.userId);
+      } else {
+        await socialApi.followUser(friend.userId);
+      }
+      setMatched((prev) =>
+        prev.map((m) =>
+          m.userId === friend.userId ? { ...m, isFollowing: !friend.isFollowing } : m
+        )
       );
     } catch (err) {
       showToast(
-        'Sync Failed',
-        err instanceof Error ? err.message : 'Could not match contacts.',
+        'Action failed',
+        err instanceof Error ? err.message : 'Could not update follow status.',
         'error'
       );
     } finally {
-      setUploading(false);
+      setFollowBusyIds((prev) => ({ ...prev, [friend.userId]: false }));
     }
   };
 
-  const handleFollowAllMatched = async () => {
-    if (!uploadResult) return;
-    const toFollow = uploadResult.matched.filter((m) => !(followedIds[m.userId] ?? m.isFollowing));
-    if (toFollow.length === 0) return;
-    try {
-      await Promise.all(toFollow.map((u) => socialApi.followUser(u.userId, 'contacts_sync')));
-      const next = { ...followedIds };
-      toFollow.forEach((u) => {
-        next[u.userId] = true;
-      });
-      setFollowedIds(next);
-      void queryClient.invalidateQueries({ queryKey: ['profile'] });
-      showToast('Followed All', `Followed ${toFollow.length} contacts.`, 'success');
-    } catch (err) {
-      showToast('Error', err instanceof Error ? err.message : 'Could not follow all.', 'error');
-    }
-  };
-
-  const inviteMutation = useMutation({
-    mutationFn: (emails: string[]) => contactsApi.sendInvites(emails),
-    onSuccess: (res, emails) => {
-      const next = { ...invitedEmails };
-      emails.forEach((email) => {
-        if (!res.failed.includes(email)) {
-          next[email.toLowerCase()] = true;
-        }
-      });
-      setInvitedEmails(next);
-      void invitesQuery.refetch();
-      showToast(
-        res.sent > 0 ? 'Invites Sent' : 'Invite Error',
-        res.sent > 0 ? `Sent ${res.sent} invite(s).` : 'Could not deliver invites.',
-        res.sent > 0 ? 'success' : 'error'
-      );
-    },
-    onError: (err) => {
-      showToast('Invite Failed', err instanceof Error ? err.message : 'Try again.', 'error');
-    },
-  });
-
-  const knownInvited = React.useMemo(() => {
-    const out = new Set<string>();
-    Object.entries(invitedEmails).forEach(([email, ok]) => {
-      if (ok) out.add(email.toLowerCase());
-    });
-    (invitesQuery.data || []).forEach((inv) => {
-      if (inv.email) out.add(inv.email.toLowerCase());
-    });
-    return out;
-  }, [invitedEmails, invitesQuery.data]);
-
-  const suggestions = suggestionsQuery.data ?? [];
+  const lastSyncedIso = latestSyncQuery.data?.lastUploadedAt || localLastSynced;
+  const lastSyncedLabel = lastSyncedIso
+    ? formatDistanceToNowStrict(new Date(lastSyncedIso), { addSuffix: true })
+    : null;
 
   return (
-    <Screen edges={['top', 'bottom']}>
-      <View className="px-4 py-3 bg-light-background dark:bg-dark-background flex-row items-center justify-between">
+    <Screen edges={['top', 'bottom', 'left', 'right']}>
+      {/* Header */}
+      <View className="px-4 py-3 bg-light-background dark:bg-dark-background flex-row items-center justify-between gap-3">
         <View className="flex-row items-center gap-3">
           <Pressable
             onPress={() => router.back()}
@@ -197,325 +182,156 @@ export default function FindFriendsScreen() {
           >
             <ArrowLeft size={18} color={palette.onSurface} />
           </Pressable>
-          <Text className="text-[17px] font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
-            Find Friends
-          </Text>
-        </View>
-        {lastSyncedIso ? (
-          <View className="flex-row items-center gap-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low px-2.5 py-1">
-            <Clock size={12} color={palette.onSurfaceVariant} />
-            <Text className="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {formatDistanceToNow(new Date(lastSyncedIso), { addSuffix: true })}
+          <View>
+            <Text className="text-[17px] font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+              Find Friends
+            </Text>
+            <Text className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {lastSyncedLabel ? `Synced ${lastSyncedLabel}` : 'Automatic contact matching'}
             </Text>
           </View>
-        ) : null}
+        </View>
+
+        {permissionState === 'granted' && (
+          <Pressable
+            disabled={syncing}
+            onPress={() => void syncDeviceContacts(true)}
+            className="flex-row items-center gap-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high px-3 py-1.5 active:opacity-80"
+          >
+            <RefreshCw size={13} color={palette.onSurface} />
+            <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+              {syncing ? 'Syncing…' : 'Sync'}
+            </Text>
+          </Pressable>
+        )}
       </View>
 
-      <ScrollView
-        className="flex-1 px-4 pt-2"
-        contentContainerStyle={{ paddingBottom: 48, gap: 16 }}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-      >
-        {/* Privacy Guarantee Note */}
-        <View className="flex-row items-start gap-2.5 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 border border-light-outline-variant/60 dark:border-dark-outline-variant/60">
-          <ShieldCheck size={17} color={shared.storyUnviewed} style={{ marginTop: 1 }} />
-          <Text className="flex-1 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-4">
-            Contacts are hashed with{' '}
-            <Text className="font-mono text-light-on-surface dark:text-dark-on-surface">
-              SHA-256
-            </Text>{' '}
-            in memory before matching. Raw emails are never stored.
-          </Text>
-        </View>
-
-        {/* CSV Match Section */}
-        <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 gap-3">
-          <View className="flex-row items-center justify-between gap-2">
-            <Text className="text-[15px] font-semibold text-light-on-surface dark:text-dark-on-surface">
-              Match from Contacts CSV
-            </Text>
-            <View className="flex-row items-center gap-2">
-              <Pressable onPress={() => setCsvText(SAMPLE_CSV)} className="active:opacity-75">
-                <Text
-                  style={{ color: shared.storyUnviewed }}
-                  className="text-xs font-semibold"
-                >
-                  Load sample CSV
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setShowGoogleHelp((prev) => !prev)}
-                className="w-7 h-7 rounded-full bg-light-surface-container dark:bg-dark-surface-container items-center justify-center active:opacity-80"
-              >
-                <HelpCircle size={14} color={palette.onSurfaceVariant} />
-              </Pressable>
-            </View>
-          </View>
-
-          {showGoogleHelp ? (
-            <View className="rounded-md bg-light-surface-container dark:bg-dark-surface-container p-3 gap-1">
-              <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
-                Exporting Google Contacts:
-              </Text>
-              <Text className="text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Open Google Contacts → Export → Google CSV, then paste or fill the CSV rows below (`name,email,phone`).
-              </Text>
-            </View>
-          ) : null}
-
-          <TextInput
-            value={csvText}
-            onChangeText={setCsvText}
-            multiline
-            placeholder="Paste CSV rows (name,email)..."
-            placeholderTextColor={palette.onSurfaceVariant}
-            className="min-h-[92px] rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-3 font-mono text-xs text-light-on-surface dark:text-dark-on-surface"
-            textAlignVertical="top"
+      <FlatList
+        data={matched}
+        keyExtractor={(item) => item.userId}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 40, gap: 10 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={syncing}
+            onRefresh={() => void syncDeviceContacts(true)}
           />
-
-          <View className="flex-row items-center justify-between gap-2">
-            <View className="flex-1 min-w-0">
-              {previewState.error ? (
-                <Text style={{ color: palette.error }} className="text-xs">
-                  {previewState.error}
-                </Text>
-              ) : previewState.preview ? (
-                <Text className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  {previewState.preview.totalRows} contacts ready
-                </Text>
-              ) : (
-                <Text className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  0 contacts ready
-                </Text>
-              )}
+        }
+        ListHeaderComponent={
+          <View className="gap-3 mb-2">
+            {/* Privacy note */}
+            <View className="rounded-2xl bg-[#1a1a1c] px-3.5 py-3 flex-row items-center gap-2.5">
+              <ShieldCheck size={18} color="#34d399" />
+              <Text className="flex-1 text-xs text-zinc-300 leading-4">
+                Your contacts are hashed before matching and never stored in plaintext.
+              </Text>
             </View>
 
-            <Pressable
-              disabled={!csvText.trim() || Boolean(previewState.error) || uploading}
-              onPress={() => void handleMatchContacts()}
-              style={{
-                backgroundColor: shared.storyUnviewed,
-                opacity: !csvText.trim() || Boolean(previewState.error) || uploading ? 0.5 : 1,
-              }}
-              className="px-4 py-2 rounded-full items-center justify-center active:opacity-85"
-            >
-              <Text className="text-xs font-semibold text-dark-on-primary">
-                {uploading ? 'Matching...' : 'Find Matches'}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-
-        {/* Matched Results */}
-        {uploadResult ? (
-          <View className="gap-2.5">
-            <View className="flex-row items-center justify-between px-1">
-              <Text className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Matched Results ({uploadResult.matched.length})
-              </Text>
-              {uploadResult.matched.length > 0 ? (
-                <Pressable onPress={() => void handleFollowAllMatched()} className="active:opacity-75">
-                  <Text
-                    style={{ color: shared.storyUnviewed }}
-                    className="text-xs font-semibold"
-                  >
-                    Follow All
+            {/* Permission denied / blocked prompt */}
+            {permissionState === 'denied' || permissionState === 'blocked' ? (
+              <View className="rounded-2xl bg-[#1a1a1c] p-5 items-center gap-3">
+                <View className="w-12 h-12 rounded-full bg-indigo-500/15 items-center justify-center">
+                  <Users size={22} color="#818cf8" />
+                </View>
+                <Text className="text-sm font-semibold text-white text-center">
+                  Allow access to your contacts
+                </Text>
+                <Text className="text-xs text-zinc-400 text-center leading-4">
+                  Nebron automatically finds friends from your phone contacts so you don&apos;t have to upload anything manually.
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    if (permissionState === 'blocked') {
+                      void Linking.openSettings();
+                    } else {
+                      void syncDeviceContacts(true);
+                    }
+                  }}
+                  className="mt-1 rounded-full bg-indigo-600 px-5 py-2.5 active:opacity-85"
+                >
+                  <Text className="text-xs font-semibold text-white">
+                    {permissionState === 'blocked' ? 'Open Settings' : 'Allow & Sync Contacts'}
                   </Text>
                 </Pressable>
-              ) : null}
-            </View>
-
-            {uploadResult.matched.length === 0 ? (
-              <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4">
-                <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  No existing accounts matched those contacts. Invite them below.
-                </Text>
-              </View>
-            ) : (
-              uploadResult.matched.map((user) => {
-                const isFollowing = followedIds[user.userId] ?? user.isFollowing;
-                return (
-                  <View
-                    key={user.userId}
-                    className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-center justify-between gap-3"
-                  >
-                    <Pressable
-                      onPress={() => router.push(`/users/${user.userId}` as never)}
-                      className="flex-row items-center gap-3 flex-1 min-w-0"
-                    >
-                      <Avatar uri={user.avatarUrl} name={user.name || user.username} size="sm" />
-                      <View className="flex-1 min-w-0">
-                        <View className="flex-row items-center gap-1">
-                          <Text
-                            className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface shrink"
-                            numberOfLines={1}
-                          >
-                            {user.name || user.username}
-                          </Text>
-                          {user.verified ? <BadgeCheck size={14} color={shared.infoBlue} /> : null}
-                        </View>
-                        <Text
-                          className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
-                          numberOfLines={1}
-                        >
-                          @{user.username}
-                        </Text>
-                      </View>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => void handleToggleFollow(user.userId, isFollowing)}
-                      style={!isFollowing ? { backgroundColor: shared.storyUnviewed } : undefined}
-                      className={`px-3.5 py-2 rounded-full items-center justify-center active:opacity-80 ${
-                        isFollowing
-                          ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
-                          : ''
-                      }`}
-                    >
-                      <Text
-                        className={`text-xs font-semibold ${
-                          isFollowing
-                            ? 'text-light-on-surface dark:text-dark-on-surface'
-                            : 'text-dark-on-primary'
-                        }`}
-                      >
-                        {isFollowing ? 'Following' : 'Follow'}
-                      </Text>
-                    </Pressable>
-                  </View>
-                );
-              })
-            )}
-
-            {uploadResult.unmatchedEmails.length > 0 ? (
-              <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 gap-2.5 mt-1">
-                <Text className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
-                  Invite to Nebron ({uploadResult.unmatchedEmails.length})
-                </Text>
-                {uploadResult.unmatchedEmails.slice(0, 8).map((email) => {
-                  const sent = knownInvited.has(email.toLowerCase());
-                  return (
-                    <View key={email} className="flex-row items-center justify-between gap-2">
-                      <View className="flex-row items-center gap-2 flex-1 min-w-0">
-                        <Mail size={13} color={palette.onSurfaceVariant} />
-                        <Text
-                          className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant shrink"
-                          numberOfLines={1}
-                        >
-                          {email}
-                        </Text>
-                      </View>
-                      <Pressable
-                        disabled={sent || inviteMutation.isPending}
-                        onPress={() => inviteMutation.mutate([email])}
-                        style={!sent ? { backgroundColor: shared.storyUnviewed } : undefined}
-                        className={`flex-row items-center gap-1 rounded-full px-3 py-1.5 ${
-                          sent
-                            ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
-                            : ''
-                        }`}
-                      >
-                        <Send
-                          size={11}
-                          color={sent ? palette.onSurfaceVariant : palette.onPrimary}
-                        />
-                        <Text
-                          className={`text-xs font-semibold ${
-                            sent
-                              ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                              : 'text-dark-on-primary'
-                          }`}
-                        >
-                          {sent ? 'Invited' : 'Invite'}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  );
-                })}
               </View>
             ) : null}
-          </View>
-        ) : null}
 
-        {/* Suggested People */}
-        <View className="gap-2.5">
-          <Text className="px-1 text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Suggested People
-          </Text>
-          {suggestionsQuery.isLoading ? (
-            <CardListSkeleton count={4} />
-          ) : suggestions.length === 0 ? (
-            <View className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 items-center gap-2">
-              <UserPlus size={20} color={palette.onSurfaceVariant} />
-              <Text className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                No new suggestions right now.
+            {/* Syncing indicator */}
+            {syncing && (
+              <View className="rounded-2xl bg-[#1a1a1c] px-4 py-3.5 flex-row items-center gap-3">
+                <ActivityIndicator size="small" color="#818cf8" />
+                <Text className="text-xs font-medium text-zinc-200">
+                  Scanning your device contacts…
+                </Text>
+              </View>
+            )}
+
+            {matched.length > 0 && (
+              <Text className="px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                On Nebron · {matched.length}
+                {scannedCount > 0 ? ` (from ${scannedCount} contacts)` : ''}
+              </Text>
+            )}
+          </View>
+        }
+        ListEmptyComponent={
+          !syncing && permissionState === 'granted' ? (
+            <View className="rounded-2xl bg-[#1a1a1c] p-6 items-center gap-2">
+              <View className="w-11 h-11 rounded-full bg-white/5 items-center justify-center mb-1">
+                <UserPlus size={20} color={shared.storyUnviewed} />
+              </View>
+              <Text className="text-sm font-semibold text-white">
+                No contacts on Nebron yet
+              </Text>
+              <Text className="text-xs text-zinc-400 text-center leading-4">
+                {scannedCount > 0
+                  ? `Scanned ${scannedCount} contacts. Pull down to check again anytime.`
+                  : 'Pull down to sync your phone contacts.'}
               </Text>
             </View>
-          ) : (
-            <View className="gap-2">
-              {suggestions.map((person) => {
-                const isFollowing = followedIds[person.userId] ?? false;
-                return (
-                  <View
-                    key={person.userId}
-                    className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex-row items-center justify-between gap-3"
-                  >
-                    <Pressable
-                      onPress={() => router.push(`/users/${person.userId}` as never)}
-                      className="flex-row items-center gap-3 flex-1 min-w-0"
+          ) : undefined
+        }
+        renderItem={({ item }) => {
+          const displayName = item.name || item.username;
+          const busy = Boolean(followBusyIds[item.userId]);
+          return (
+            <View className="rounded-2xl bg-[#1a1a1c] p-3.5 flex-row items-center justify-between gap-3">
+              <Pressable
+                onPress={() => router.push(`/users/${item.userId}` as never)}
+                className="flex-row items-center gap-3 flex-1 min-w-0"
+              >
+                <Avatar uri={item.avatarUrl} name={displayName} size="md" />
+                <View className="flex-1 min-w-0">
+                  <View className="flex-row items-center gap-1">
+                    <Text
+                      className="text-sm font-semibold text-white shrink"
+                      numberOfLines={1}
                     >
-                      <Avatar
-                        uri={person.avatarUrl}
-                        name={person.name || person.username}
-                        size="sm"
-                      />
-                      <View className="flex-1 min-w-0">
-                        <View className="flex-row items-center gap-1">
-                          <Text
-                            className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface shrink"
-                            numberOfLines={1}
-                          >
-                            {person.name || person.username}
-                          </Text>
-                          {person.verified ? (
-                            <BadgeCheck size={14} color={shared.infoBlue} />
-                          ) : null}
-                        </View>
-                        <Text
-                          className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5"
-                          numberOfLines={1}
-                        >
-                          @{person.username}
-                          {person.contextLabel ? ` · ${person.contextLabel}` : ''}
-                        </Text>
-                      </View>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => void handleToggleFollow(person.userId, isFollowing)}
-                      style={isFollowing ? { backgroundColor: shared.storyUnviewed } : undefined}
-                      className={`px-3.5 py-2 rounded-full items-center justify-center active:opacity-80 ${
-                        isFollowing
-                          ? ''
-                          : 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
-                      }`}
-                    >
-                      <Text
-                        className={`text-xs font-semibold ${
-                          isFollowing
-                            ? 'text-dark-on-primary'
-                            : 'text-light-on-surface dark:text-dark-on-surface'
-                        }`}
-                      >
-                        {isFollowing ? 'Following' : 'Follow'}
-                      </Text>
-                    </Pressable>
+                      {displayName}
+                    </Text>
+                    {item.verified && <BadgeCheck size={14} color={shared.infoBlue} />}
                   </View>
-                );
-              })}
+                  <Text className="text-xs text-zinc-400 mt-0.5" numberOfLines={1}>
+                    @{item.username}
+                  </Text>
+                </View>
+              </Pressable>
+
+              <Pressable
+                disabled={busy}
+                onPress={() => void handleToggleFollow(item)}
+                className={`rounded-full px-3.5 py-1.5 flex-row items-center gap-1 active:opacity-80 ${
+                  item.isFollowing ? 'bg-white/10' : 'bg-indigo-600'
+                }`}
+              >
+                {item.isFollowing && <Check size={13} color="#e4e4e7" />}
+                <Text className="text-xs font-semibold text-white">
+                  {busy ? '…' : item.isFollowing ? 'Following' : 'Follow'}
+                </Text>
+              </Pressable>
             </View>
-          )}
-        </View>
-      </ScrollView>
+          );
+        }}
+      />
     </Screen>
   );
 }
