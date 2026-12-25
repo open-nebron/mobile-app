@@ -783,6 +783,13 @@ export const spacesApi = {
       muted: boolean;
       deafened: boolean;
       joinedAt?: string;
+      totalCount?: number;
+      others?: Array<{
+        userId: string;
+        username: string;
+        name: string | null;
+        avatarUrl: string | null;
+      }>;
     }>;
   }> {
     if (!userIds.length) return { active: [] };

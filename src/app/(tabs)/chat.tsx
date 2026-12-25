@@ -614,14 +614,22 @@ export default function ChatTabScreen() {
                 {activeInVc.map((entry) => {
                   const meta = friendMeta.get(entry.userId);
                   const displayName = meta?.name || 'Friend';
+                  const others = entry.others || [];
+                  const otherNames = others
+                    .map((o) => o.name || o.username)
+                    .filter(Boolean);
                   const locationText = entry.canJoin
                     ? `${entry.spaceName || 'Space'} · #${entry.channelName || 'Voice'}`
                     : 'In a voice channel';
+                  const withText =
+                    otherNames.length > 0
+                      ? `with ${otherNames.slice(0, 2).join(', ')}${otherNames.length > 2 ? ` +${otherNames.length - 2}` : ''}`
+                      : null;
                   return (
                     <View
                       key={entry.userId}
                       className="rounded-2xl bg-[#1a1a1c] border border-emerald-500/25 px-3 py-2.5 flex-row items-center gap-2.5"
-                      style={{ minWidth: 196, maxWidth: 260 }}
+                      style={{ minWidth: 215, maxWidth: 280 }}
                     >
                       <Pressable
                         onPress={() => router.push(`/users/${entry.userId}` as never)}
@@ -643,10 +651,32 @@ export default function ChatTabScreen() {
                         </Text>
                         <Text
                           numberOfLines={1}
-                          className="text-[11px] text-zinc-400 mt-0.5"
+                          className="text-[11px] text-emerald-400/90 mt-0.5"
                         >
                           {locationText}
                         </Text>
+                        {withText && (
+                          <View className="flex-row items-center gap-1.5 mt-1">
+                            <View className="flex-row items-center">
+                              {others.slice(0, 3).map((o, idx) => (
+                                <View
+                                  key={o.userId}
+                                  style={{ marginLeft: idx === 0 ? 0 : -6 }}
+                                  className="rounded-full border border-[#1a1a1c]"
+                                >
+                                  <Avatar
+                                    uri={o.avatarUrl}
+                                    name={o.name || o.username}
+                                    size="xs"
+                                  />
+                                </View>
+                              ))}
+                            </View>
+                            <Text numberOfLines={1} className="text-[10px] text-zinc-400 flex-1">
+                              {withText}
+                            </Text>
+                          </View>
+                        )}
                       </View>
                       {entry.canJoin && entry.spaceId && entry.channelId ? (
                         <Pressable
