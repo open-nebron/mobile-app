@@ -38,6 +38,7 @@ export type MobileCallState =
       mode: CallMode;
       isGroup: boolean;
       isCaller?: boolean;
+      initialCameraEnabled?: boolean;
       conversationId?: string;
       startedAt: string;
     };
@@ -377,6 +378,7 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
       callState: {
         ...st,
         mode: 'video',
+        initialCameraEnabled: false,
         token: res.token || st.token,
         livekitUrl: resolveLkUrl(res.livekitUrl || st.livekitUrl),
       },
@@ -396,8 +398,11 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
         nextUrl = resolveLkUrl(joined.livekitUrl);
       } else {
         const refreshed = await voiceApi.refreshTokens(st.callId);
-        nextToken = st.isCaller === false ? refreshed.calleeToken : refreshed.callerToken;
+        nextToken = refreshed.token;
         nextUrl = resolveLkUrl(refreshed.livekitUrl);
+      }
+      if (!nextToken) {
+        return 'retry';
       }
       const latest = get().callState;
       if (latest.kind !== 'active' || latest.callId !== st.callId) {

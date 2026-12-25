@@ -104,18 +104,28 @@ async function ensureNotificationPermission(): Promise<void> {
   }
 }
 
-async function ensureMediaPermissions(needCamera: boolean): Promise<boolean> {
-  if (Platform.OS !== 'android') return true;
+async function ensureMediaPermissions(
+  needCamera: boolean
+): Promise<{ micOk: boolean; cameraOk: boolean }> {
+  if (Platform.OS !== 'android') return { micOk: true, cameraOk: true };
   const perms: Array<(typeof PermissionsAndroid.PERMISSIONS)[keyof typeof PermissionsAndroid.PERMISSIONS]> =
     [PermissionsAndroid.PERMISSIONS.RECORD_AUDIO];
   if (needCamera) {
     perms.push(PermissionsAndroid.PERMISSIONS.CAMERA);
   }
+  const apiLevel = typeof Platform.Version === 'number' ? Platform.Version : Number(Platform.Version) || 0;
+  if (apiLevel >= 31 && PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT) {
+    perms.push(PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT);
+  }
   const results = await PermissionsAndroid.requestMultiple(perms);
   const micOk =
     results[PermissionsAndroid.PERMISSIONS.RECORD_AUDIO] ===
     PermissionsAndroid.RESULTS.GRANTED;
-  return micOk;
+  const cameraOk = !needCamera
+    ? true
+    : results[PermissionsAndroid.PERMISSIONS.CAMERA] ===
+      PermissionsAndroid.RESULTS.GRANTED;
+  return { micOk, cameraOk };
 }
 
 function useElapsedSeconds(startedAt?: string | null, active = false): number {
@@ -764,22 +774,85 @@ function VoiceRoomBridge({
   // Apply chosen output route once AudioSession has started
   React.useEffect(() => {
     if (!audioSessionReady) return;
-    void AudioSession.selectAudioOutput(audioRoute).catch(() => undefined);
+    const targetOutput =
+      Platform.OS === 'ios'
+        ? audioRoute === 'speaker'
+          ? 'force_speaker'
+          : 'default'
+        : audioRoute;
+    void AudioSession.selectAudioOutput(targetOutput).catch(() => undefined);
   }, [audioSessionReady, audioRoute]);
 
-  // Keep Android foreground microphone service alive so background/screen-off doesn't kill VC
+  // Keep Android foreground microphone service alive — keyed ONLY on session identity
+  // (title/subtitle updates MUST NOT stop/restart the service while backgrounded)
+  const sessionKeyForService = isSpaceVoice ? `vc:${spaceId}:${channelId}` : `call:${callId}`;
+  const notifTitleRef = React.useRef(title);
+  const notifBodyRef = React.useRef(subtitle);
+  notifTitleRef.current = title;
+  notifBodyRef.current = subtitle;
   React.useEffect(() => {
     if (Platform.OS !== 'android') return;
-    const notifTitle = isSpaceVoice ? `#${title.replace(/^#/, '')}` : title;
-    const notifBody = isSpaceVoice ? `Voice · ${subtitle}` : subtitle;
-    void (async () => {
-      await ensureNotificationPermission();
-      VoiceKeepAliveNative?.start?.(notifTitle, notifBody);
-    })();
+    soundEffects.setInCall(true);
+    const notifTitle = isSpaceVoice
+      ? `#${notifTitleRef.current.replace(/^#/, '')}`
+      : notifTitleRef.current;
+    const notifBody = isSpaceVoice
+      ? `Voice · ${notifBodyRef.current}`
+      : notifBodyRef.current;
+    VoiceKeepAliveNative?.start?.(notifTitle, notifBody);
     return () => {
+      soundEffects.setInCall(false);
       VoiceKeepAliveNative?.stop?.();
     };
-  }, [isSpaceVoice, title, subtitle]);
+  }, [isSpaceVoice, sessionKeyForService]);
+
+  // Initialize local mic & camera ONCE per session (never on reconnect or remote mode_changed)
+  const didInitLocalMediaRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!room || !audioSessionReady) return;
+    const mediaKey = isSpaceVoice ? `vc:${spaceId}:${channelId}` : `call:${callId}`;
+    if (didInitLocalMediaRef.current === mediaKey) return;
+    if (room.state !== ConnectionState.Connected) return;
+    didInitLocalMediaRef.current = mediaKey;
+
+    const st = useCallStore.getState();
+    const shouldEnableMic =
+      canPublish &&
+      !serverMuted &&
+      !serverDeafened &&
+      !isAfkChannel &&
+      !st.voiceMicMuted &&
+      !st.voiceDeafened;
+    void localParticipant.setMicrophoneEnabled(shouldEnableMic).catch(() => undefined);
+
+    // Only auto-enable camera if this session explicitly STARTED as a video call/VC
+    const startedAsVideo = isSpaceVoice
+      ? Boolean(st.activeVoice?.initialVideo)
+      : st.callState.kind === 'active' && st.callState.mode === 'video' && st.callState.initialCameraEnabled !== false;
+    if (startedAsVideo && !isAfkChannel) {
+      void (async () => {
+        const perm = await ensureMediaPermissions(true);
+        if (!perm.cameraOk) {
+          showToast('Camera Permission Needed', 'Allow camera access to share video.', 'error');
+          return;
+        }
+        await localParticipant.setCameraEnabled(true).catch(() => undefined);
+      })();
+    }
+  }, [
+    room,
+    audioSessionReady,
+    isSpaceVoice,
+    spaceId,
+    channelId,
+    callId,
+    canPublish,
+    serverMuted,
+    serverDeafened,
+    isAfkChannel,
+    localParticipant,
+    showToast,
+  ]);
 
   // Subscribe to Room connection, quality, disconnect recovery, and participant updates
   React.useEffect(() => {
@@ -1137,6 +1210,10 @@ function LiveRoomStage({
       showToast('Server muted', 'A moderator has muted your microphone.', 'error');
       return;
     }
+    if (serverDeafened) {
+      showToast('Server deafened', 'A moderator has deafened you in this space.', 'error');
+      return;
+    }
     if (isAfkChannel) {
       showToast('AFK Channel', 'Microphone is disabled in the AFK channel.', 'error');
       return;
@@ -1172,12 +1249,15 @@ function LiveRoomStage({
     }
     const next = !camEnabled;
     if (next) {
-      await ensureMediaPermissions(true);
+      const perm = await ensureMediaPermissions(true);
+      if (!perm.cameraOk) {
+        showToast('Camera Permission Needed', 'Allow camera access in Settings to turn on video.', 'error');
+        return;
+      }
       const st = useCallStore.getState().callState;
       if (st.kind === 'active' && st.mode === 'audio') {
         try {
           await useCallStore.getState().upgradeCallToVideo();
-          return;
         } catch (err) {
           showToast(
             'Camera Unavailable',
@@ -1188,7 +1268,16 @@ function LiveRoomStage({
         }
       }
     }
-    await localParticipant.setCameraEnabled(next).catch(() => undefined);
+    try {
+      await localParticipant.setCameraEnabled(next);
+      if (!next) setFacingMode('user');
+    } catch (err) {
+      showToast(
+        'Camera Error',
+        err instanceof Error ? err.message : 'Could not toggle camera.',
+        'error'
+      );
+    }
   };
 
   const toggleScreenShare = async () => {
@@ -1228,11 +1317,17 @@ function LiveRoomStage({
 
   const flipCamera = async () => {
     const next = facingMode === 'user' ? 'environment' : 'user';
-    setFacingMode(next);
     const pub = localParticipant.getTrackPublication(Track.Source.Camera);
     const track = pub?.track as { restartTrack?: (opts: { facingMode: string }) => Promise<void> } | undefined;
-    if (track?.restartTrack) {
-      await track.restartTrack({ facingMode: next }).catch(() => undefined);
+    if (!track?.restartTrack) {
+      showToast('Camera Flip Unavailable', 'Could not switch camera right now.', 'error');
+      return;
+    }
+    try {
+      await track.restartTrack({ facingMode: next });
+      setFacingMode(next);
+    } catch {
+      showToast('Camera Flip Failed', 'Could not switch between front and back camera.', 'error');
     }
   };
 
@@ -1794,11 +1889,22 @@ export function CallOverlayModal() {
   );
   const intentionalLeaveRef = React.useRef(false);
 
+  const baseSessionId = isSpaceVoice
+    ? `vc:${activeVoice?.spaceId}:${activeVoice?.channelId}`
+    : callState.kind === 'active'
+    ? `call:${callState.callId}`
+    : 'none';
+
+  // Only reset audio route when switching to a genuinely NEW call/VC session
+  // (never on reconnectNonce or liveVideo flip from Screen Share / remote mode_changed)
   React.useEffect(() => {
     intentionalLeaveRef.current = false;
     setConnectionQuality(ConnectionQuality.Good);
-    setAudioRoute(liveVideo || isSpaceVoice ? 'speaker' : 'earpiece');
-  }, [roomSessionKey, liveVideo, isSpaceVoice]);
+    if (baseSessionId !== 'none') {
+      setAudioRoute(liveVideo || isSpaceVoice ? 'speaker' : 'earpiece');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [baseSessionId]);
 
   React.useEffect(() => {
     if (!isLiveSession) {
@@ -1843,24 +1949,29 @@ export function CallOverlayModal() {
     callState.kind === 'outgoing' ||
     (isLiveSession && !minimized);
 
+  const handleRoomError = React.useCallback(
+    (err: Error) => {
+      if (!/reconnect|signal/i.test(err.message || '')) {
+        showToast('Connection Issue', err.message || 'Voice connection error.', 'error');
+      }
+    },
+    [showToast]
+  );
+
   return (
     <>
       {/* Mount LiveKitRoom outside Modal so minimizing or screen-share consent dialogs never tear down the room */}
-      {isLiveSession && liveUrl && liveToken ? (
+      {isLiveSession && liveUrl && liveToken && audioSessionReady ? (
         <LiveKitRoom
           key={roomSessionKey}
           serverUrl={liveUrl}
           token={liveToken}
           connect={true}
-          audio={canPublish}
-          video={liveVideo && canPublishVideo}
+          audio={false}
+          video={false}
           options={LIVEKIT_ROOM_OPTIONS}
           connectOptions={LIVEKIT_CONNECT_OPTIONS}
-          onError={(err) => {
-            if (!/reconnect|signal/i.test(err.message || '')) {
-              showToast('Connection Issue', err.message || 'Voice connection error.', 'error');
-            }
-          }}
+          onError={handleRoomError}
         >
           <VoiceRoomBridge
             title={stageTitle}
@@ -2037,8 +2148,18 @@ export function CallOverlayModal() {
 
                 <Pressable
                   onPress={() => {
-                    void acceptIncomingCall();
-                    void ensureMediaPermissions(callState.mode === 'video');
+                    void (async () => {
+                      await ensureMediaPermissions(callState.mode === 'video');
+                      try {
+                        await acceptIncomingCall();
+                      } catch (err) {
+                        showToast(
+                          'Could Not Join Call',
+                          err instanceof Error ? err.message : 'Please try again.',
+                          'error'
+                        );
+                      }
+                    })();
                   }}
                   className="items-center gap-2.5 active:opacity-85"
                 >

@@ -207,20 +207,34 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
       const store = useCallStore.getState();
       const st = store.callState;
       if (st.kind === 'active' && st.callId === payload.callId) return;
+      // Only connect on the device that actually initiated the outgoing call
+      if (st.kind !== 'outgoing' || st.callId !== payload.callId) return;
+      if (store.activeVoice) {
+        void store.leaveSpaceVoice();
+      }
       const lkUrl = resolveLivekitWsUrl(useServerStore.getState().config, payload.livekitUrl);
       store.setCallState({
         kind: 'active',
         callId: payload.callId,
-        roomName: payload.roomName || (st.kind !== 'idle' ? st.roomName : `call-${payload.callId}`),
+        roomName: payload.roomName || st.roomName,
         livekitUrl: lkUrl,
         token: payload.callerToken,
-        peerId: st.kind === 'outgoing' ? st.calleeId : undefined,
-        mode: payload.mode === 'video' ? 'video' : st.kind !== 'idle' ? st.mode : 'audio',
+        peerId: st.calleeId,
+        mode: payload.mode === 'video' ? 'video' : st.mode,
         isGroup: typeof payload.isGroup === 'boolean' ? payload.isGroup : false,
         isCaller: true,
         conversationId: payload.conversationId,
-        startedAt: st.kind !== 'idle' ? st.startedAt : new Date().toISOString(),
+        startedAt: st.startedAt,
       });
+    });
+
+    // Dismiss ringing on this device when answered elsewhere (web/desktop)
+    const offCallConnected = client.on('call.connected', (payload: any) => {
+      const store = useCallStore.getState();
+      const st = store.callState;
+      if (st.kind === 'incoming' && (!payload?.callId || st.callId === payload.callId)) {
+        store.resetCall();
+      }
     });
 
     const handleCallTerminated = (payload: any) => {
@@ -230,6 +244,7 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
         store.resetCall();
       }
       queryClient.invalidateQueries({ queryKey: ['call-history'] });
+      queryClient.invalidateQueries({ queryKey: ['active-call'] });
     };
 
     const offCallRejected = client.on('call.rejected', handleCallTerminated);
@@ -238,7 +253,7 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
     const offCallTimedOut = client.on('call.timed_out', handleCallTerminated);
     const offCallMissed = client.on('call.missed', handleCallTerminated);
 
-    const offCallMode = client.on('call.mode_updated', (payload: any) => {
+    const offCallMode = client.on('call.mode_changed', (payload: any) => {
       if (!payload?.callId || !payload?.mode) return;
       const store = useCallStore.getState();
       const st = store.callState;
@@ -329,6 +344,7 @@ export function useWsConnection(): { status: WsStatus; client: MobileWsClient } 
       offCallCancelled();
       offCallTimedOut();
       offCallMissed();
+      offCallConnected();
       offCallMode();
       offNotificationCreated();
       offSpaceVoiceState();

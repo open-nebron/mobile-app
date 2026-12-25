@@ -9,7 +9,12 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.nebron.mobile",
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Nebron uses your microphone for voice channels, calls, and voice notes.",
+        "NSCameraUsageDescription": "Nebron uses your camera for video calls, stories, and reels.",
+        "UIBackgroundModes": ["audio"]
+      }
     },
     "android": {
       "package": "com.nebron.mobile",

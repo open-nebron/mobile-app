@@ -169,9 +169,9 @@ export const voiceApi = {
   },
 
   async refreshTokens(callId: string): Promise<{
-    callerToken: string;
-    calleeToken: string;
+    token: string;
     livekitUrl: string;
+    roomName: string;
   }> {
     return apiRequest('voice', `/calls/${encodeURIComponent(callId)}/tokens`, {
       method: 'POST',

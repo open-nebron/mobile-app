@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { chatApi } from './chat-api';
+import { voiceApi } from './voice-api';
 import { notificationsApi } from './notifications-api';
 import { resolveNotificationDeepLink } from './notification-routing';
 
@@ -153,6 +154,22 @@ export function subscribeNotificationTaps(onNavigate: (route: string) => void): 
       typeof rawData?.messageId === 'string' ? rawData.messageId : '';
     const senderId =
       typeof rawData?.senderId === 'string' ? rawData.senderId : '';
+
+    if (actionId === 'decline_call') {
+      const callId = typeof rawData?.callId === 'string' ? rawData.callId : '';
+      if (callId) {
+        void voiceApi.rejectCall(callId, 'reject').catch(() => undefined);
+      }
+      void Notifications.dismissNotificationAsync(reqId).catch(() => undefined);
+      return;
+    }
+
+    if (actionId === 'accept_call') {
+      const route = resolveNotificationDeepLink(rawData);
+      if (route) onNavigate(route);
+      void Notifications.dismissNotificationAsync(reqId).catch(() => undefined);
+      return;
+    }
 
     if (actionId === 'reply' && conversationId) {
       const replyText = (response.userText || '').trim();

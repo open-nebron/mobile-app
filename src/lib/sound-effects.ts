@@ -30,9 +30,15 @@ class MobileSoundEffects {
   private ringbackTimer: ReturnType<typeof setInterval> | null = null;
   private ringbackPlayer: AudioPlayer | null = null;
   private audioModeReady = false;
+  private inCall = false;
+
+  setInCall(active: boolean): void {
+    this.inCall = active;
+  }
 
   private ensureAudioMode(): void {
-    if (this.audioModeReady) return;
+    // Do NOT override LiveKit's communication audio session during active calls/VCs
+    if (this.inCall || this.audioModeReady) return;
     this.audioModeReady = true;
     void setAudioModeAsync({
       playsInSilentMode: true,
