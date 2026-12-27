@@ -452,7 +452,7 @@ export async function revokeConnectedUserApp(botId: string): Promise<{ revoked: 
 export async function installBotInSpace(
   botId: string,
   spaceId: string,
-  permissions: string = '22273'
+  permissions: string = '120577'
 ): Promise<{ spaceEncryptionEnabled?: boolean }> {
   return apiRequest<{ spaceEncryptionEnabled?: boolean }>(
     'bots',
