@@ -668,6 +668,8 @@ export default function ChatRoomScreen() {
             )
           : old
       );
+      pinToBottomRef.current = true;
+      setShowScrollBottom(false);
       setTimeout(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }), 40);
       return { tempId, clientId, prevBody, prevReply };
     },
@@ -767,6 +769,8 @@ export default function ChatRoomScreen() {
       setReplyTo(null);
       queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      pinToBottomRef.current = true;
+      setShowScrollBottom(false);
       setTimeout(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }), 120);
     } catch (err: unknown) {
       showToast(

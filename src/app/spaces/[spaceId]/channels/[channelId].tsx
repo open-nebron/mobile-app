@@ -820,6 +820,9 @@ function safeRoleColor(color?: string | null, fallback?: string): string | undef
           data: [...(old?.data || []), optimistic],
         })
       );
+      requestAnimationFrame(() =>
+        messagesListRef.current?.scrollToOffset({ offset: 0, animated: true })
+      );
       return { tempId, prevBody, prevReply };
     },
     onSuccess: (res, _vars, ctx) => {
@@ -2030,6 +2033,9 @@ function safeRoleColor(color?: string | null, fallback?: string): string | undef
                       await chatApi.sendStickerMessage(conversationId, pendingSticker.id, replyTo?.id);
                       setPendingSticker(null);
                       setReplyTo(null);
+                      requestAnimationFrame(() =>
+                        messagesListRef.current?.scrollToOffset({ offset: 0, animated: true })
+                      );
                       void queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
                       setTimeout(() => messagesListRef.current?.scrollToOffset({ offset: 0, animated: true }), 120);
                     } catch (err: unknown) {

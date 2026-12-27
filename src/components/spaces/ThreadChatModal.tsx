@@ -53,16 +53,19 @@ export function ThreadChatModal({
     onSuccess: () => {
       setBody('');
       queryClient.invalidateQueries({ queryKey: ['messages', convId] });
+      requestAnimationFrame(() =>
+        listRef.current?.scrollToOffset({ offset: 0, animated: true })
+      );
     },
     onError: (err: Error) => {
       showToast('Send failed', err.message || 'Could not post reply.', 'error');
     },
   });
 
-  const messages = React.useMemo(() => {
+  const reversedMessages = React.useMemo(() => {
     const raw = messagesQuery.data?.data || [];
     return [...raw].sort(
-      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
   }, [messagesQuery.data]);
 
@@ -71,7 +74,7 @@ export function ThreadChatModal({
       <KeyboardShiftView
         mode="modal"
         className="bg-light-surface dark:bg-dark-surface"
-        onKeyboardShow={() => listRef.current?.scrollToEnd({ animated: true })}
+        onKeyboardShow={() => listRef.current?.scrollToOffset({ offset: 0, animated: true })}
       >
         <View className="pt-12 pb-3 px-4 border-b border-light-outline-variant/40 dark:border-dark-outline-variant flex-row items-center justify-between bg-light-surface-container-low dark:bg-dark-surface-container">
           <View className="flex-row items-center gap-2 flex-1 mr-2">
@@ -102,13 +105,14 @@ export function ThreadChatModal({
         ) : (
           <FlatList
             ref={listRef}
-            data={messages}
+            data={reversedMessages}
+            inverted
             keyExtractor={(m: ChatMessage) => m.id}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             contentContainerStyle={{ padding: 16, gap: 14 }}
-            ListHeaderComponent={
-              thread?.starterMessage && !messages.some((m) => m.id === thread.starterMessage?.id) ? (
+            ListFooterComponent={
+              thread?.starterMessage && !reversedMessages.some((m) => m.id === thread.starterMessage?.id) ? (
                 <View className="mb-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5">
                   <Text className="text-xs font-semibold text-zinc-500 mb-1">
                     Original post
