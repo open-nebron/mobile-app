@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Film, MapPin, Play } from 'lucide-react-native';
@@ -17,6 +17,12 @@ export function ProfileReelsGrid({
   isLoading: boolean;
   onPressReel: (reel: ReelItem) => void;
 }) {
+  const { width: screenWidth } = useWindowDimensions();
+  const horizontalPadding = 12; // px-3 each side
+  const gap = 8; // gap-2
+  const cardWidth = Math.max(120, Math.floor((screenWidth - horizontalPadding * 2 - gap) / 2));
+  const cardHeight = Math.round(cardWidth * (14 / 9));
+
   if (isLoading) {
     return (
       <View className="py-12 items-center">
@@ -30,12 +36,22 @@ export function ProfileReelsGrid({
   }
 
   return (
-    <View className="flex-row flex-wrap px-3 pt-3 gap-2">
+    <View
+      style={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        paddingHorizontal: horizontalPadding,
+        paddingTop: 12,
+        paddingBottom: 24,
+        gap,
+      }}
+    >
       {reels.map((item) => (
         <Pressable
           key={item.id}
           onPress={() => onPressReel(item)}
-          className="w-[48.5%] aspect-[9/14] rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-900 relative"
+          style={{ width: cardWidth, height: cardHeight }}
+          className="rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-900 relative"
         >
           <ReelThumbnailPreview thumbnailUrl={item.thumbnailUrl} videoUrl={item.videoUrl} />
           <View className="absolute bottom-0 left-0 right-0 bg-black/65 px-2.5 py-2 gap-1">
