@@ -102,6 +102,7 @@ function ReelSlide({
   screenFocused,
   muted,
   slideHeight,
+  bottomInset,
   isOwn,
   isFollowingAuthor,
   onToggleMute,
@@ -119,6 +120,7 @@ function ReelSlide({
   screenFocused: boolean;
   muted: boolean;
   slideHeight: number;
+  bottomInset: number;
   isOwn: boolean;
   isFollowingAuthor: boolean;
   onToggleMute: () => void;
@@ -354,12 +356,11 @@ function ReelSlide({
         nativeControls={false}
       />
 
-      {/* Soft Feathered Bottom Scrim (no harsh top/bottom bands) */}
-      <View pointerEvents="none" className="absolute bottom-0 left-0 right-0 h-56" style={{ backgroundColor: 'rgba(9,9,11,0.04)' }} />
-      <View pointerEvents="none" className="absolute bottom-0 left-0 right-0 h-44" style={{ backgroundColor: 'rgba(9,9,11,0.05)' }} />
-      <View pointerEvents="none" className="absolute bottom-0 left-0 right-0 h-32" style={{ backgroundColor: 'rgba(9,9,11,0.06)' }} />
-      <View pointerEvents="none" className="absolute bottom-0 left-0 right-0 h-20" style={{ backgroundColor: 'rgba(9,9,11,0.08)' }} />
-      <View pointerEvents="none" className="absolute bottom-0 left-0 right-0 h-12" style={{ backgroundColor: 'rgba(9,9,11,0.10)' }} />
+      {/* Soft Feathered Bottom Scrim (extends cleanly above floating tab bar) */}
+      <View pointerEvents="none" className="absolute bottom-0 left-0 right-0" style={{ height: 240 + bottomInset, backgroundColor: 'rgba(9,9,11,0.06)' }} />
+      <View pointerEvents="none" className="absolute bottom-0 left-0 right-0" style={{ height: 185 + bottomInset, backgroundColor: 'rgba(9,9,11,0.08)' }} />
+      <View pointerEvents="none" className="absolute bottom-0 left-0 right-0" style={{ height: 130 + bottomInset, backgroundColor: 'rgba(9,9,11,0.12)' }} />
+      <View pointerEvents="none" className="absolute bottom-0 left-0 right-0" style={{ height: 80 + bottomInset, backgroundColor: 'rgba(9,9,11,0.16)' }} />
 
       <Pressable onPress={handleVideoTap} className="absolute inset-0 items-center justify-center">
         {heartBurst ? (
@@ -374,7 +375,10 @@ function ReelSlide({
       </Pressable>
 
       {/* Right Action Rail */}
-      <View className="absolute right-3.5 bottom-8 items-center gap-3">
+      <View
+        style={{ bottom: bottomInset + 22 }}
+        className="absolute right-3.5 items-center gap-3"
+      >
         <Pressable onPress={() => triggerLike(false)} className="items-center gap-1">
           <View className="w-11 h-11 rounded-full bg-dark-surface-dim/70 items-center justify-center">
             <Heart
@@ -383,14 +387,24 @@ function ReelSlide({
               fill={liked ? SHARED_COLORS.likeActive : 'transparent'}
             />
           </View>
-          <Text className="font-mono text-xs font-medium text-dark-on-surface">{likeCount}</Text>
+          <Text
+            style={{ textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 }}
+            className="font-mono text-xs font-medium text-dark-on-surface"
+          >
+            {likeCount}
+          </Text>
         </Pressable>
 
         <Pressable onPress={() => onOpenComments(item)} className="items-center gap-1">
           <View className="w-11 h-11 rounded-full bg-dark-surface-dim/70 items-center justify-center">
             <MessageCircle size={22} color={PALETTES.dark.onSurface} />
           </View>
-          <Text className="font-mono text-xs font-medium text-dark-on-surface">{item.commentCount}</Text>
+          <Text
+            style={{ textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 }}
+            className="font-mono text-xs font-medium text-dark-on-surface"
+          >
+            {item.commentCount}
+          </Text>
         </Pressable>
 
         <Pressable onPress={handleShare} className="items-center gap-1">
@@ -398,7 +412,12 @@ function ReelSlide({
             <Share2 size={21} color={PALETTES.dark.onSurface} />
           </View>
           {item.shareCount ? (
-            <Text className="font-mono text-xs font-medium text-dark-on-surface">{item.shareCount}</Text>
+            <Text
+              style={{ textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 }}
+              className="font-mono text-xs font-medium text-dark-on-surface"
+            >
+              {item.shareCount}
+            </Text>
           ) : null}
         </Pressable>
 
@@ -411,7 +430,12 @@ function ReelSlide({
             />
           </View>
           {saveCount > 0 ? (
-            <Text className="font-mono text-xs font-medium text-dark-on-surface">{saveCount}</Text>
+            <Text
+              style={{ textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 }}
+              className="font-mono text-xs font-medium text-dark-on-surface"
+            >
+              {saveCount}
+            </Text>
           ) : null}
         </Pressable>
 
@@ -435,7 +459,10 @@ function ReelSlide({
       </View>
 
       {/* Bottom Author + Caption + Audio Pill */}
-      <View className="absolute left-4 right-20 bottom-7 gap-2.5">
+      <View
+        style={{ bottom: bottomInset + 22 }}
+        className="absolute left-4 right-20 gap-2.5"
+      >
         <View className="flex-row items-center gap-2.5 flex-wrap">
           <Pressable
             onPress={() => onPressAuthor(item.author.userId)}
@@ -535,7 +562,12 @@ function ReelSlide({
 
       {/* Interactive Bottom Progress & Seek Bar */}
       <View
-        className="absolute bottom-0 left-0 right-0 z-20 px-0 pb-0.5"
+        className="absolute z-20 px-0 pb-0.5"
+        style={{
+          bottom: bottomInset,
+          left: bottomInset > 0 ? 20 : 0,
+          right: bottomInset > 0 ? 20 : 0,
+        }}
         onLayout={(e) => setTrackWidth(Math.max(e.nativeEvent.layout.width, 1))}
       >
         {scrubRatio !== null ? (
@@ -867,6 +899,11 @@ export function ReelsViewer({ mode, initialReelId, initialUserId }: ReelsViewerP
     }
   };
 
+  // Match the floating pill tab bar in (tabs)/_layout.tsx:
+  // bottom = max(12, insets.bottom + 4), height = 62 (+12 breathing room)
+  const bottomInset =
+    mode === 'tab' ? Math.max(12, insets.bottom + 4) + 62 + 12 : 0;
+
   return (
     <View
       className="flex-1 bg-black"
@@ -1011,6 +1048,7 @@ export function ReelsViewer({ mode, initialReelId, initialUserId }: ReelsViewerP
                 screenFocused={screenFocused}
                 muted={muted}
                 slideHeight={slideHeight}
+                bottomInset={bottomInset}
                 isOwn={item.authorId === profile?.userId}
                 isFollowingAuthor={isFollowing}
                 onToggleMute={() => setMuted((m) => !m)}
