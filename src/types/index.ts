@@ -30,6 +30,22 @@ export interface RegisterResponse {
   userId: string;
 }
 
+export type SocialConnectionProvider = 'youtube' | 'github' | 'facebook' | 'x' | 'linkedin';
+
+export interface ConnectedSocialAccount {
+  provider: SocialConnectionProvider;
+  externalId: string;
+  username: string;
+  name: string | null;
+  avatar: string | null;
+  count: number | null;
+  countLabel: 'subscribers' | 'followers' | 'connections';
+  profileUrl: string | null;
+  verified: boolean;
+  connectedAt: string;
+  verifiedAt: string;
+}
+
 export interface UserProfile {
   userId: string;
   username: string;
@@ -55,6 +71,7 @@ export interface UserProfile {
   verificationCategory?: string | null;
   isPrivate?: boolean;
   enableCreatorStudio?: boolean;
+  connectedAccounts?: ConnectedSocialAccount[];
   presence?: 'active' | 'away' | 'focus' | 'hidden' | 'offline';
   presenceVisibility?: 'everyone' | 'followers' | 'mutuals' | 'nobody';
   focus_auto_reply?: string | null;

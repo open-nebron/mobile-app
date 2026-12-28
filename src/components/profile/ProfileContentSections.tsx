@@ -1,10 +1,11 @@
 import * as React from 'react';
-import { ActivityIndicator, Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { Film, MapPin, Play } from 'lucide-react-native';
+import { BadgeCheck, ExternalLink, Film, Link2, MapPin, Play } from 'lucide-react-native';
 import { Button } from '@/components/ui/Button';
 import { ReelThumbnailPreview } from '@/components/reels/ReelThumbnailPreview';
+import { formatSocialCount, SOCIAL_PROVIDER_META } from '@/lib/connections-api';
 import { locationApi } from '@/lib/location-api';
 import type { ReelItem, UserProfile } from '@/types';
 
@@ -87,9 +88,48 @@ export function ProfileAboutSection({
 
   const loc = locationQuery.data;
   const aboutText = profile.about || profile.bio;
+  const connected = profile.connectedAccounts ?? [];
 
   return (
     <View className="px-4 py-4 gap-4">
+      {connected.length > 0 ? (
+        <View className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 gap-2.5">
+          <View className="flex-row items-center gap-2">
+            <Link2 size={16} color="#38bdf8" />
+            <Text className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Connections</Text>
+          </View>
+          <View className="flex-row flex-wrap gap-2">
+            {connected.map((acc) => {
+              const meta = SOCIAL_PROVIDER_META[acc.provider];
+              const count = formatSocialCount(acc.count);
+              const handle = acc.username.startsWith('@') ? acc.username : `@${acc.username}`;
+              return (
+                <Pressable
+                  key={`${acc.provider}-${acc.externalId}`}
+                  onPress={() => {
+                    if (acc.profileUrl && /^https?:\/\//i.test(acc.profileUrl)) {
+                      void Linking.openURL(acc.profileUrl);
+                    }
+                  }}
+                  className="flex-row items-center gap-1.5 rounded-full border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 px-3 py-1.5"
+                >
+                  <View style={{ backgroundColor: meta.accent }} className="w-2 h-2 rounded-full" />
+                  <Text className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    {meta.label}: {handle}
+                  </Text>
+                  {acc.verified ? <BadgeCheck size={13} color="#38bdf8" /> : null}
+                  {count ? (
+                    <Text className="text-[11px] font-mono text-zinc-500">
+                      {count}
+                    </Text>
+                  ) : null}
+                  {acc.profileUrl ? <ExternalLink size={11} color="#a1a1aa" /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
       {loc ? (
         <View className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 gap-2">
           <View className="flex-row items-center gap-2">

@@ -17,6 +17,7 @@ import {
   HardDrive,
   Hash,
   KeyRound,
+  Link2,
   Lock,
   LogOut,
   MinusCircle,
@@ -233,6 +234,14 @@ export default function SettingsScreen() {
             keywords: 'avatar banner bio name username link',
             icon: <UserCog size={18} color={ICON_COLOR} />,
             onPress: () => router.push('/settings/edit-profile' as never),
+          },
+          {
+            id: 'connections',
+            title: 'Connections',
+            subtitle: 'Verified YouTube, GitHub, X, LinkedIn & Facebook badges',
+            keywords: 'youtube github twitter x linkedin facebook social oauth connect',
+            icon: <Link2 size={18} color={ICON_COLOR} />,
+            onPress: () => router.push('/settings/connections' as never),
           },
           {
             id: 'account',
