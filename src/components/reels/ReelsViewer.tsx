@@ -662,6 +662,18 @@ export function ReelsViewer({ mode, initialReelId, initialUserId }: ReelsViewerP
   const forYouFeed = useQuery({
     queryKey: ['reels-for-you'],
     queryFn: async () => {
+      try {
+        const rec = await socialApi.getRecommendedReels(undefined, 25);
+        const items = (rec.data || [])
+          .map((entry) => ({
+            ...(entry.content as unknown as ReelItem),
+            reasonLabel: entry.reasonLabel ?? (entry.content as unknown as ReelItem).reasonLabel,
+          }))
+          .filter((item) => Boolean(item?.id));
+        if (items.length > 0) return items;
+      } catch {
+        // Fallback to trending reels if recommendation-service is unavailable
+      }
       const res = await exploreApi.getTrending({ type: 'reels', period: '7d', limit: 25 });
       return (res.items || []) as ReelItem[];
     },
@@ -733,6 +745,49 @@ export function ReelsViewer({ mode, initialReelId, initialUserId }: ReelsViewerP
       setActiveId(reels[0].id);
     }
   }, [activeId, reels, waitingForPinnedReel]);
+
+  // Track watch_time / completion_rate / skip_fast for Reels ML when switching active reel
+  const activeTrackRef = React.useRef<{ reel: ReelItem; startedAtMs: number } | null>(null);
+  React.useEffect(() => {
+    const prev = activeTrackRef.current;
+    if (prev && prev.reel.id !== activeId) {
+      const elapsedSec = (Date.now() - prev.startedAtMs) / 1000;
+      const durSec = prev.reel.duration || 15;
+      if (elapsedSec >= 0.4) {
+        void socialApi.recordReelEvent({
+          reelId: prev.reel.id,
+          authorId: prev.reel.authorId,
+          hashtags: (prev.reel as unknown as { hashtags?: string[] }).hashtags,
+          watchTimeSec: Number(Math.min(elapsedSec, durSec * 2).toFixed(2)),
+          durationSec: durSec,
+          loops: elapsedSec >= durSec * 1.1 ? Math.floor(elapsedSec / durSec) : 0,
+          source: tab === 'for_you' ? 'reels_for_you' : 'reels_following',
+        });
+      }
+    }
+    const nextReel = reels.find((r) => r.id === activeId);
+    activeTrackRef.current = nextReel ? { reel: nextReel, startedAtMs: Date.now() } : null;
+  }, [activeId, reels, tab]);
+
+  React.useEffect(() => {
+    return () => {
+      const prev = activeTrackRef.current;
+      if (!prev) return;
+      const elapsedSec = (Date.now() - prev.startedAtMs) / 1000;
+      const durSec = prev.reel.duration || 15;
+      if (elapsedSec >= 0.4) {
+        void socialApi.recordReelEvent({
+          reelId: prev.reel.id,
+          authorId: prev.reel.authorId,
+          hashtags: (prev.reel as unknown as { hashtags?: string[] }).hashtags,
+          watchTimeSec: Number(Math.min(elapsedSec, durSec * 2).toFixed(2)),
+          durationSec: durSec,
+          loops: elapsedSec >= durSec * 1.1 ? Math.floor(elapsedSec / durSec) : 0,
+          source: tab === 'for_you' ? 'reels_for_you' : 'reels_following',
+        });
+      }
+    };
+  }, [tab]);
 
   const onViewableItemsChanged = React.useRef(
     ({ viewableItems }: { viewableItems: Array<{ item?: ReelItem }> }) => {
