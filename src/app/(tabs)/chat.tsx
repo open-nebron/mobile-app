@@ -236,7 +236,7 @@ export default function ChatTabScreen() {
 
   const followingQuery = useQuery({
     queryKey: ['following', profile?.userId],
-    queryFn: () => socialApi.getFollowing(profile!.userId, 100),
+    queryFn: () => socialApi.getFollowing(profile!.userId, 50),
     enabled: Boolean(profile?.userId),
     staleTime: 120_000,
   });
