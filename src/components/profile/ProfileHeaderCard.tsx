@@ -27,6 +27,7 @@ import { FollowListModal } from '@/components/profile/FollowListModal';
 import { CrystelModal } from '@/components/profile/CrystelModal';
 import { CrystalBadge } from '@/components/profile/CrystalBadge';
 import { exploreApi } from '@/lib/explore-api';
+import { formatSocialCount, SOCIAL_PROVIDER_META } from '@/lib/connections-api';
 import { locationApi } from '@/lib/location-api';
 import { storiesApi } from '@/lib/stories-api';
 import { useAppTheme } from '@/lib/theme';
@@ -400,6 +401,42 @@ export function ProfileHeaderCard({
                 </Text>
               </Pressable>
             ) : null}
+          </View>
+        ) : null}
+
+        {/* Verified Connected Social Badges */}
+        {profile.connectedAccounts && profile.connectedAccounts.length > 0 ? (
+          <View className="mt-2.5 flex-row flex-wrap gap-1.5">
+            {profile.connectedAccounts.map((acc) => {
+              const meta = SOCIAL_PROVIDER_META[acc.provider];
+              const count = formatSocialCount(acc.count);
+              const handle = acc.username.startsWith('@') ? acc.username : `@${acc.username}`;
+              return (
+                <Pressable
+                  key={`${acc.provider}-${acc.externalId}`}
+                  onPress={() => {
+                    if (acc.profileUrl && /^https?:\/\//i.test(acc.profileUrl)) {
+                      void Linking.openURL(acc.profileUrl).catch(() => undefined);
+                    }
+                  }}
+                  className="flex-row items-center gap-1.5 rounded-full border border-zinc-200 dark:border-zinc-700/80 bg-zinc-100/80 dark:bg-zinc-800/70 px-2.5 py-1 active:opacity-75"
+                >
+                  <View style={{ backgroundColor: meta.accent }} className="w-2 h-2 rounded-full" />
+                  <Text
+                    className="text-[11px] font-semibold text-light-on-surface dark:text-dark-on-surface max-w-[120px]"
+                    numberOfLines={1}
+                  >
+                    {handle}
+                  </Text>
+                  {acc.verified ? <BadgeCheck size={12} color={shared.infoBlue} /> : null}
+                  {count ? (
+                    <Text className="text-[10px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {count}
+                    </Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
           </View>
         ) : null}
 
