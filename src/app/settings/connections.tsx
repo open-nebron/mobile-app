@@ -116,10 +116,10 @@ export default function ConnectionsSettingsScreen() {
       </View>
 
       <ScrollView className="flex-1 px-4 pt-4" contentContainerStyle={{ paddingBottom: 40, gap: 12 }}>
-        <View className="flex-row items-start gap-2.5 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-3.5">
-          <ShieldCheck size={18} color="#34d399" />
+        <View className="flex-row items-center gap-2 px-1">
+          <ShieldCheck size={14} color="#34d399" />
           <Text className="flex-1 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-4">
-            Each connection is cryptographically verified (RS256) using Zenuxs Auth JWKS. No access tokens are stored on your profile.
+            Accounts are verified by Zenuxs. Only your public handle and stats appear on your profile.
           </Text>
         </View>
 
