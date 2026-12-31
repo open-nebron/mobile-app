@@ -1,3 +1,4 @@
+import { ListeningNow } from '@/components/ListeningNow';
 import * as React from 'react';
 import { Image, Linking, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -405,6 +406,7 @@ export function ProfileHeaderCard({
         ) : null}
 
         {/* Verified Connected Social Badges */}
+        <ListeningNow userId={profile.userId} />
         {profile.connectedAccounts && profile.connectedAccounts.length > 0 ? (
           <View className="mt-2.5 flex-row flex-wrap gap-1.5">
             {profile.connectedAccounts.map((acc) => {

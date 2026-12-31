@@ -1,3 +1,4 @@
+import { ListeningNow } from '@/components/ListeningNow';
 import * as React from 'react';
 import {
   ActivityIndicator,
@@ -431,6 +432,7 @@ export default function HomeTabScreen() {
                 onAddStory={handleAddStory}
               />
 
+              <ListeningNow />
               {/* Inline Quick Composer Pill */}
               <Pressable
                 onPress={() => setCreateOpen(true)}

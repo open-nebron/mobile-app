@@ -2,7 +2,7 @@
   "expo": {
     "name": "Nebron",
     "slug": "nebron",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "nebron",
@@ -17,6 +17,7 @@
       }
     },
     "android": {
+      "versionCode": 3,
       "package": "com.nebron.mobile",
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
